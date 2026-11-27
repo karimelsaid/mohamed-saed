@@ -45,7 +45,8 @@
     "mohamed-saed:desktop": "cd projects/mohamed-saed && ../node_modules/electron/dist/electron.exe apps/desktop/electron/main/index.js",
     "mohamed-saed:web": "cd projects/mohamed-saed && npm run dev:web",
     "mohamed-saed:build": "cd projects/mohamed-saed && npm run build",
-    "mohamed-saed:dist": "cd projects/mohamed-saed && npm run dist"
+    "mohamed-saed:dist": "cd projects/mohamed-saed && npm run dist",
+    "mohamed-saed:release": "cd projects/mohamed-saed && npm run release"
   },
   "private": true,
   "dependencies": {

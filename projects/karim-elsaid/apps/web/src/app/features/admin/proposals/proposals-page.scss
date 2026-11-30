@@ -1,0 +1,18 @@
+.table-panel table {
+  min-width: 62rem;
+}
+
+.proposal-number {
+  color: var(--color-text);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+code {
+  padding: 0.15rem 0.4rem;
+  border-radius: 0.25rem;
+  background: var(--color-bg);
+  color: var(--color-accent);
+  font-size: 0.7rem;
+}

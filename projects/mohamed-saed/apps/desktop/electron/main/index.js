@@ -212,6 +212,10 @@ function registerCoreHandlers() {
     return inventoryEngineService.updateSuitModel(payload.id, payload);
   });
 
+  ipcRouter.register('inventory:adjust-model-quantity', async (payload) => {
+    return inventoryEngineService.adjustSuitModelQuantity(payload);
+  });
+
   ipcRouter.register('inventory:delete-suit-model', async (payload) => {
     return inventoryEngineService.deleteSuitModel(payload.id);
   });
@@ -341,7 +345,7 @@ function registerCoreHandlers() {
   });
 
   ipcRouter.register('booking:cancel', async (payload) => {
-    return bookingEngineService.cancelBooking(payload.bookingId, payload.reason);
+    return bookingEngineService.cancelBooking(payload.bookingId, payload.reason, payload.refundAdvance);
   });
 
   // POS & Direct Sales Handlers (Phase 8)
@@ -492,6 +496,10 @@ function registerCoreHandlers() {
 
   ipcRouter.register('whatsapp:get-templates', async () => {
     return tasksNotificationsService.getWhatsAppTemplates();
+  });
+
+  ipcRouter.register('whatsapp:update-templates', async (payload) => {
+    return tasksNotificationsService.updateWhatsAppTemplates(payload);
   });
 
   ipcRouter.register('whatsapp:generate-link', async (payload) => {

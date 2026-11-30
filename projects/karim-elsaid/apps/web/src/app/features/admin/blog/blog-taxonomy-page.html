@@ -1,0 +1,209 @@
+<div class="admin-page-head">
+  <div>
+    <a class="editor-back" routerLink="/admin/blog">← {{ 'admin.blog.editor.back' | transloco }}</a>
+    <h1>{{ 'admin.blog.taxonomy.title' | transloco }}</h1>
+    <p>{{ 'admin.blog.taxonomy.subtitle' | transloco }}</p>
+  </div>
+  <div class="admin-actions">
+    <button type="button" class="btn btn--ghost btn--sm" (click)="load()">
+      {{ 'admin.blog.refresh' | transloco }}
+    </button>
+  </div>
+</div>
+
+@if (error() === 'load') {
+<p class="error-banner" role="alert">{{ 'admin.blog.loadError' | transloco }}</p>
+} @if (error() === 'save') {
+<p class="error-banner" role="alert">{{ 'admin.blog.taxonomy.saveError' | transloco }}</p>
+} @if (notice(); as noticeKey) {
+<p class="notice-banner" role="status">{{ noticeKey | transloco }}</p>
+}
+
+<div class="admin-grid admin-grid--equal">
+  <section class="admin-panel">
+    <div class="admin-panel__head">
+      <h2>{{ 'admin.blog.taxonomy.categories' | transloco }}</h2>
+    </div>
+
+    @if (categories().length) {
+    <ul class="taxonomy-list">
+      @for (category of categories(); track category.id) {
+      <li>
+        <div class="taxonomy-list__info">
+          <strong>{{ language.current() === 'ar' ? category.nameAr : category.nameEn }}</strong>
+          <small>
+            /{{ category.slug }} · {{ 'admin.blog.taxonomy.usage' | transloco: { count:
+            category.articleCount ?? 0 } }} @if (!category.isActive) { · {{
+            'admin.blog.statuses.ARCHIVED' | transloco }} }
+          </small>
+        </div>
+        @if (canWrite()) {
+        <div class="taxonomy-list__actions">
+          <button type="button" class="btn btn--ghost btn--xs" (click)="editCategory(category)">
+            {{ 'admin.blog.taxonomy.edit' | transloco }}
+          </button>
+          @if (canDelete()) {
+          <button type="button" class="btn btn--ghost btn--xs" (click)="deleteCategory(category)">
+            {{ 'admin.blog.taxonomy.delete' | transloco }}
+          </button>
+          }
+        </div>
+        }
+      </li>
+      }
+    </ul>
+    } @else {
+    <p class="field__hint">{{ 'admin.blog.taxonomy.emptyCategories' | transloco }}</p>
+    } @if (canWrite()) {
+    <form
+      [formGroup]="categoryForm"
+      class="taxonomy-form"
+      (submit)="$event.preventDefault(); saveCategory()"
+    >
+      <h3>
+        {{ (editingCategoryId() ? 'admin.blog.taxonomy.edit' : 'admin.blog.taxonomy.newCategory') |
+        transloco }}
+      </h3>
+      <div class="field-grid">
+        <div class="field">
+          <label for="category-name-ar">{{ 'admin.blog.taxonomy.nameAr' | transloco }}</label>
+          <input
+            id="category-name-ar"
+            type="text"
+            formControlName="nameAr"
+            dir="rtl"
+            maxlength="160"
+          />
+        </div>
+        <div class="field">
+          <label for="category-name-en">{{ 'admin.blog.taxonomy.nameEn' | transloco }}</label>
+          <input
+            id="category-name-en"
+            type="text"
+            formControlName="nameEn"
+            dir="ltr"
+            maxlength="160"
+          />
+        </div>
+      </div>
+      <div class="field">
+        <label for="category-slug">{{ 'admin.blog.taxonomy.slug' | transloco }}</label>
+        <input id="category-slug" type="text" formControlName="slug" dir="ltr" maxlength="120" />
+      </div>
+      <div class="field-grid">
+        <div class="field">
+          <label for="category-desc-ar"
+            >{{ 'admin.blog.taxonomy.descriptionAr' | transloco }}</label
+          >
+          <textarea
+            id="category-desc-ar"
+            rows="2"
+            formControlName="descriptionAr"
+            dir="rtl"
+            maxlength="2000"
+          ></textarea>
+        </div>
+        <div class="field">
+          <label for="category-desc-en"
+            >{{ 'admin.blog.taxonomy.descriptionEn' | transloco }}</label
+          >
+          <textarea
+            id="category-desc-en"
+            rows="2"
+            formControlName="descriptionEn"
+            dir="ltr"
+            maxlength="2000"
+          ></textarea>
+        </div>
+      </div>
+      <div class="field-grid">
+        <div class="field">
+          <label for="category-order">{{ 'admin.blog.taxonomy.sortOrder' | transloco }}</label>
+          <input id="category-order" type="number" formControlName="sortOrder" min="0" />
+        </div>
+        <label class="checkbox checkbox--inline taxonomy-active">
+          <input type="checkbox" formControlName="isActive" />
+          <span>{{ 'admin.blog.taxonomy.active' | transloco }}</span>
+        </label>
+      </div>
+      <div class="form-actions">
+        <button type="submit" class="btn btn--primary btn--sm" [disabled]="saving()">
+          {{ 'admin.blog.taxonomy.save' | transloco }}
+        </button>
+        @if (editingCategoryId()) {
+        <button type="button" class="btn btn--ghost btn--sm" (click)="cancelCategory()">
+          {{ 'admin.blog.taxonomy.cancel' | transloco }}
+        </button>
+        }
+      </div>
+    </form>
+    }
+  </section>
+
+  <section class="admin-panel">
+    <div class="admin-panel__head">
+      <h2>{{ 'admin.blog.taxonomy.tags' | transloco }}</h2>
+    </div>
+
+    @if (tags().length) {
+    <ul class="taxonomy-list">
+      @for (tag of tags(); track tag.id) {
+      <li>
+        <div class="taxonomy-list__info">
+          <strong>#{{ language.current() === 'ar' ? tag.nameAr : tag.nameEn }}</strong>
+          <small>
+            /{{ tag.slug }} · {{ 'admin.blog.taxonomy.usage' | transloco: { count: tag.articleCount
+            ?? 0 } }}
+          </small>
+        </div>
+        @if (canWrite()) {
+        <div class="taxonomy-list__actions">
+          <button type="button" class="btn btn--ghost btn--xs" (click)="editTag(tag)">
+            {{ 'admin.blog.taxonomy.edit' | transloco }}
+          </button>
+          @if (canDelete()) {
+          <button type="button" class="btn btn--ghost btn--xs" (click)="deleteTag(tag)">
+            {{ 'admin.blog.taxonomy.delete' | transloco }}
+          </button>
+          }
+        </div>
+        }
+      </li>
+      }
+    </ul>
+    } @else {
+    <p class="field__hint">{{ 'admin.blog.taxonomy.emptyTags' | transloco }}</p>
+    } @if (canWrite()) {
+    <form [formGroup]="tagForm" class="taxonomy-form" (submit)="$event.preventDefault(); saveTag()">
+      <h3>
+        {{ (editingTagId() ? 'admin.blog.taxonomy.edit' : 'admin.blog.taxonomy.newTag') | transloco
+        }}
+      </h3>
+      <div class="field-grid">
+        <div class="field">
+          <label for="tag-name-ar">{{ 'admin.blog.taxonomy.nameAr' | transloco }}</label>
+          <input id="tag-name-ar" type="text" formControlName="nameAr" dir="rtl" maxlength="120" />
+        </div>
+        <div class="field">
+          <label for="tag-name-en">{{ 'admin.blog.taxonomy.nameEn' | transloco }}</label>
+          <input id="tag-name-en" type="text" formControlName="nameEn" dir="ltr" maxlength="120" />
+        </div>
+      </div>
+      <div class="field">
+        <label for="tag-slug">{{ 'admin.blog.taxonomy.slug' | transloco }}</label>
+        <input id="tag-slug" type="text" formControlName="slug" dir="ltr" maxlength="120" />
+      </div>
+      <div class="form-actions">
+        <button type="submit" class="btn btn--primary btn--sm" [disabled]="saving()">
+          {{ 'admin.blog.taxonomy.save' | transloco }}
+        </button>
+        @if (editingTagId()) {
+        <button type="button" class="btn btn--ghost btn--sm" (click)="cancelTag()">
+          {{ 'admin.blog.taxonomy.cancel' | transloco }}
+        </button>
+        }
+      </div>
+    </form>
+    }
+  </section>
+</div>

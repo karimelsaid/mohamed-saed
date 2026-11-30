@@ -1,0 +1,64 @@
+.editor-back {
+  display: inline-block;
+  margin-bottom: var(--space-2);
+  color: var(--color-text-tertiary);
+  font-size: var(--text-sm);
+}
+
+.editor-back:hover {
+  color: var(--color-accent);
+}
+
+.taxonomy-list {
+  display: grid;
+  gap: var(--space-2);
+  margin-bottom: var(--space-5);
+}
+
+.taxonomy-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding-bottom: var(--space-2);
+  border-bottom: 1px solid var(--color-border);
+}
+
+.taxonomy-list li:last-child {
+  border-bottom: none;
+}
+
+.taxonomy-list__info strong {
+  display: block;
+  font-weight: 500;
+}
+
+.taxonomy-list__info small {
+  color: var(--color-text-tertiary);
+  font-size: var(--text-xs);
+}
+
+.taxonomy-list__actions {
+  display: flex;
+  gap: var(--space-1);
+}
+
+.taxonomy-form {
+  display: grid;
+  gap: var(--space-3);
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--color-border);
+}
+
+.taxonomy-form h3 {
+  font-size: var(--text-md);
+}
+
+.taxonomy-active {
+  align-self: end;
+}
+
+.btn--xs {
+  padding: 0.2rem 0.5rem;
+  font-size: var(--text-xs);
+}

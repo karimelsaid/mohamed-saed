@@ -1,0 +1,57 @@
+.builder__main {
+  display: grid;
+  gap: var(--space-5);
+  align-content: start;
+}
+
+.builder__side {
+  position: sticky;
+  top: var(--space-4);
+  display: grid;
+  gap: var(--space-4);
+  align-content: start;
+}
+
+.builder__number {
+  padding: 0.2rem 0.55rem;
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-full);
+  color: var(--color-accent);
+  font-size: 0.72rem;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.builder__catalogue {
+  flex: 0 1 22rem;
+  min-width: 14rem;
+}
+
+.builder__catalogue .field > span {
+  font-size: 0.66rem;
+}
+
+.admin-panel__note {
+  color: var(--color-text-tertiary);
+  font-size: var(--text-xs);
+  line-height: 1.65;
+}
+
+.field__hint {
+  color: var(--color-text-tertiary);
+  font-size: 0.7rem;
+  line-height: 1.5;
+}
+
+@media (max-width: 1100px) {
+  .builder__side {
+    position: static;
+  }
+}
+
+@media (max-width: 640px) {
+  .builder__catalogue {
+    flex-basis: 100%;
+    width: 100%;
+  }
+}

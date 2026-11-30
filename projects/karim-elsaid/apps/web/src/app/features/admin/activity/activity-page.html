@@ -1,0 +1,139 @@
+<div class="admin-page-head">
+  <div>
+    <h1>{{ 'admin.activity.title' | transloco }}</h1>
+    <p>{{ 'admin.activity.subtitle' | transloco }}</p>
+  </div>
+
+  <div class="admin-actions">
+    <button type="button" class="btn btn--secondary btn--sm" (click)="downloadCsv()">
+      {{ 'admin.activity.export' | transloco }}
+    </button>
+  </div>
+</div>
+
+@if (error()) {
+<p class="error-banner" role="alert">{{ 'admin.activity.loadError' | transloco }}</p>
+}
+
+<div class="admin-toolbar admin-toolbar--wrap">
+  <label class="field field--inline">
+    <span>{{ 'admin.activity.filters.actor' | transloco }}</span>
+    <select [formControl]="actorId">
+      <option value="">{{ 'admin.activity.filters.allActors' | transloco }}</option>
+      @for (actor of data()?.filters?.actors ?? []; track actor.id) {
+      <option [value]="actor.id">{{ actor.name }}</option>
+      }
+    </select>
+  </label>
+
+  <label class="field field--inline">
+    <span>{{ 'admin.activity.filters.action' | transloco }}</span>
+    <select [formControl]="action">
+      <option value="">{{ 'admin.activity.filters.allActions' | transloco }}</option>
+      @for (action of data()?.filters?.actions ?? []; track action) {
+      <option [value]="action">{{ action }}</option>
+      }
+    </select>
+  </label>
+
+  <label class="field field--inline">
+    <span>{{ 'admin.activity.filters.entity' | transloco }}</span>
+    <select [formControl]="entityType">
+      <option value="">{{ 'admin.activity.filters.allEntities' | transloco }}</option>
+      @for (entity of data()?.filters?.entityTypes ?? []; track entity) {
+      <option [value]="entity">{{ entity }}</option>
+      }
+    </select>
+  </label>
+
+  <label class="field field--inline">
+    <span>{{ 'admin.activity.filters.search' | transloco }}</span>
+    <input
+      type="search"
+      [formControl]="search"
+      [placeholder]="'admin.activity.filters.searchPlaceholder' | transloco"
+    />
+  </label>
+
+  <label class="field field--inline">
+    <span>{{ 'admin.activity.filters.from' | transloco }}</span>
+    <input type="date" [formControl]="from" />
+  </label>
+
+  <label class="field field--inline">
+    <span>{{ 'admin.activity.filters.to' | transloco }}</span>
+    <input type="date" [formControl]="to" />
+  </label>
+
+  <div class="admin-actions">
+    <button
+      type="button"
+      class="btn btn--primary btn--sm"
+      (click)="applyFilters()"
+      [disabled]="loading()"
+    >
+      {{ 'admin.activity.apply' | transloco }}
+    </button>
+    <button type="button" class="btn btn--ghost btn--sm" (click)="resetFilters()">
+      {{ 'admin.activity.reset' | transloco }}
+    </button>
+  </div>
+</div>
+
+<div class="table-panel" [attr.aria-busy]="loading()">
+  <div class="table-scroll">
+    <table>
+      <thead>
+        <tr>
+          <th>{{ 'admin.activity.columns.time' | transloco }}</th>
+          <th>{{ 'admin.activity.columns.actor' | transloco }}</th>
+          <th>{{ 'admin.activity.columns.action' | transloco }}</th>
+          <th>{{ 'admin.activity.columns.entity' | transloco }}</th>
+          <th>{{ 'admin.activity.columns.ip' | transloco }}</th>
+          <th>{{ 'admin.activity.columns.metadata' | transloco }}</th>
+        </tr>
+      </thead>
+      <tbody>
+        @for (item of data()?.items ?? []; track item.id) {
+        <tr>
+          <td class="cell-nowrap">{{ date(item.createdAt) }}</td>
+          <td>{{ actorLabel(item) }}</td>
+          <td><span class="action-chip">{{ item.action }}</span></td>
+          <td>{{ entityLabel(item) }}</td>
+          <td class="cell-nowrap">{{ item.ipAddress ?? '—' }}</td>
+          <td class="metadata-cell"><code>{{ metadata(item) }}</code></td>
+        </tr>
+        } @empty {
+        <tr>
+          <td colspan="6" class="table-empty">{{ 'admin.activity.empty' | transloco }}</td>
+        </tr>
+        }
+      </tbody>
+    </table>
+  </div>
+
+  <div class="pagination">
+    <span>
+      {{ 'admin.activity.total' | transloco: { count: data()?.total ?? 0 } }} · {{ pageLabel() }}
+    </span>
+
+    <div class="admin-actions">
+      <button
+        type="button"
+        class="btn btn--ghost btn--sm"
+        [disabled]="loading() || (data()?.page ?? 1) <= 1"
+        (click)="changePage(-1)"
+      >
+        {{ 'admin.activity.previous' | transloco }}
+      </button>
+      <button
+        type="button"
+        class="btn btn--ghost btn--sm"
+        [disabled]="loading() || (data()?.page ?? 1) >= (data()?.totalPages ?? 1)"
+        (click)="changePage(1)"
+      >
+        {{ 'admin.activity.next' | transloco }}
+      </button>
+    </div>
+  </div>
+</div>

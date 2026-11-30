@@ -1,0 +1,387 @@
+<div class="admin-page-head">
+  <div>
+    <h1>{{ 'admin.settings.title' | transloco }}</h1>
+    <p>{{ 'admin.settings.subtitle' | transloco }}</p>
+  </div>
+
+  <div class="admin-actions">
+    <button
+      type="button"
+      class="btn btn--secondary btn--sm"
+      (click)="load()"
+      [disabled]="loading()"
+    >
+      {{ 'admin.settings.refresh' | transloco }}
+    </button>
+  </div>
+</div>
+
+@if (error() === 'load') {
+<p class="error-banner" role="alert">{{ 'admin.settings.loadError' | transloco }}</p>
+} @if (error() === 'save') {
+<p class="error-banner" role="alert">{{ 'admin.settings.saveError' | transloco }}</p>
+} @if (notice(); as noticeKey) {
+<p class="notice-banner" role="status">{{ noticeKey | transloco }}</p>
+}
+
+<nav class="settings-tabs" [attr.aria-label]="'admin.settings.tabsLabel' | transloco">
+  <button
+    type="button"
+    class="settings-tabs__tab"
+    [class.settings-tabs__tab--active]="tab() === 'profile'"
+    (click)="setTab('profile')"
+  >
+    {{ 'admin.settings.tabs.profile' | transloco }}
+  </button>
+  <button
+    type="button"
+    class="settings-tabs__tab"
+    [class.settings-tabs__tab--active]="tab() === 'contact'"
+    (click)="setTab('contact')"
+  >
+    {{ 'admin.settings.tabs.contact' | transloco }}
+  </button>
+  <button
+    type="button"
+    class="settings-tabs__tab"
+    [class.settings-tabs__tab--active]="tab() === 'social'"
+    (click)="setTab('social')"
+  >
+    {{ 'admin.settings.tabs.social' | transloco }}
+  </button>
+  <button
+    type="button"
+    class="settings-tabs__tab"
+    [class.settings-tabs__tab--active]="tab() === 'seo'"
+    (click)="setTab('seo')"
+  >
+    {{ 'admin.settings.tabs.seo' | transloco }}
+  </button>
+  <button
+    type="button"
+    class="settings-tabs__tab"
+    [class.settings-tabs__tab--active]="tab() === 'finance'"
+    (click)="setTab('finance')"
+  >
+    {{ 'admin.settings.tabs.finance' | transloco }}
+  </button>
+</nav>
+
+@if (tab() === 'profile') {
+<section class="admin-panel settings-panel">
+  <div class="admin-panel__head">
+    <div>
+      <h2>{{ 'admin.settings.profile.title' | transloco }}</h2>
+      <p>{{ 'admin.settings.profile.subtitle' | transloco }}</p>
+    </div>
+  </div>
+
+  <div class="avatar-block">
+    @if (avatarUrl(); as avatar) {
+    <img class="avatar-block__preview" [src]="avatar" alt="" width="96" height="96" />
+    } @else {
+    <span class="avatar-block__placeholder" aria-hidden="true">KE</span>
+    }
+
+    <div class="avatar-block__controls">
+      <span class="avatar-block__label">{{ 'admin.settings.profile.avatar' | transloco }}</span>
+      <p class="avatar-block__hint">{{ 'admin.settings.profile.avatarHint' | transloco }}</p>
+      <div class="row-actions">
+        <label class="btn btn--secondary btn--sm" [class.is-disabled]="!canWrite() || avatarBusy()">
+          {{ (avatarBusy() ? 'admin.settings.profile.avatarUploading' :
+          'admin.settings.profile.avatarUpload') | transloco }}
+          <input
+            #avatarFile
+            type="file"
+            accept="image/jpeg,image/png,image/webp,image/avif"
+            hidden
+            [disabled]="!canWrite() || avatarBusy()"
+            (change)="onAvatarFile($event)"
+          />
+        </label>
+        @if (avatarUrl()) {
+        <button
+          type="button"
+          class="btn btn--ghost btn--sm"
+          [disabled]="!canWrite() || avatarBusy()"
+          (click)="removeAvatar()"
+        >
+          {{ 'admin.settings.profile.avatarRemove' | transloco }}
+        </button>
+        }
+      </div>
+    </div>
+  </div>
+
+  <form [formGroup]="profileForm" class="form-grid" (ngSubmit)="saveSite()">
+    <label class="field">
+      <span>{{ 'admin.settings.profile.brandNameAr' | transloco }}</span>
+      <input type="text" formControlName="brandNameAr" dir="rtl" />
+    </label>
+    <label class="field">
+      <span>{{ 'admin.settings.profile.brandNameEn' | transloco }}</span>
+      <input type="text" formControlName="brandNameEn" dir="ltr" />
+    </label>
+
+    <label class="field">
+      <span>{{ 'admin.settings.profile.roleAr' | transloco }}</span>
+      <input type="text" formControlName="roleAr" dir="rtl" />
+    </label>
+    <label class="field">
+      <span>{{ 'admin.settings.profile.roleEn' | transloco }}</span>
+      <input type="text" formControlName="roleEn" dir="ltr" />
+    </label>
+
+    <label class="field field--wide">
+      <span>{{ 'admin.settings.profile.headlineAr' | transloco }}</span>
+      <input type="text" formControlName="headlineAr" dir="rtl" />
+    </label>
+    <label class="field field--wide">
+      <span>{{ 'admin.settings.profile.headlineEn' | transloco }}</span>
+      <input type="text" formControlName="headlineEn" dir="ltr" />
+    </label>
+
+    <label class="field field--wide">
+      <span>{{ 'admin.settings.profile.introAr' | transloco }}</span>
+      <textarea rows="3" formControlName="introAr" dir="rtl"></textarea>
+    </label>
+    <label class="field field--wide">
+      <span>{{ 'admin.settings.profile.introEn' | transloco }}</span>
+      <textarea rows="3" formControlName="introEn" dir="ltr"></textarea>
+    </label>
+
+    <label class="field field--wide">
+      <span>{{ 'admin.settings.profile.aboutAr' | transloco }}</span>
+      <textarea rows="5" formControlName="aboutAr" dir="rtl"></textarea>
+    </label>
+    <label class="field field--wide">
+      <span>{{ 'admin.settings.profile.aboutEn' | transloco }}</span>
+      <textarea rows="5" formControlName="aboutEn" dir="ltr"></textarea>
+    </label>
+
+    <label class="field">
+      <span>{{ 'admin.settings.profile.yearsExperience' | transloco }}</span>
+      <input type="number" formControlName="yearsExperience" min="0" max="80" />
+    </label>
+    <label class="field">
+      <span>{{ 'admin.settings.profile.projectsCount' | transloco }}</span>
+      <input type="number" formControlName="projectsCount" min="0" />
+    </label>
+    <label class="field">
+      <span>{{ 'admin.settings.profile.satisfaction' | transloco }}</span>
+      <input type="number" formControlName="satisfaction" min="0" max="100" />
+    </label>
+    <label class="field field--wide">
+      <span>{{ 'admin.settings.profile.skills' | transloco }}</span>
+      <input type="text" formControlName="skills" />
+      <small class="field__hint">{{ 'admin.settings.profile.skillsHint' | transloco }}</small>
+    </label>
+
+    <div class="form-actions">
+      <button type="submit" class="btn btn--primary btn--sm" [disabled]="saving() || !canWrite()">
+        {{ (saving() ? 'common.saving' : 'common.save') | transloco }}
+      </button>
+    </div>
+  </form>
+</section>
+} @if (tab() === 'contact') {
+<section class="admin-panel settings-panel">
+  <div class="admin-panel__head">
+    <div>
+      <h2>{{ 'admin.settings.contact.title' | transloco }}</h2>
+      <p>{{ 'admin.settings.contact.subtitle' | transloco }}</p>
+    </div>
+  </div>
+
+  <form [formGroup]="contactForm" class="form-grid" (ngSubmit)="saveSite()">
+    <label class="field">
+      <span>{{ 'admin.settings.contact.email' | transloco }}</span>
+      <input type="email" formControlName="email" dir="ltr" />
+    </label>
+    <label class="field">
+      <span>{{ 'admin.settings.contact.phone' | transloco }}</span>
+      <input type="tel" formControlName="phone" dir="ltr" />
+    </label>
+
+    <label class="field">
+      <span>{{ 'admin.settings.contact.locationAr' | transloco }}</span>
+      <input type="text" formControlName="locationAr" dir="rtl" />
+    </label>
+    <label class="field">
+      <span>{{ 'admin.settings.contact.locationEn' | transloco }}</span>
+      <input type="text" formControlName="locationEn" dir="ltr" />
+    </label>
+
+    <label class="field">
+      <span>{{ 'admin.settings.contact.availabilityAr' | transloco }}</span>
+      <input type="text" formControlName="availabilityAr" dir="rtl" />
+    </label>
+    <label class="field">
+      <span>{{ 'admin.settings.contact.availabilityEn' | transloco }}</span>
+      <input type="text" formControlName="availabilityEn" dir="ltr" />
+    </label>
+
+    <div class="form-actions">
+      <button type="submit" class="btn btn--primary btn--sm" [disabled]="saving() || !canWrite()">
+        {{ (saving() ? 'common.saving' : 'common.save') | transloco }}
+      </button>
+    </div>
+  </form>
+</section>
+} @if (tab() === 'social') {
+<section class="admin-panel settings-panel">
+  <div class="admin-panel__head">
+    <div>
+      <h2>{{ 'admin.settings.social.title' | transloco }}</h2>
+      <p>{{ 'admin.settings.social.subtitle' | transloco }}</p>
+    </div>
+
+    <button
+      type="button"
+      class="btn btn--secondary btn--sm"
+      [disabled]="!canWrite()"
+      (click)="addSocialLink()"
+    >
+      {{ 'admin.settings.social.add' | transloco }}
+    </button>
+  </div>
+
+  <form [formGroup]="socialForm" (ngSubmit)="saveSite()">
+    @if (socialRows.length === 0) {
+    <p class="admin-panel__note">{{ 'admin.settings.social.empty' | transloco }}</p>
+    }
+
+    <div class="social-rows" formArrayName="links">
+      @for (row of socialRows.controls; track row; let index = $index) {
+      <fieldset class="social-row" [formGroup]="row">
+        <label class="field">
+          <span>{{ 'admin.settings.social.platform' | transloco }}</span>
+          <input type="text" formControlName="platform" [placeholder]="'linkedin'" />
+        </label>
+        <label class="field">
+          <span>{{ 'admin.settings.social.label' | transloco }}</span>
+          <input type="text" formControlName="label" />
+        </label>
+        <label class="field social-row__url">
+          <span>{{ 'admin.settings.social.url' | transloco }}</span>
+          <input type="url" formControlName="url" dir="ltr" [placeholder]="'https://'" />
+        </label>
+        <button
+          type="button"
+          class="btn btn--ghost btn--sm social-row__remove"
+          (click)="removeSocialLink(index)"
+        >
+          {{ 'common.remove' | transloco }}
+        </button>
+      </fieldset>
+      }
+    </div>
+
+    <div class="form-actions">
+      <button type="submit" class="btn btn--primary btn--sm" [disabled]="saving() || !canWrite()">
+        {{ (saving() ? 'common.saving' : 'common.save') | transloco }}
+      </button>
+    </div>
+  </form>
+</section>
+} @if (tab() === 'seo') {
+<section class="admin-panel settings-panel">
+  <div class="admin-panel__head">
+    <div>
+      <h2>{{ 'admin.settings.seo.title' | transloco }}</h2>
+      <p>{{ 'admin.settings.seo.subtitle' | transloco }}</p>
+    </div>
+
+    <small class="settings-updated">
+      {{ 'admin.settings.updatedAt' | transloco }}: {{ updatedLabel(updatedAt().seo) }}
+    </small>
+  </div>
+
+  <form [formGroup]="seoForm" class="form-grid" (ngSubmit)="saveSeo()">
+    <label class="field">
+      <span>{{ 'admin.settings.seo.defaultTitleAr' | transloco }}</span>
+      <input type="text" formControlName="defaultTitleAr" dir="rtl" />
+    </label>
+    <label class="field">
+      <span>{{ 'admin.settings.seo.defaultTitleEn' | transloco }}</span>
+      <input type="text" formControlName="defaultTitleEn" dir="ltr" />
+    </label>
+
+    <label class="field field--wide">
+      <span>{{ 'admin.settings.seo.defaultDescriptionAr' | transloco }}</span>
+      <textarea rows="2" formControlName="defaultDescriptionAr" dir="rtl"></textarea>
+    </label>
+    <label class="field field--wide">
+      <span>{{ 'admin.settings.seo.defaultDescriptionEn' | transloco }}</span>
+      <textarea rows="2" formControlName="defaultDescriptionEn" dir="ltr"></textarea>
+    </label>
+
+    <label class="field">
+      <span>{{ 'admin.settings.seo.ogImageUrl' | transloco }}</span>
+      <input type="url" formControlName="ogImageUrl" dir="ltr" [placeholder]="'https://'" />
+    </label>
+    <label class="field">
+      <span>{{ 'admin.settings.seo.twitterHandle' | transloco }}</span>
+      <input type="text" formControlName="twitterHandle" dir="ltr" [placeholder]="'@handle'" />
+    </label>
+
+    <div class="form-actions">
+      <button type="submit" class="btn btn--primary btn--sm" [disabled]="saving() || !canWrite()">
+        {{ (saving() ? 'common.saving' : 'common.save') | transloco }}
+      </button>
+    </div>
+  </form>
+</section>
+} @if (tab() === 'finance') {
+<section class="admin-panel settings-panel">
+  <div class="admin-panel__head">
+    <div>
+      <h2>{{ 'admin.settings.finance.title' | transloco }}</h2>
+      <p>{{ 'admin.settings.finance.subtitle' | transloco }}</p>
+    </div>
+
+    <small class="settings-updated">
+      {{ 'admin.settings.updatedAt' | transloco }}: {{ updatedLabel(updatedAt().finance) }}
+    </small>
+  </div>
+
+  <form [formGroup]="financeForm" class="form-grid" (ngSubmit)="saveFinance()">
+    <label class="field">
+      <span>{{ 'admin.settings.finance.currency' | transloco }}</span>
+      <input type="text" formControlName="currency" dir="ltr" maxlength="3" />
+    </label>
+    <label class="field">
+      <span>{{ 'admin.settings.finance.taxRatePercent' | transloco }}</span>
+      <input type="number" formControlName="taxRatePercent" min="0" max="100" step="0.01" />
+    </label>
+    <label class="field">
+      <span>{{ 'admin.settings.finance.paymentTermsDays' | transloco }}</span>
+      <input type="number" formControlName="paymentTermsDays" min="0" max="365" />
+    </label>
+    <label class="field">
+      <span>{{ 'admin.settings.finance.proposalValidityDays' | transloco }}</span>
+      <input type="number" formControlName="proposalValidityDays" min="1" max="365" />
+    </label>
+    <label class="field">
+      <span>{{ 'admin.settings.finance.invoicePrefix' | transloco }}</span>
+      <input type="text" formControlName="invoicePrefix" dir="ltr" maxlength="10" />
+    </label>
+    <label class="field">
+      <span>{{ 'admin.settings.finance.proposalPrefix' | transloco }}</span>
+      <input type="text" formControlName="proposalPrefix" dir="ltr" maxlength="10" />
+    </label>
+    <label class="field">
+      <span>{{ 'admin.settings.finance.fiscalYearStartMonth' | transloco }}</span>
+      <input type="number" formControlName="fiscalYearStartMonth" min="1" max="12" />
+    </label>
+
+    <p class="field__hint field--wide">{{ 'admin.settings.finance.hint' | transloco }}</p>
+
+    <div class="form-actions">
+      <button type="submit" class="btn btn--primary btn--sm" [disabled]="saving() || !canWrite()">
+        {{ (saving() ? 'common.saving' : 'common.save') | transloco }}
+      </button>
+    </div>
+  </form>
+</section>
+}

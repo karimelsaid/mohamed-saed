@@ -1,0 +1,439 @@
+<div class="clients-head">
+  <p class="clients-head__subtitle">{{ 'admin.clients.subtitle' | transloco }}</p>
+
+  <button type="button" class="btn btn--secondary btn--sm" (click)="load()">
+    {{ 'admin.clients.refresh' | transloco }}
+  </button>
+</div>
+
+@if (error() === 'load') {
+<p class="error-banner" role="alert">{{ 'admin.clients.loadError' | transloco }}</p>
+} @if (error() === 'save') {
+<p class="error-banner" role="alert">{{ 'admin.clients.saveError' | transloco }}</p>
+}
+
+<div class="clients-toolbar">
+  <input
+    class="clients-toolbar__search"
+    type="search"
+    [formControl]="search"
+    [attr.aria-label]="'admin.clients.searchPlaceholder' | transloco"
+    [placeholder]="'admin.clients.searchPlaceholder' | transloco"
+  />
+
+  <select
+    class="clients-toolbar__select"
+    [formControl]="statusFilter"
+    [attr.aria-label]="'admin.clients.statusLabel' | transloco"
+  >
+    <option value="">{{ 'admin.clients.filterAll' | transloco }}</option>
+    @for (status of statuses; track status) {
+    <option [value]="status">{{ statusKey(status) | transloco }}</option>
+    }
+  </select>
+
+  @if (hasFilters()) {
+  <button type="button" class="clients-toolbar__clear" (click)="clearFilters()">
+    {{ 'admin.leads.filters.clear' | transloco }}
+  </button>
+  }
+</div>
+
+<div class="table-panel" [attr.aria-busy]="loading()">
+  <div class="table-scroll">
+    <table>
+      <thead>
+        <tr>
+          <th scope="col">{{ 'admin.clients.table.client' | transloco }}</th>
+          <th scope="col">{{ 'admin.clients.table.contact' | transloco }}</th>
+          <th scope="col">{{ 'admin.clients.table.status' | transloco }}</th>
+          <th scope="col">{{ 'admin.clients.table.contacts' | transloco }}</th>
+          <th scope="col">{{ 'admin.clients.table.leads' | transloco }}</th>
+          <th scope="col">{{ 'admin.clients.table.won' | transloco }}</th>
+          <th scope="col">{{ 'admin.clients.table.created' | transloco }}</th>
+        </tr>
+      </thead>
+
+      <tbody>
+        @for (client of clients(); track client.id) {
+        <tr
+          [attr.data-client-id]="client.id"
+          tabindex="0"
+          (click)="openClient(client.id)"
+          (keydown.enter)="openClient(client.id)"
+        >
+          <td>
+            <span class="cell-identity">
+              <strong>{{ client.name }}</strong>
+              @if (client.company) {
+              <small>{{ client.company }}</small>
+              } @else {
+              <small>{{ sourceKey(client.source) | transloco }}</small>
+              }
+            </span>
+          </td>
+          <td>
+            <span class="cell-identity">
+              <strong class="cell-email">{{ client.email }}</strong>
+              <small>{{ client.phone ?? '—' }}</small>
+            </span>
+          </td>
+          <td>
+            <span [class]="'badge badge--' + statusClass(client.status)">
+              {{ statusKey(client.status) | transloco }}
+            </span>
+          </td>
+          <td class="cell-number">{{ client.contactsCount }}</td>
+          <td class="cell-number">{{ client.leadsCount }}</td>
+          <td class="cell-number cell-number--accent">{{ client.wonLeads }}</td>
+          <td class="cell-nowrap">{{ formatDate(client.createdAt) }}</td>
+        </tr>
+        } @empty {
+        <tr>
+          <td colspan="7" class="table-empty">{{ 'admin.clients.empty' | transloco }}</td>
+        </tr>
+        }
+      </tbody>
+    </table>
+  </div>
+
+  <div class="pagination">
+    <button
+      type="button"
+      class="btn btn--secondary btn--sm"
+      [disabled]="page() <= 1"
+      (click)="goToPage(page() - 1)"
+    >
+      {{ 'admin.leads.previous' | transloco }}
+    </button>
+
+    <span>
+      {{ 'admin.leads.page' | transloco }} {{ page() }} {{ 'admin.leads.of' | transloco }} {{
+      totalPages() }} — {{ total() }}
+    </span>
+
+    <button
+      type="button"
+      class="btn btn--secondary btn--sm"
+      [disabled]="page() >= totalPages()"
+      (click)="goToPage(page() + 1)"
+    >
+      {{ 'admin.leads.next' | transloco }}
+    </button>
+  </div>
+</div>
+
+@if (selected(); as client) {
+<button
+  type="button"
+  class="drawer-backdrop"
+  [attr.aria-label]="'common.close' | transloco"
+  (click)="closeClient()"
+></button>
+
+<aside
+  class="client-drawer"
+  role="dialog"
+  aria-modal="true"
+  [attr.aria-label]="'admin.clients.title' | transloco"
+  [attr.data-client-id]="client.id"
+>
+  <header class="client-drawer__head">
+    <div>
+      <span class="eyebrow">{{ 'admin.clients.title' | transloco }}</span>
+      <h2>{{ client.name }}</h2>
+      <span class="client-drawer__sub"> {{ client.company || client.email }} </span>
+    </div>
+    <button
+      type="button"
+      class="drawer-close"
+      [attr.aria-label]="'admin.clients.close' | transloco"
+      (click)="closeClient()"
+    >
+      ✕
+    </button>
+  </header>
+
+  @if (notice(); as noticeKey) {
+  <p class="notice-banner" role="status">{{ noticeKey | transloco }}</p>
+  } @if (error() === 'detail') {
+  <p class="error-banner" role="alert">{{ 'admin.clients.detailError' | transloco }}</p>
+  }
+
+  <form class="client-form" [formGroup]="clientForm" (ngSubmit)="saveClient()" novalidate>
+    <div class="field-grid">
+      <label class="field">
+        <span>{{ 'admin.clients.contactName' | transloco }}</span>
+        <input type="text" formControlName="name" [disabled]="!canWrite()" />
+        @if (clientForm.controls.name.touched && clientForm.controls.name.invalid) {
+        <span class="field__error">{{ 'form.errors.required' | transloco }}</span>
+        }
+      </label>
+
+      <label class="field">
+        <span>{{ 'form.company' | transloco }}</span>
+        <input type="text" formControlName="company" [disabled]="!canWrite()" />
+      </label>
+
+      <label class="field">
+        <span>{{ 'admin.clients.contactEmail' | transloco }}</span>
+        <input type="email" formControlName="email" [disabled]="!canWrite()" />
+        @if (clientForm.controls.email.touched && clientForm.controls.email.invalid) {
+        <span class="field__error">{{ 'form.errors.email' | transloco }}</span>
+        }
+      </label>
+
+      <label class="field">
+        <span>{{ 'admin.clients.contactPhone' | transloco }}</span>
+        <input type="tel" formControlName="phone" [disabled]="!canWrite()" />
+      </label>
+
+      <label class="field">
+        <span>{{ 'project.visit' | transloco }}</span>
+        <input type="url" formControlName="website" [disabled]="!canWrite()" />
+      </label>
+
+      <label class="field">
+        <span>{{ 'admin.clients.statusLabel' | transloco }}</span>
+        <select formControlName="status" [disabled]="!canWrite()">
+          @for (status of statuses; track status) {
+          <option [value]="status">{{ statusKey(status) | transloco }}</option>
+          }
+        </select>
+      </label>
+    </div>
+
+    @if (canWrite()) {
+    <button type="submit" class="btn btn--primary btn--sm" [disabled]="saving()">
+      {{ (saving() ? 'common.saving' : 'admin.clients.saveClient') | transloco }}
+    </button>
+    }
+  </form>
+
+  <dl class="client-meta">
+    <div>
+      <dt>{{ 'admin.clients.sourceLabel' | transloco }}</dt>
+      <dd>{{ sourceKey(client.source) | transloco }}</dd>
+    </div>
+    <div>
+      <dt>{{ 'admin.clients.createdAt' | transloco }}</dt>
+      <dd>{{ formatDateTime(client.createdAt) }}</dd>
+    </div>
+  </dl>
+
+  <section class="drawer-section">
+    <header class="section-head">
+      <h3>{{ 'admin.clients.contactsTitle' | transloco }}</h3>
+      @if (canWrite() && !showContactForm()) {
+      <button type="button" class="section-head__action" (click)="startAddContact()">
+        + {{ 'admin.clients.addContact' | transloco }}
+      </button>
+      }
+    </header>
+
+    <ul class="contact-list">
+      @for (contact of client.contacts; track contact.id) {
+      <li class="contact-card" [class.contact-card--primary]="contact.isPrimary">
+        <div class="contact-card__head">
+          <strong>{{ contact.name }}</strong>
+          @if (contact.isPrimary) {
+          <span class="badge badge--accent">{{ 'admin.clients.primary' | transloco }}</span>
+          }
+        </div>
+
+        @if (contact.role) {
+        <small class="contact-card__role">{{ contact.role }}</small>
+        }
+
+        <div class="contact-card__links">
+          @if (contact.email) {
+          <a [href]="'mailto:' + contact.email">{{ contact.email }}</a>
+          } @if (contact.phone) {
+          <a [href]="'tel:' + contact.phone">{{ contact.phone }}</a>
+          }
+        </div>
+
+        @if (canWrite()) {
+        <div class="contact-card__actions">
+          <button type="button" class="link-btn" (click)="startEditContact(contact)">
+            {{ 'common.edit' | transloco }}
+          </button>
+          @if (canAdmin()) {
+          <button
+            type="button"
+            class="link-btn link-btn--danger"
+            (click)="requestRemoveContact(contact)"
+          >
+            {{ 'common.delete' | transloco }}
+          </button>
+          }
+        </div>
+        }
+      </li>
+      } @empty {
+      <li class="contact-list__empty">{{ 'admin.clients.noContacts' | transloco }}</li>
+      }
+    </ul>
+
+    @if (removeCandidate(); as candidate) {
+    <div class="confirm-panel" role="alertdialog">
+      <p>
+        {{ 'admin.clients.confirmRemoveContact' | transloco }} —
+        <strong>{{ candidate.name }}</strong>
+      </p>
+      <div class="confirm-panel__actions">
+        <button
+          type="button"
+          class="btn btn--danger btn--sm"
+          [disabled]="contactSaving()"
+          (click)="confirmRemoveContact()"
+        >
+          {{ 'common.delete' | transloco }}
+        </button>
+        <button
+          type="button"
+          class="btn btn--ghost btn--sm"
+          [disabled]="contactSaving()"
+          (click)="cancelRemoveContact()"
+        >
+          {{ 'common.cancel' | transloco }}
+        </button>
+      </div>
+    </div>
+    } @if (showContactForm()) {
+    <form class="contact-form" [formGroup]="contactForm" (ngSubmit)="saveContact()" novalidate>
+      <h4>
+        {{ (editingContactId() ? 'admin.clients.editContact' : 'admin.clients.addContact') |
+        transloco }}
+      </h4>
+
+      <div class="field-grid">
+        <label class="field">
+          <span>{{ 'admin.clients.contactName' | transloco }}</span>
+          <input type="text" formControlName="name" />
+          @if (contactForm.controls.name.touched && contactForm.controls.name.invalid) {
+          <span class="field__error">{{ 'form.errors.required' | transloco }}</span>
+          }
+        </label>
+
+        <label class="field">
+          <span>{{ 'admin.clients.contactEmail' | transloco }}</span>
+          <input type="email" formControlName="email" />
+          @if (contactForm.controls.email.touched && contactForm.controls.email.invalid) {
+          <span class="field__error">{{ 'form.errors.email' | transloco }}</span>
+          }
+        </label>
+
+        <label class="field">
+          <span>{{ 'admin.clients.contactPhone' | transloco }}</span>
+          <input type="tel" formControlName="phone" />
+        </label>
+
+        <label class="field">
+          <span>{{ 'admin.clients.contactRole' | transloco }}</span>
+          <input type="text" formControlName="role" />
+        </label>
+      </div>
+
+      <label class="checkbox checkbox--inline">
+        <input type="checkbox" formControlName="isPrimary" />
+        <span>{{ 'admin.clients.makePrimary' | transloco }}</span>
+      </label>
+
+      <div class="confirm-panel__actions">
+        <button type="submit" class="btn btn--primary btn--sm" [disabled]="contactSaving()">
+          {{ (contactSaving() ? 'common.saving' : 'admin.clients.saveContact') | transloco }}
+        </button>
+        <button
+          type="button"
+          class="btn btn--ghost btn--sm"
+          [disabled]="contactSaving()"
+          (click)="cancelContact()"
+        >
+          {{ 'common.cancel' | transloco }}
+        </button>
+      </div>
+    </form>
+    }
+  </section>
+
+  <section class="drawer-section">
+    <h3>{{ 'admin.clients.notesTitle' | transloco }}</h3>
+
+    <ul class="note-list">
+      @for (note of client.notes; track note.id) {
+      <li>
+        <p>{{ note.body }}</p>
+        <small>{{ note.author?.name ?? '—' }} · {{ formatDateTime(note.createdAt) }}</small>
+      </li>
+      } @empty {
+      <li class="note-list__empty">{{ 'admin.clients.noNotes' | transloco }}</li>
+      }
+    </ul>
+
+    @if (canWrite()) {
+    <form class="note-form" [formGroup]="noteForm" (ngSubmit)="addNote()" novalidate>
+      <textarea
+        formControlName="body"
+        rows="3"
+        [placeholder]="'admin.clients.notePlaceholder' | transloco"
+        [attr.aria-label]="'admin.clients.notePlaceholder' | transloco"
+      ></textarea>
+
+      @if (noteForm.controls.body.touched && noteForm.controls.body.invalid) {
+      <span class="field__error">{{ 'form.errors.required' | transloco }}</span>
+      }
+
+      <button type="submit" class="btn btn--primary btn--sm" [disabled]="noteSaving()">
+        {{ (noteSaving() ? 'common.saving' : 'admin.clients.addNote') | transloco }}
+      </button>
+    </form>
+    }
+  </section>
+
+  <section class="drawer-section">
+    <h3>{{ 'admin.clients.linkedLeads' | transloco }}</h3>
+
+    <ul class="linked-list">
+      @for (lead of client.leads; track lead.id) {
+      <li>
+        <span class="cell-identity">
+          <strong>{{ lead.name }}</strong>
+          <small>{{ lead.email }}</small>
+        </span>
+        <span [class]="'badge badge--' + lead.status.toLowerCase()">
+          {{ 'admin.leads.statuses.' + lead.status | transloco }}
+        </span>
+        <time>{{ formatDate(lead.createdAt) }}</time>
+      </li>
+      } @empty {
+      <li class="linked-list__empty">{{ 'admin.clients.noLeads' | transloco }}</li>
+      }
+    </ul>
+  </section>
+
+  <section class="drawer-section">
+    <h3>{{ 'admin.clients.timeline' | transloco }}</h3>
+
+    <ol class="timeline">
+      @for (entry of client.timeline; track entry.id) {
+      <li [class.timeline__item--note]="entry.kind === 'note'">
+        <div class="timeline__head">
+          <strong>{{ timelineKey(entry.action) | transloco }}</strong>
+          <time>{{ formatDateTime(entry.createdAt) }}</time>
+        </div>
+        @if (entry.body) {
+        <p>{{ entry.body }}</p>
+        } @let detail = timelineDetail(entry); @if (detail) {
+        <small class="timeline__detail">{{ detail }}</small>
+        } @if (entry.actor) {
+        <small class="timeline__actor">{{ entry.actor.name }}</small>
+        }
+      </li>
+      } @empty {
+      <li class="timeline__empty">{{ 'admin.clients.timelineEmpty' | transloco }}</li>
+      }
+    </ol>
+  </section>
+</aside>
+}

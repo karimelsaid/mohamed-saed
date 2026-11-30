@@ -1,0 +1,32 @@
+<footer class="site-footer">
+  <div class="container site-footer__inner">
+    <div class="site-footer__brand">
+      <a class="brand" routerLink="/">
+        <span class="brand__mark" aria-hidden="true">KE</span>
+        <span>{{ 'common.brand' | transloco }}</span>
+      </a>
+      <p>{{ 'footer.tagline' | transloco }}</p>
+    </div>
+
+    <nav class="site-footer__links" [attr.aria-label]="'footer.navigation' | transloco">
+      <span>{{ 'footer.navigation' | transloco }}</span>
+      <a routerLink="/work">{{ 'nav.work' | transloco }}</a>
+      <a routerLink="/services">{{ 'nav.services' | transloco }}</a>
+      <a routerLink="/about">{{ 'nav.about' | transloco }}</a>
+      <a routerLink="/contact">{{ 'nav.contact' | transloco }}</a>
+    </nav>
+
+    <div class="site-footer__links">
+      <span>{{ 'footer.contact' | transloco }}</span>
+      <a routerLink="/contact">{{ 'nav.cta' | transloco }}</a>
+      <a routerLink="/admin">{{ 'nav.admin' | transloco }}</a>
+    </div>
+  </div>
+
+  <div class="container site-footer__bottom">
+    <span
+      >© {{ currentYear }} {{ 'common.brand' | transloco }}. {{ 'footer.rights' | transloco }}</span
+    >
+    <span>{{ 'footer.builtWith' | transloco }}</span>
+  </div>
+</footer>

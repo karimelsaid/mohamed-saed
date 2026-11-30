@@ -1,0 +1,39 @@
+.admin-toolbar__count {
+  margin-inline-start: auto;
+  color: var(--color-text-tertiary);
+  font-size: var(--text-sm);
+}
+
+.row-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+}
+
+.btn--xs {
+  padding: 0.2rem 0.5rem;
+  font-size: var(--text-xs);
+}
+
+tr.is-busy {
+  opacity: 0.6;
+}
+
+.badge--scheduled {
+  border-color: rgba(212, 175, 55, 0.5);
+  color: #d4af37;
+}
+
+.badge--published {
+  border-color: rgba(80, 180, 120, 0.5);
+  color: #6fd39a;
+}
+
+.cell-identity a {
+  color: var(--color-text);
+  font-weight: 600;
+}
+
+.cell-identity a:hover {
+  color: var(--color-accent);
+}

@@ -1,0 +1,103 @@
+<div class="admin-page-head">
+  <div>
+    <h1>{{ 'admin.notifications.title' | transloco }}</h1>
+    <p>{{ 'admin.notifications.subtitle' | transloco }}</p>
+  </div>
+
+  <div class="admin-actions">
+    <button
+      type="button"
+      class="btn btn--ghost btn--sm"
+      [class.btn--active]="unreadOnly()"
+      (click)="toggleUnread()"
+    >
+      {{ 'admin.notifications.unreadOnly' | transloco }}
+    </button>
+    <button
+      type="button"
+      class="btn btn--secondary btn--sm"
+      [disabled]="unread() === 0"
+      (click)="markAllRead()"
+    >
+      {{ 'admin.notifications.markAll' | transloco }}
+    </button>
+  </div>
+</div>
+
+@if (error()) {
+<p class="error-banner" role="alert">{{ 'admin.notifications.loadError' | transloco }}</p>
+}
+
+<p class="inbox-summary">
+  {{ 'admin.notifications.unreadCount' | transloco: { count: unread() } }}
+</p>
+
+<div class="inbox" [attr.aria-busy]="loading()">
+  @for (notification of data()?.items ?? []; track notification.id) {
+  <article
+    class="inbox-item"
+    [class.inbox-item--unread]="!notification.readAt"
+    [class.inbox-item--clickable]="notification.link"
+    tabindex="0"
+    (click)="open(notification)"
+    (keydown.enter)="open(notification)"
+    (keydown.space)="open(notification); $event.preventDefault()"
+  >
+    <span class="inbox-item__dot" aria-hidden="true"></span>
+
+    <div class="inbox-item__body">
+      <div class="inbox-item__top">
+        <span class="inbox-item__type">{{ typeKey(notification) | transloco }}</span>
+        <time class="inbox-item__time">{{ date(notification.createdAt) }}</time>
+      </div>
+
+      <h2>{{ title(notification) }}</h2>
+
+      @if (body(notification)) {
+      <p>{{ body(notification) }}</p>
+      } @if (notification.link) {
+      <span class="inbox-item__link">{{ 'admin.notifications.open' | transloco }} →</span>
+      }
+    </div>
+
+    @if (!notification.readAt) {
+    <button
+      type="button"
+      class="btn btn--ghost btn--sm inbox-item__action"
+      (click)="markRead($event, notification)"
+    >
+      {{ 'admin.notifications.markRead' | transloco }}
+    </button>
+    }
+  </article>
+  } @empty {
+  <p class="inbox-empty">
+    {{ (unreadOnly() ? 'admin.notifications.emptyUnread' : 'admin.notifications.empty') | transloco
+    }}
+  </p>
+  }
+</div>
+
+@if ((data()?.totalPages ?? 0) > 1) {
+<div class="inbox-pagination">
+  <span>{{ pageLabel() }}</span>
+  <div class="admin-actions">
+    <button
+      type="button"
+      class="btn btn--ghost btn--sm"
+      [disabled]="loading() || (data()?.page ?? 1) <= 1"
+      (click)="changePage(-1)"
+    >
+      {{ 'admin.notifications.previous' | transloco }}
+    </button>
+    <button
+      type="button"
+      class="btn btn--ghost btn--sm"
+      [disabled]="loading() || (data()?.page ?? 1) >= (data()?.totalPages ?? 1)"
+      (click)="changePage(1)"
+    >
+      {{ 'admin.notifications.next' | transloco }}
+    </button>
+  </div>
+</div>
+}

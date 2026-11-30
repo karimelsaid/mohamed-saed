@@ -1,0 +1,147 @@
+<div class="admin-page-head">
+  <div>
+    <h1>{{ 'admin.finance.title' | transloco }}</h1>
+    <p>{{ 'admin.finance.subtitle' | transloco }}</p>
+  </div>
+
+  <div class="admin-actions">
+    <a class="btn btn--secondary btn--sm" routerLink="/admin/invoices">
+      {{ 'admin.finance.openInvoices' | transloco }}
+    </a>
+    <a class="btn btn--secondary btn--sm" routerLink="/admin/expenses">
+      {{ 'admin.finance.openExpenses' | transloco }}
+    </a>
+  </div>
+</div>
+
+@if (error()) {
+<p class="error-banner" role="alert">{{ 'admin.finance.loadError' | transloco }}</p>
+}
+
+<div class="admin-toolbar">
+  <label class="field field--inline">
+    <span>{{ 'admin.finance.from' | transloco }}</span>
+    <input type="date" [formControl]="from" />
+  </label>
+
+  <label class="field field--inline">
+    <span>{{ 'admin.finance.to' | transloco }}</span>
+    <input type="date" [formControl]="to" />
+  </label>
+
+  <button type="button" class="btn btn--primary btn--sm" (click)="load()" [disabled]="loading()">
+    {{ 'admin.finance.apply' | transloco }}
+  </button>
+</div>
+
+<div class="stat-grid stat-grid--finance" [attr.aria-busy]="loading()">
+  @for (card of cards(); track card.labelKey) {
+  <article class="stat-card" [class]="'stat-card stat-card--' + card.tone">
+    <span class="stat-card__label">{{ card.labelKey | transloco }}</span>
+    <strong>{{ card.value }}</strong>
+    @if (card.hintKey) {
+    <small class="stat-card__hint">{{ card.hintKey | transloco }}</small>
+    }
+  </article>
+  }
+</div>
+
+<div class="admin-grid admin-grid--equal">
+  <section class="admin-panel">
+    <div class="admin-panel__head">
+      <div>
+        <h2>{{ 'admin.finance.monthlyTitle' | transloco }}</h2>
+        <p>{{ 'admin.finance.monthlySubtitle' | transloco }}</p>
+      </div>
+
+      <div class="admin-actions">
+        @for (option of yearOptions(); track option) {
+        <button
+          type="button"
+          class="btn btn--ghost btn--sm"
+          [class.btn--active]="year() === option"
+          (click)="setYear(option)"
+        >
+          {{ option }}
+        </button>
+        }
+      </div>
+    </div>
+
+    @if (months().length === 0) {
+    <p class="admin-panel__note">{{ 'common.loading' | transloco }}</p>
+    } @else {
+    <ul class="month-list">
+      @for (month of months(); track month.month) {
+      <li class="month-row">
+        <span class="month-row__label">{{ month.label }}</span>
+
+        <div class="month-row__bars">
+          <span
+            class="month-bar month-bar--collected"
+            [style.inline-size.%]="month.collectedPercent"
+          >
+            <span class="month-bar__value">{{ month.collected }}</span>
+          </span>
+          <span class="month-bar month-bar--expenses" [style.inline-size.%]="month.expensesPercent">
+            <span class="month-bar__value">{{ month.expenses }}</span>
+          </span>
+        </div>
+
+        <span class="month-row__net" [class.month-row__net--negative]="month.negativeNet">
+          {{ month.net }}
+        </span>
+      </li>
+      }
+    </ul>
+
+    <div class="legend">
+      <span class="legend__item legend__item--collected">
+        {{ 'admin.finance.legendCollected' | transloco }}
+      </span>
+      <span class="legend__item legend__item--expenses">
+        {{ 'admin.finance.legendExpenses' | transloco }}
+      </span>
+      <span class="legend__item legend__item--net"
+        >{{ 'admin.finance.legendNet' | transloco }}</span
+      >
+    </div>
+    }
+  </section>
+
+  <section class="admin-panel">
+    <div class="admin-panel__head">
+      <div>
+        <h2>{{ 'admin.finance.activityTitle' | transloco }}</h2>
+        <p>{{ 'admin.finance.activitySubtitle' | transloco }}</p>
+      </div>
+    </div>
+
+    @if (summary(); as s) {
+    <dl class="meta-list">
+      <div>
+        <dt>{{ 'admin.finance.cards.invoicesCount' | transloco }}</dt>
+        <dd>{{ s.invoices }}</dd>
+      </div>
+      <div>
+        <dt>{{ 'admin.finance.cards.openInvoicesCount' | transloco }}</dt>
+        <dd>{{ s.openInvoices }}</dd>
+      </div>
+      <div>
+        <dt>{{ 'admin.finance.cards.overdueInvoicesCount' | transloco }}</dt>
+        <dd>{{ s.overdueInvoices }}</dd>
+      </div>
+      <div>
+        <dt>{{ 'admin.finance.cards.transactionsCount' | transloco }}</dt>
+        <dd>{{ s.transactionsCount }}</dd>
+      </div>
+      <div>
+        <dt>{{ 'admin.finance.cards.expensesCount' | transloco }}</dt>
+        <dd>{{ s.expensesCount }}</dd>
+      </div>
+    </dl>
+    } @else {
+    <p class="admin-panel__note">{{ 'common.loading' | transloco }}</p>
+    }
+  </section>
+</div>

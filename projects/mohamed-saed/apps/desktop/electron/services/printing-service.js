@@ -526,9 +526,11 @@ class PrintingService {
     };
 
     const items = data.items || [];
-    const totalRental = Number(data.totalRental || data.finalAmount || 0);
-    const paidAdvance = Number(data.paidAdvance || data.paidAmount || 0);
-    const remainingRental = Math.max(0, totalRental - paidAdvance);
+    const totalRental = Number(data.totalRental !== undefined ? data.totalRental : (data.total_rental_amount !== undefined ? data.total_rental_amount : data.finalAmount || 0));
+    const discount = Number(data.discount !== undefined ? data.discount : (data.discountAmount !== undefined ? data.discountAmount : data.discount_amount || 0));
+    const finalAmount = data.finalAmount !== undefined ? Number(data.finalAmount) : Math.max(0, totalRental - discount);
+    const paidAdvance = Number(data.paidAdvance !== undefined ? data.paidAdvance : (data.paidAmount !== undefined ? data.paidAmount : data.paid_amount || 0));
+    const remainingRental = Math.max(0, finalAmount - paidAdvance);
     const depositAmount = Number(data.totalDeposit || data.depositAmount || 0);
     const depositPaid = Number(data.depositPaid || 0);
     const lateFeePerDay = Number(data.lateFeePerDay || 300);
@@ -715,26 +717,52 @@ class PrintingService {
     </tbody>
     <tfoot>
       <tr style="background: #f9fafb; font-weight: bold; border-top: 2px solid #d1d5db;">
-        <td colspan="4" style="padding: 10px; text-align: right;">الإجماليات التعاقدية:</td>
+        <td colspan="4" style="padding: 10px; text-align: right;">إجمالي قيمة الإيجار:</td>
         <td style="padding: 10px; text-align: left; font-family: monospace;">${totalRental.toFixed(2)} ج.م</td>
         <td style="padding: 10px; text-align: left; font-family: monospace; color: #b45309;">${depositAmount.toFixed(2)} ج.م</td>
       </tr>
+      ${discount > 0 ? `
+      <tr style="background: #fff; font-weight: bold; color: #059669;">
+        <td colspan="4" style="padding: 6px 10px; text-align: right;">الخصم الممنوح:</td>
+        <td style="padding: 6px 10px; text-align: left; font-family: monospace;">-${discount.toFixed(2)} ج.م</td>
+        <td></td>
+      </tr>
+      <tr style="background: #f3f4f6; font-weight: bold; font-size: 13px;">
+        <td colspan="4" style="padding: 8px 10px; text-align: right;">الصافي بعد الخصم:</td>
+        <td style="padding: 8px 10px; text-align: left; font-family: monospace; color: #111827;">${finalAmount.toFixed(2)} ج.م</td>
+        <td></td>
+      </tr>
+      ` : ''}
     </tfoot>
   </table>
 
   <!-- Financial Summary -->
   <div style="background: #f3f4f6; border-radius: 6px; padding: 10px 14px; margin-bottom: 15px; display: table; width: 100%;">
-    <div style="display: table-cell; width: 33%;">
+    <div style="display: table-cell; width: ${discount > 0 ? '20%' : '25%'};">
+      <span style="color: #4b5563;">إجمالي الإيجار:</span>
+      <strong style="font-family: monospace; color: #111827;">${totalRental.toFixed(2)} ج.م</strong>
+    </div>
+    ${discount > 0 ? `
+    <div style="display: table-cell; width: 20%;">
+      <span style="color: #059669;">الخصم:</span>
+      <strong style="font-family: monospace; color: #059669;">-${discount.toFixed(2)} ج.م</strong>
+    </div>
+    <div style="display: table-cell; width: 20%;">
+      <span style="color: #111827;">الصافي:</span>
+      <strong style="font-family: monospace; color: #111827;">${finalAmount.toFixed(2)} ج.م</strong>
+    </div>
+    ` : ''}
+    <div style="display: table-cell; width: ${discount > 0 ? '20%' : '25%'};">
       <span style="color: #4b5563;">العربون المدفوع:</span>
       <strong style="font-family: monospace; color: #059669;">${paidAdvance.toFixed(2)} ج.م</strong>
     </div>
-    <div style="display: table-cell; width: 33%;">
-      <span style="color: #4b5563;">باقي الإيجار المستحق:</span>
+    <div style="display: table-cell; width: ${discount > 0 ? '20%' : '25%'};">
+      <span style="color: #4b5563;">باقي الإيجار:</span>
       <strong style="font-family: monospace; color: #dc2626;">${remainingRental.toFixed(2)} ج.م</strong>
     </div>
-    <div style="display: table-cell; width: 33%;">
-      <span style="color: #4b5563;">التأمين المسدد بالدرج:</span>
-      <strong style="font-family: monospace; color: #b45309;">${depositPaid.toFixed(2)} ج.م</strong>
+    <div style="display: table-cell; width: ${discount > 0 ? '20%' : '25%'};">
+      <span style="color: #4b5563;">التأمين (الأمانة):</span>
+      <strong style="font-family: monospace; color: #b45309;">${depositAmount.toFixed(2)} ج.م</strong>
     </div>
   </div>
 

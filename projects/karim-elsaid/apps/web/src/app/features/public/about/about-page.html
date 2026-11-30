@@ -1,0 +1,102 @@
+@if (profile(); as item) {
+<section class="page-hero">
+  <div class="container page-hero__inner">
+    <div>
+      <span class="eyebrow">{{ item.availability }}</span>
+      <h1>{{ item.headline }}</h1>
+      <p class="page-hero__lead">{{ item.intro }}</p>
+
+      <div class="page-hero__actions">
+        <a class="btn btn--primary" routerLink="/contact">{{ 'about.cta' | transloco }}</a>
+        <a class="btn btn--secondary" routerLink="/work">{{ 'nav.work' | transloco }}</a>
+      </div>
+    </div>
+
+    <aside class="page-hero__aside">
+      <dl>
+        <div>
+          <dt>{{ 'about.experience' | transloco }}</dt>
+          <dd>{{ item.yearsExperience }}</dd>
+        </div>
+        <div>
+          <dt>{{ 'about.projects' | transloco }}</dt>
+          <dd>{{ item.projectsCount }}</dd>
+        </div>
+        <div>
+          <dt>{{ 'about.satisfaction' | transloco }}</dt>
+          <dd>{{ item.satisfaction }}%</dd>
+        </div>
+        <div>
+          <dt>{{ 'common.location' | transloco }}</dt>
+          <dd>{{ item.location }}</dd>
+        </div>
+      </dl>
+    </aside>
+  </div>
+</section>
+
+<section class="page-body">
+  <div class="container about-layout">
+    <div>
+      <span class="eyebrow">{{ 'about.eyebrow' | transloco }}</span>
+      <h2 class="about-layout__title">{{ item.name }} — {{ item.role }}</h2>
+
+      <div class="prose">
+        @for (paragraph of item.about; track $index) {
+        <p>{{ paragraph }}</p>
+        }
+      </div>
+
+      @if (item.isSample) {
+      <p class="sample-banner">{{ 'common.sample' | transloco }}</p>
+      }
+    </div>
+
+    <aside class="about-side">
+      <section class="about-side__block">
+        <h2>{{ 'about.skillsLabel' | transloco }}</h2>
+        <ul class="tags tags--large">
+          @for (skill of item.skills; track skill) {
+          <li>{{ skill }}</li>
+          }
+        </ul>
+      </section>
+
+      <section class="about-side__block">
+        <h2>{{ 'contact.details' | transloco }}</h2>
+        <ul class="about-contact">
+          <li>
+            <span>{{ 'common.email' | transloco }}</span>
+            <a [href]="'mailto:' + item.email">{{ item.email }}</a>
+          </li>
+          @if (item.phone) {
+          <li>
+            <span>{{ 'common.phone' | transloco }}</span>
+            <a [href]="'tel:' + item.phone">{{ item.phone }}</a>
+          </li>
+          }
+          <li>
+            <span>{{ 'common.location' | transloco }}</span>
+            <strong>{{ item.location }}</strong>
+          </li>
+          <li>
+            <span>{{ 'common.available' | transloco }}</span>
+            <strong>{{ item.availability }}</strong>
+          </li>
+        </ul>
+      </section>
+    </aside>
+  </div>
+</section>
+} @else {
+<section class="page-hero">
+  <div class="container">
+    <span class="eyebrow">{{ 'about.eyebrow' | transloco }}</span>
+    <h1>{{ 'about.error' | transloco }}</h1>
+    <p class="page-hero__lead">{{ 'common.error' | transloco }}</p>
+    <div class="page-hero__actions">
+      <a class="btn btn--primary" routerLink="/">{{ 'common.backHome' | transloco }}</a>
+    </div>
+  </div>
+</section>
+}

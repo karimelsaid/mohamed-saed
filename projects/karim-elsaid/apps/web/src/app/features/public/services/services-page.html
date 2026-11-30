@@ -1,0 +1,104 @@
+<section class="page-hero">
+  <div class="container page-hero__inner">
+    <div>
+      <span class="eyebrow">{{ 'services.eyebrow' | transloco }}</span>
+      <h1>{{ 'services.title' | transloco }}</h1>
+      <p class="page-hero__lead">{{ 'services.description' | transloco }}</p>
+      @if (data.error) {
+      <p class="error-banner" role="alert">{{ 'services.error' | transloco }}</p>
+      }
+    </div>
+
+    <aside class="page-hero__aside">
+      <dl>
+        <div>
+          <dt>{{ 'pricing.eyebrow' | transloco }}</dt>
+          <dd>{{ 'common.indicative' | transloco }}</dd>
+        </div>
+      </dl>
+      <a class="btn btn--primary" routerLink="/contact">{{ 'nav.cta' | transloco }}</a>
+    </aside>
+  </div>
+</section>
+
+<section class="page-body">
+  <div class="container">
+    <div class="content-grid">
+      @for (service of services(); track service.slug) {
+      <article class="card">
+        <div class="card__top">
+          <span class="card__eyebrow">{{ service.index }}</span>
+        </div>
+        <h2>{{ service.title }}</h2>
+        <p>{{ service.description }}</p>
+
+        @if (service.details) {
+        <div class="card__footer">
+          <span class="service-details__label">{{ 'services.deliverables' | transloco }}</span>
+          <p>{{ service.details }}</p>
+        </div>
+        }
+      </article>
+      } @empty {
+      <p class="empty-state">{{ 'services.error' | transloco }}</p>
+      }
+    </div>
+  </div>
+</section>
+
+<section class="page-body">
+  <div class="container">
+    <div class="section-heading">
+      <span class="eyebrow">{{ 'pricing.eyebrow' | transloco }}</span>
+      <h2>{{ 'pricing.title' | transloco }}</h2>
+      <p>{{ 'pricing.description' | transloco }}</p>
+    </div>
+
+    @if (plans().length) {
+    <div class="plan-grid">
+      @for (plan of plans(); track plan.id) {
+      <article class="plan-card" [class.plan-card--featured]="plan.isFeatured">
+        @if (plan.isFeatured) {
+        <span class="badge badge--accent">{{ 'pricing.featured' | transloco }}</span>
+        }
+
+        <h3>{{ plan.name }}</h3>
+        <p>{{ plan.description }}</p>
+
+        <div class="plan-card__price">
+          @if (plan.price) {
+          <small>{{ 'pricing.from' | transloco }}</small>
+          <strong>{{ plan.price }}</strong>
+          <span>{{ plan.periodKey | transloco }}</span>
+          } @else {
+          <strong class="plan-card__custom">{{ 'pricing.custom' | transloco }}</strong>
+          }
+        </div>
+
+        <ul class="plan-features">
+          @for (feature of plan.features; track feature.id) {
+          <li [class.plan-features__excluded]="!feature.isIncluded">
+            <span aria-hidden="true">{{ feature.isIncluded ? '✓' : '—' }}</span>
+            {{ feature.label }}
+          </li>
+          }
+        </ul>
+
+        <a
+          class="btn btn--primary plan-card__cta"
+          routerLink="/contact"
+          [queryParams]="{ plan: plan.name }"
+        >
+          {{ 'pricing.cta' | transloco }}
+        </a>
+      </article>
+      }
+    </div>
+
+    @if (hasSamplePricing()) {
+    <p class="sample-banner">{{ 'common.sample' | transloco }}</p>
+    } } @else {
+    <p class="empty-state">{{ 'pricing.error' | transloco }}</p>
+    }
+  </div>
+</section>

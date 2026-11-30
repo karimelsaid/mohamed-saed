@@ -1,0 +1,438 @@
+<div class="admin-page-head">
+  <div>
+    <h1>{{ 'admin.tasks.title' | transloco }}</h1>
+    <p>{{ 'admin.tasks.subtitle' | transloco }}</p>
+  </div>
+
+  <div class="admin-actions">
+    <button type="button" class="btn btn--ghost btn--sm" (click)="openCalendar()">
+      {{ 'admin.tasks.openCalendar' | transloco }}
+    </button>
+    <button type="button" class="btn btn--secondary btn--sm" (click)="reload()">
+      {{ 'admin.tasks.refresh' | transloco }}
+    </button>
+    @if (canWrite()) {
+    <button type="button" class="btn btn--primary btn--sm" (click)="openCreate()">
+      {{ 'admin.tasks.newTask' | transloco }}
+    </button>
+    }
+  </div>
+</div>
+
+@if (metrics(); as summary) {
+<div class="task-metrics">
+  <span class="task-metric">
+    <small>{{ 'admin.tasks.metrics.open' | transloco }}</small>
+    <strong>{{ summary.open }}</strong>
+  </span>
+  <span class="task-metric task-metric--today">
+    <small>{{ 'admin.tasks.metrics.today' | transloco }}</small>
+    <strong>{{ summary.today }}</strong>
+  </span>
+  <span class="task-metric task-metric--overdue">
+    <small>{{ 'admin.tasks.metrics.overdue' | transloco }}</small>
+    <strong>{{ summary.overdue }}</strong>
+  </span>
+  <span class="task-metric task-metric--done">
+    <small>{{ 'admin.tasks.metrics.doneThisWeek' | transloco }}</small>
+    <strong>{{ summary.doneThisWeek }}</strong>
+  </span>
+</div>
+} @if (error() === 'load') {
+<p class="error-banner" role="alert">{{ 'admin.tasks.loadError' | transloco }}</p>
+} @if (error() === 'save') {
+<p class="error-banner" role="alert">{{ 'admin.tasks.saveError' | transloco }}</p>
+} @if (notice(); as noticeKey) {
+<p class="notice-banner" role="status">{{ noticeKey | transloco }}</p>
+}
+
+<div class="admin-toolbar task-toolbar">
+  <input
+    type="search"
+    [formControl]="search"
+    [attr.aria-label]="'admin.tasks.searchPlaceholder' | transloco"
+    [placeholder]="'admin.tasks.searchPlaceholder' | transloco"
+  />
+
+  <select [formControl]="priorityFilter" [attr.aria-label]="'admin.tasks.priority' | transloco">
+    <option value="">{{ 'admin.tasks.filters.allPriorities' | transloco }}</option>
+    @for (priority of priorities; track priority) {
+    <option [value]="priority">{{ priorityKey(priority) | transloco }}</option>
+    }
+  </select>
+
+  <select [formControl]="assigneeFilter" [attr.aria-label]="'admin.tasks.assignee' | transloco">
+    <option value="">{{ 'admin.tasks.filters.anyone' | transloco }}</option>
+    @for (member of team(); track member.id) {
+    <option [value]="member.id">{{ member.name }}</option>
+    }
+  </select>
+
+  @if (view() === 'list') {
+  <select [formControl]="dueFilter" [attr.aria-label]="'admin.tasks.due' | transloco">
+    <option value="">{{ 'admin.tasks.filters.allDue' | transloco }}</option>
+    @for (filter of dueFilters; track filter) {
+    <option [value]="filter">{{ 'admin.tasks.dueFilters.' + filter | transloco }}</option>
+    }
+  </select>
+  } @if (hasFilters()) {
+  <button type="button" class="btn btn--ghost btn--sm" (click)="clearFilters()">
+    {{ 'admin.leads.filters.clear' | transloco }}
+  </button>
+  }
+
+  <div class="view-switch" role="group" [attr.aria-label]="'admin.tasks.views.label' | transloco">
+    <button
+      type="button"
+      class="btn btn--sm"
+      [class.btn--primary]="view() === 'board'"
+      [class.btn--ghost]="view() !== 'board'"
+      (click)="setView('board')"
+    >
+      {{ 'admin.tasks.views.board' | transloco }}
+    </button>
+    <button
+      type="button"
+      class="btn btn--sm"
+      [class.btn--primary]="view() === 'list'"
+      [class.btn--ghost]="view() !== 'list'"
+      (click)="setView('list')"
+    >
+      {{ 'admin.tasks.views.list' | transloco }}
+    </button>
+  </div>
+</div>
+
+@if (view() === 'board') {
+<div class="task-board" [attr.aria-busy]="loading()">
+  @for (column of columns(); track column.status) {
+  <section
+    class="board-column"
+    [class.board-column--over]="dragOverStatus() === column.status"
+    (dragover)="onDragOver($event, column.status)"
+    (drop)="onDrop($event, column.status)"
+  >
+    <header class="board-column__head">
+      <span
+        [class]="'board-column__dot board-column__dot--' + statusClass(column.status)"
+        aria-hidden="true"
+      ></span>
+      <h2>{{ statusKey(column.status) | transloco }}</h2>
+      <span class="board-column__count">{{ column.total }}</span>
+    </header>
+
+    <div class="board-column__body">
+      @for (task of column.items; track task.id) {
+      <article
+        class="task-card"
+        [class.task-card--overdue]="isOverdue(task)"
+        [class.task-card--dragging]="dragTaskId() === task.id"
+        [attr.draggable]="canWrite() ? 'true' : null"
+        tabindex="0"
+        (dragstart)="onDragStart(task)"
+        (dragend)="onDragEnd()"
+        (click)="openEdit(task)"
+        (keydown.enter)="openEdit(task)"
+      >
+        <div class="task-card__top">
+          <span [class]="'badge badge--priority-' + priorityClass(task.priority)">
+            {{ priorityKey(task.priority) | transloco }}
+          </span>
+          @if (task.reminderAt) {
+          <span class="task-card__flag" [attr.title]="'admin.tasks.reminder' | transloco">◷</span>
+          }
+        </div>
+
+        <h3>{{ title(task) }}</h3>
+
+        <div class="task-card__meta">
+          @if (task.dueAt) {
+          <span
+            class="task-due"
+            [class.task-due--overdue]="isOverdue(task)"
+            [class.task-due--today]="isDueToday(task)"
+          >
+            {{ formatDue(task.dueAt) }}
+          </span>
+          } @if (clientLabel(task); as client) {
+          <span class="task-chip">{{ client }}</span>
+          } @if (projectLabel(task); as project) {
+          <span class="task-chip">{{ project }}</span>
+          }
+        </div>
+
+        <footer class="task-card__foot">
+          <span class="task-assignee">
+            {{ assigneeName(task) || ('admin.tasks.noAssignee' | transloco) }}
+          </span>
+
+          <select
+            class="task-card__status"
+            [value]="task.status"
+            [disabled]="!canWrite() || movingId() === task.id"
+            [attr.aria-label]="'admin.tasks.form.status' | transloco"
+            (click)="$event.stopPropagation()"
+            (change)="changeStatus(task, $any($event.target).value)"
+          >
+            @for (status of statuses; track status) {
+            <option [value]="status">{{ statusKey(status) | transloco }}</option>
+            }
+          </select>
+        </footer>
+      </article>
+      } @empty {
+      <p class="board-empty">
+        {{ (loading() ? 'common.loading' : 'admin.tasks.board.emptyColumn') | transloco }}
+      </p>
+      }
+    </div>
+  </section>
+  }
+</div>
+} @else {
+<div class="table-panel" [attr.aria-busy]="loading()">
+  <div class="table-scroll">
+    <table>
+      <thead>
+        <tr>
+          <th scope="col">{{ 'admin.tasks.table.title' | transloco }}</th>
+          <th scope="col">{{ 'admin.tasks.table.status' | transloco }}</th>
+          <th scope="col">{{ 'admin.tasks.table.priority' | transloco }}</th>
+          <th scope="col">{{ 'admin.tasks.table.due' | transloco }}</th>
+          <th scope="col">{{ 'admin.tasks.table.assignee' | transloco }}</th>
+          <th scope="col">{{ 'admin.tasks.table.links' | transloco }}</th>
+          <th scope="col" class="numeric">{{ 'admin.tasks.table.actions' | transloco }}</th>
+        </tr>
+      </thead>
+
+      <tbody>
+        @for (task of tasks(); track task.id) {
+        <tr tabindex="0" (click)="openEdit(task)" (keydown.enter)="openEdit(task)">
+          <td>
+            <span class="cell-identity">
+              <strong>{{ title(task) }}</strong>
+              @if (task.descriptionAr || task.descriptionEn) {
+              <small>{{ description(task) }}</small>
+              }
+            </span>
+          </td>
+          <td>
+            <span [class]="'badge badge--' + statusClass(task.status)">
+              {{ statusKey(task.status) | transloco }}
+            </span>
+          </td>
+          <td>
+            <span [class]="'badge badge--priority-' + priorityClass(task.priority)">
+              {{ priorityKey(task.priority) | transloco }}
+            </span>
+          </td>
+          <td class="cell-nowrap">
+            @if (task.dueAt) {
+            <span [class.task-due--overdue]="isOverdue(task)">{{ formatDue(task.dueAt) }}</span>
+            } @else { — }
+          </td>
+          <td>{{ assigneeName(task) || ('admin.tasks.noAssignee' | transloco) }}</td>
+          <td>
+            <span class="task-links">
+              @if (clientLabel(task); as client) { <span class="task-chip">{{ client }}</span> } @if
+              (projectLabel(task); as project) { <span class="task-chip">{{ project }}</span> }
+            </span>
+          </td>
+          <td class="numeric">
+            <button
+              type="button"
+              class="btn btn--ghost btn--sm"
+              (click)="$event.stopPropagation(); openEdit(task)"
+            >
+              {{ 'common.edit' | transloco }}
+            </button>
+          </td>
+        </tr>
+        } @empty {
+        <tr>
+          <td colspan="7" class="table-empty">
+            {{ (loading() ? 'common.loading' : 'admin.tasks.empty') | transloco }}
+          </td>
+        </tr>
+        }
+      </tbody>
+    </table>
+  </div>
+
+  <div class="pagination">
+    <button
+      type="button"
+      class="btn btn--secondary btn--sm"
+      [disabled]="page() <= 1"
+      (click)="goToPage(page() - 1)"
+    >
+      {{ 'admin.leads.previous' | transloco }}
+    </button>
+
+    <span>
+      {{ 'admin.leads.page' | transloco }} {{ page() }} {{ 'admin.leads.of' | transloco }} {{
+      totalPages() }} — {{ total() }}
+    </span>
+
+    <button
+      type="button"
+      class="btn btn--secondary btn--sm"
+      [disabled]="page() >= totalPages()"
+      (click)="goToPage(page() + 1)"
+    >
+      {{ 'admin.leads.next' | transloco }}
+    </button>
+  </div>
+</div>
+} @if (editorOpen()) {
+<div class="drawer-backdrop" (click)="closeEditor()" aria-hidden="true"></div>
+
+<aside
+  class="task-drawer"
+  role="dialog"
+  aria-modal="true"
+  [attr.aria-label]="(editingId() ? 'admin.tasks.editTask' : 'admin.tasks.newTask') | transloco"
+>
+  <header class="task-drawer__head">
+    <div>
+      <h2>{{ (editingId() ? 'admin.tasks.editTask' : 'admin.tasks.newTask') | transloco }}</h2>
+      @if (editingId()) {
+      <p>{{ 'admin.tasks.editHint' | transloco }}</p>
+      }
+    </div>
+
+    <button type="button" class="btn btn--ghost btn--sm" (click)="closeEditor()">
+      {{ 'common.close' | transloco }}
+    </button>
+  </header>
+
+  <form class="task-form" [formGroup]="editorForm" (ngSubmit)="save()" novalidate>
+    <div class="field-grid">
+      <label class="field">
+        <span>{{ 'admin.tasks.form.titleAr' | transloco }}</span>
+        <input type="text" formControlName="titleAr" dir="rtl" />
+        @if (editorForm.controls.titleAr.touched && editorForm.controls.titleAr.invalid) {
+        <span class="field__error">{{ 'form.errors.required' | transloco }}</span>
+        }
+      </label>
+
+      <label class="field">
+        <span>{{ 'admin.tasks.form.titleEn' | transloco }}</span>
+        <input type="text" formControlName="titleEn" dir="ltr" />
+        @if (editorForm.controls.titleEn.touched && editorForm.controls.titleEn.invalid) {
+        <span class="field__error">{{ 'form.errors.required' | transloco }}</span>
+        }
+      </label>
+    </div>
+
+    <div class="field-grid">
+      <label class="field">
+        <span>{{ 'admin.tasks.form.status' | transloco }}</span>
+        <select formControlName="status">
+          @for (status of statuses; track status) {
+          <option [value]="status">{{ statusKey(status) | transloco }}</option>
+          }
+        </select>
+      </label>
+
+      <label class="field">
+        <span>{{ 'admin.tasks.form.priority' | transloco }}</span>
+        <select formControlName="priority">
+          @for (priority of priorities; track priority) {
+          <option [value]="priority">{{ priorityKey(priority) | transloco }}</option>
+          }
+        </select>
+      </label>
+    </div>
+
+    <div class="field-grid">
+      <label class="field">
+        <span>{{ 'admin.tasks.form.dueAt' | transloco }}</span>
+        <input type="datetime-local" formControlName="dueAt" />
+      </label>
+
+      <label class="field">
+        <span>{{ 'admin.tasks.form.reminderAt' | transloco }}</span>
+        <input type="datetime-local" formControlName="reminderAt" />
+      </label>
+    </div>
+
+    <p class="field-hint">{{ 'admin.tasks.form.reminderHint' | transloco }}</p>
+
+    <label class="field">
+      <span>{{ 'admin.tasks.form.descriptionAr' | transloco }}</span>
+      <textarea formControlName="descriptionAr" rows="2" dir="rtl"></textarea>
+    </label>
+
+    <label class="field">
+      <span>{{ 'admin.tasks.form.descriptionEn' | transloco }}</span>
+      <textarea formControlName="descriptionEn" rows="2" dir="ltr"></textarea>
+    </label>
+
+    <label class="field">
+      <span>{{ 'admin.tasks.form.assignee' | transloco }}</span>
+      <select formControlName="assigneeId">
+        <option value="">{{ 'admin.tasks.form.none' | transloco }}</option>
+        @for (member of team(); track member.id) {
+        <option [value]="member.id">{{ member.name }}</option>
+        }
+      </select>
+    </label>
+
+    <label class="field">
+      <span>{{ 'admin.tasks.form.client' | transloco }}</span>
+      <select formControlName="clientId">
+        <option value="">{{ 'admin.tasks.form.none' | transloco }}</option>
+        @for (client of clients(); track client.id) {
+        <option [value]="client.id">
+          {{ client.name }}{{ client.company ? ' — ' + client.company : '' }}
+        </option>
+        }
+      </select>
+    </label>
+
+    <label class="field">
+      <span>{{ 'admin.tasks.form.project' | transloco }}</span>
+      <select formControlName="projectId">
+        <option value="">{{ 'admin.tasks.form.none' | transloco }}</option>
+        @for (project of projects(); track project.id) {
+        <option [value]="project.id">{{ project.code }} — {{ projectName(project) }}</option>
+        }
+      </select>
+    </label>
+
+    <label class="field">
+      <span>{{ 'admin.tasks.form.lead' | transloco }}</span>
+      <select formControlName="leadId">
+        <option value="">{{ 'admin.tasks.form.none' | transloco }}</option>
+        @for (lead of leads(); track lead.id) {
+        <option [value]="lead.id">{{ lead.name }} — {{ lead.email }}</option>
+        }
+      </select>
+    </label>
+
+    <div class="task-form__actions">
+      <button type="submit" class="btn btn--primary btn--sm" [disabled]="saving() || !canWrite()">
+        {{ (saving() ? 'admin.tasks.form.saving' : 'admin.tasks.form.save') | transloco }}
+      </button>
+      <button type="button" class="btn btn--ghost btn--sm" (click)="closeEditor()">
+        {{ 'common.cancel' | transloco }}
+      </button>
+
+      @if (editingId()) { @if (canDelete()) { @if (confirmDeleteId() === editingId()) {
+      <button type="button" class="btn btn--danger btn--sm" (click)="deleteEditingTask()">
+        {{ 'admin.tasks.form.confirmDelete' | transloco }}
+      </button>
+      } @else {
+      <button
+        type="button"
+        class="btn btn--ghost btn--sm"
+        (click)="confirmDeleteId.set(editingId())"
+      >
+        {{ 'common.delete' | transloco }}
+      </button>
+      } } }
+    </div>
+  </form>
+</aside>
+}

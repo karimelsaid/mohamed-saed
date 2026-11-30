@@ -1,0 +1,123 @@
+.service-details__label {
+  display: block;
+  margin-bottom: var(--space-2);
+  color: var(--color-text-tertiary);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.service-details__label + p {
+  margin-top: 0;
+}
+
+.plan-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-4);
+  align-items: start;
+}
+
+.plan-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  padding: var(--space-6);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+}
+
+.plan-card--featured {
+  border-color: rgba(54, 211, 153, 0.4);
+  background:
+    radial-gradient(circle at 100% 0%, rgba(54, 211, 153, 0.1), transparent 20rem),
+    var(--color-surface-elevated);
+  box-shadow: var(--shadow-md);
+}
+
+.plan-card .badge {
+  align-self: flex-start;
+}
+
+.plan-card h3 {
+  margin-top: var(--space-1);
+  font-size: var(--text-xl);
+}
+
+.plan-card > p {
+  min-height: 3rem;
+  font-size: var(--text-sm);
+  line-height: var(--leading-snug);
+}
+
+.plan-card__price {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-2);
+  padding-block: var(--space-4);
+  border-block: 1px solid var(--color-border);
+}
+
+.plan-card__price small {
+  width: 100%;
+  color: var(--color-text-tertiary);
+  font-size: var(--text-xs);
+}
+
+.plan-card__price strong {
+  font-size: var(--text-2xl);
+  font-weight: 600;
+}
+
+.plan-card__price span {
+  color: var(--color-text-tertiary);
+  font-size: var(--text-xs);
+}
+
+.plan-card__custom {
+  color: var(--color-accent);
+}
+
+.plan-features {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.plan-features li {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  color: var(--color-text-secondary);
+  font-size: var(--text-sm);
+  line-height: var(--leading-snug);
+}
+
+.plan-features li span {
+  color: var(--color-accent);
+}
+
+.plan-features__excluded {
+  color: var(--color-text-tertiary);
+  text-decoration: line-through;
+}
+
+.plan-features__excluded span {
+  color: var(--color-text-tertiary);
+}
+
+.plan-card__cta {
+  margin-top: auto;
+}
+
+@media (max-width: 900px) {
+  .plan-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .plan-card > p {
+    min-height: 0;
+  }
+}

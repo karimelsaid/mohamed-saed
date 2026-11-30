@@ -1,0 +1,244 @@
+<div class="admin-page-head">
+  <div>
+    <h1>
+      {{ (isEditing() ? 'admin.finance.builder.editTitle' : 'admin.finance.builder.createTitle') |
+      transloco }}
+    </h1>
+    <p>{{ 'admin.finance.builder.subtitle' | transloco }}</p>
+  </div>
+
+  <div class="admin-actions">
+    @if (invoiceNumber(); as number) {
+    <span class="builder__number">{{ number }}</span>
+    }
+    <a class="btn btn--ghost btn--sm" routerLink="/admin/invoices">
+      {{ 'admin.finance.invoicesTitle' | transloco }}
+    </a>
+  </div>
+</div>
+
+@if (error() === 'load') {
+<p class="error-banner" role="alert">{{ 'admin.finance.invoicesLoadError' | transloco }}</p>
+} @if (error() === 'save') {
+<p class="error-banner" role="alert">{{ 'admin.finance.builder.saveError' | transloco }}</p>
+} @if (error() === 'amount') {
+<p class="error-banner" role="alert">{{ 'admin.finance.builder.invalidAmount' | transloco }}</p>
+} @if (error() === 'items') {
+<p class="error-banner" role="alert">{{ 'admin.finance.builder.atLeastOneItem' | transloco }}</p>
+} @if (error() === 'discount') {
+<p class="error-banner" role="alert">{{ 'admin.finance.builder.discountExceeds' | transloco }}</p>
+} @if (error() === 'dates') {
+<p class="error-banner" role="alert">{{ 'admin.finance.builder.invalidDates' | transloco }}</p>
+} @if (error() === 'draftOnly') {
+<p class="error-banner" role="alert">{{ 'admin.finance.builder.draftOnly' | transloco }}</p>
+} @if (loading()) {
+<p class="admin-panel__note">{{ 'common.loading' | transloco }}</p>
+} @else {
+<form class="builder" [formGroup]="form" (ngSubmit)="save()" novalidate>
+  <div class="admin-grid">
+    <div class="builder__main">
+      <section class="admin-panel">
+        <div class="admin-panel__head">
+          <h2>{{ 'admin.finance.builder.overview' | transloco }}</h2>
+        </div>
+
+        <label class="field">
+          <span>{{ 'admin.finance.builder.client' | transloco }}</span>
+          <select formControlName="clientId">
+            <option value="">{{ 'admin.finance.builder.selectClient' | transloco }}</option>
+            @for (client of clients(); track client.id) {
+            <option [value]="client.id">{{ clientLabel(client) }}</option>
+            }
+          </select>
+          @if (clients().length === 0) {
+          <span class="field__hint">{{ 'admin.finance.builder.noClients' | transloco }}</span>
+          } @if (form.controls.clientId.touched && form.controls.clientId.invalid) {
+          <span class="field__error">{{ 'admin.finance.builder.invalidClient' | transloco }}</span>
+          }
+        </label>
+
+        <div class="field-grid">
+          <label class="field">
+            <span>{{ 'admin.finance.builder.titleAr' | transloco }}</span>
+            <input type="text" formControlName="titleAr" dir="rtl" />
+            @if (form.controls.titleAr.touched && form.controls.titleAr.invalid) {
+            <span class="field__error">{{ 'form.errors.required' | transloco }}</span>
+            }
+          </label>
+
+          <label class="field">
+            <span>{{ 'admin.finance.builder.titleEn' | transloco }}</span>
+            <input type="text" formControlName="titleEn" dir="ltr" />
+            @if (form.controls.titleEn.touched && form.controls.titleEn.invalid) {
+            <span class="field__error">{{ 'form.errors.required' | transloco }}</span>
+            }
+          </label>
+
+          <label class="field">
+            <span>{{ 'admin.finance.builder.notesAr' | transloco }}</span>
+            <textarea formControlName="notesAr" dir="rtl" rows="3"></textarea>
+          </label>
+
+          <label class="field">
+            <span>{{ 'admin.finance.builder.notesEn' | transloco }}</span>
+            <textarea formControlName="notesEn" dir="ltr" rows="3"></textarea>
+          </label>
+        </div>
+      </section>
+
+      <section class="admin-panel">
+        <div class="admin-panel__head">
+          <h2>{{ 'admin.finance.builder.itemsTitle' | transloco }}</h2>
+
+          <div class="builder__catalogue">
+            <label class="field">
+              <span>{{ 'admin.finance.builder.catalogue' | transloco }}</span>
+              <select [formControl]="catalogue">
+                <option value="">
+                  {{ 'admin.finance.builder.cataloguePlaceholder' | transloco }}
+                </option>
+                @if (serviceOptions().length > 0) {
+                <optgroup [label]="'admin.servicesPage.servicesTitle' | transloco">
+                  @for (option of serviceOptions(); track option.id) {
+                  <option [value]="option.id">{{ option.label }}</option>
+                  }
+                </optgroup>
+                } @if (planOptions().length > 0) {
+                <optgroup [label]="'admin.servicesPage.pricingTitle' | transloco">
+                  @for (option of planOptions(); track option.id) {
+                  <option [value]="option.id">{{ option.label }}</option>
+                  }
+                </optgroup>
+                }
+              </select>
+            </label>
+          </div>
+        </div>
+
+        <div class="item-list" formArrayName="items">
+          @for (group of items.controls; track group; let index = $index) {
+          <div class="item-row" [formGroupName]="index">
+            <label class="field">
+              <span>{{ 'admin.finance.builder.itemDescriptionAr' | transloco }}</span>
+              <input type="text" formControlName="descriptionAr" dir="rtl" />
+            </label>
+
+            <label class="field">
+              <span>{{ 'admin.finance.builder.itemDescriptionEn' | transloco }}</span>
+              <input type="text" formControlName="descriptionEn" dir="ltr" />
+            </label>
+
+            <label class="field">
+              <span>{{ 'admin.finance.builder.quantity' | transloco }}</span>
+              <input type="number" formControlName="quantity" min="1" step="1" />
+            </label>
+
+            <label class="field">
+              <span>{{ 'admin.finance.builder.unitPrice' | transloco }}</span>
+              <input type="text" inputmode="decimal" formControlName="unitPrice" />
+            </label>
+
+            <div class="item-row__total">
+              <span>{{ 'admin.finance.builder.lineTotal' | transloco }}</span>
+              <strong>{{ money(lineTotalMinor(group)) }}</strong>
+            </div>
+
+            <button
+              type="button"
+              class="btn btn--ghost btn--sm"
+              (click)="removeItem(index)"
+              [attr.aria-label]="'admin.finance.builder.removeItem' | transloco"
+              [disabled]="items.length === 1"
+            >
+              {{ 'common.remove' | transloco }}
+            </button>
+          </div>
+          }
+        </div>
+
+        <button type="button" class="btn btn--secondary btn--sm" (click)="addItem()">
+          {{ 'admin.finance.builder.addItem' | transloco }}
+        </button>
+      </section>
+    </div>
+
+    <aside class="builder__side">
+      <section class="admin-panel">
+        <div class="admin-panel__head">
+          <h2>{{ 'admin.finance.builder.total' | transloco }}</h2>
+        </div>
+
+        <div class="field-grid">
+          <label class="field">
+            <span>{{ 'admin.finance.builder.currency' | transloco }}</span>
+            <input type="text" formControlName="currency" maxlength="3" dir="ltr" />
+          </label>
+
+          <label class="field">
+            <span>{{ 'admin.finance.builder.taxRate' | transloco }}</span>
+            <input type="number" formControlName="taxRate" min="0" max="100" step="0.01" />
+          </label>
+
+          <label class="field">
+            <span>{{ 'admin.finance.builder.issueDate' | transloco }}</span>
+            <input type="date" formControlName="issueDate" />
+          </label>
+
+          <label class="field">
+            <span>{{ 'admin.finance.builder.dueDate' | transloco }}</span>
+            <input type="date" formControlName="dueDate" />
+          </label>
+
+          <label class="field">
+            <span>{{ 'admin.finance.builder.discount' | transloco }}</span>
+            <input type="text" inputmode="decimal" formControlName="discount" />
+          </label>
+        </div>
+
+        <div class="money-summary">
+          <div>
+            <span>{{ 'admin.finance.builder.subtotal' | transloco }}</span>
+            <span>{{ money(estimate().subtotalMinor) }}</span>
+          </div>
+          <div>
+            <span>{{ 'admin.finance.builder.discountValue' | transloco }}</span>
+            <span
+              >{{ estimate().discountMinor > 0 ? '−' : '' }}{{ money(estimate().discountMinor)
+              }}</span
+            >
+          </div>
+          <div>
+            <span>
+              {{ 'admin.finance.builder.tax' | transloco }} ({{ estimate().taxRateBps / 100 }}%)
+            </span>
+            <span>{{ money(estimate().taxMinor) }}</span>
+          </div>
+          <div class="money-summary__total">
+            <span>{{ 'admin.finance.builder.total' | transloco }}</span>
+            <strong>{{ money(estimate().totalMinor) }}</strong>
+          </div>
+        </div>
+
+        @if (estimate().discountExceedsSubtotal) {
+        <p class="error-banner" role="alert">
+          {{ 'admin.finance.builder.discountExceeds' | transloco }}
+        </p>
+        }
+
+        <p class="admin-panel__note">{{ 'admin.finance.builder.serverNote' | transloco }}</p>
+
+        <div class="form-actions">
+          <button type="submit" class="btn btn--primary btn--sm" [disabled]="saving()">
+            {{ (saving() ? 'admin.finance.builder.saving' : isEditing() ?
+            'admin.finance.builder.update' : 'admin.finance.builder.create' ) | transloco }}
+          </button>
+
+          <a class="btn btn--ghost btn--sm" routerLink="/admin/invoices">
+            {{ 'admin.finance.builder.cancel' | transloco }}
+          </a>
+        </div>
+      </section>
+    </aside>
+  </div>
+</form>
+}

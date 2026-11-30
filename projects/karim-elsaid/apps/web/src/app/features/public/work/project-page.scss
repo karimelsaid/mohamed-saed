@@ -1,0 +1,22 @@
+.back-link {
+  display: inline-block;
+  margin-bottom: var(--space-5);
+  color: var(--color-text-tertiary);
+  font-size: var(--text-xs);
+  letter-spacing: 0.04em;
+  transition: color var(--transition-fast);
+}
+
+.back-link:hover {
+  color: var(--color-accent);
+}
+
+.page-hero .tags {
+  margin-top: var(--space-6);
+}
+
+.project-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-6);
+}

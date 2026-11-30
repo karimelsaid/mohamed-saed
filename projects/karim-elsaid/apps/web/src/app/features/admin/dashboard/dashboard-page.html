@@ -1,0 +1,175 @@
+<div class="page-intro">
+  <p>{{ 'admin.dashboard.subtitle' | transloco }}</p>
+</div>
+
+<div class="stat-grid">
+  @for (stat of stats(); track stat.labelKey) {
+  <article class="stat-card">
+    <span class="stat-card__label">{{ stat.labelKey | transloco }}</span>
+    <strong>{{ stat.value }}</strong>
+  </article>
+  }
+</div>
+
+<div class="panel-grid">
+  <section class="panel">
+    <header class="panel__header">
+      <div>
+        <h2>{{ 'admin.foundation.title' | transloco }}</h2>
+        <p>{{ 'admin.foundation.subtitle' | transloco }}</p>
+      </div>
+    </header>
+
+    <ul class="checklist">
+      <li>{{ 'admin.foundation.apiReady' | transloco }}</li>
+      <li>{{ 'admin.foundation.dbReady' | transloco }}</li>
+      <li>{{ 'admin.foundation.i18nReady' | transloco }}</li>
+      <li>{{ 'admin.foundation.designReady' | transloco }}</li>
+    </ul>
+
+    @if (overviewLoading()) {
+    <p class="panel__note">{{ 'common.loading' | transloco }}</p>
+    } @else {
+    <p class="panel__note">
+      <a routerLink="/admin/leads">{{ 'admin.dashboard.openLeads' | transloco }} →</a>
+      <span aria-hidden="true"> · </span>
+      <a routerLink="/admin/clients">{{ 'admin.dashboard.openClients' | transloco }} →</a>
+      <span aria-hidden="true"> · </span>
+      <a routerLink="/admin/proposals">{{ 'admin.dashboard.openProposalsLink' | transloco }} →</a>
+      <span aria-hidden="true"> · </span>
+      <a routerLink="/admin/delivery">{{ 'admin.dashboard.openDelivery' | transloco }} →</a>
+      <span aria-hidden="true"> · </span>
+      <a routerLink="/admin/finance">{{ 'admin.dashboard.openFinance' | transloco }} →</a>
+      <span aria-hidden="true"> · </span>
+      <a routerLink="/admin/expenses">{{ 'admin.dashboard.openExpenses' | transloco }} →</a>
+      <span aria-hidden="true"> · </span>
+      <a routerLink="/admin/tasks">{{ 'admin.dashboard.openTasks' | transloco }} →</a>
+      <span aria-hidden="true"> · </span>
+      <a routerLink="/admin/calendar">{{ 'admin.dashboard.openCalendar' | transloco }} →</a>
+    </p>
+    }
+  </section>
+
+  <section class="panel">
+    <header class="panel__header">
+      <div>
+        <h2>{{ 'admin.status.title' | transloco }}</h2>
+      </div>
+
+      <app-button variant="secondary" size="sm" (clicked)="refresh()">
+        {{ 'admin.status.refresh' | transloco }}
+      </app-button>
+    </header>
+
+    <dl class="status-list">
+      <div>
+        <dt>{{ 'admin.status.api' | transloco }}</dt>
+        <dd
+          [class.status--online]="status() === 'online'"
+          [class.status--offline]="status() === 'offline'"
+        >
+          <span class="status__dot" aria-hidden="true"></span>
+          {{ statusKey() | transloco }}
+        </dd>
+      </div>
+
+      <div>
+        <dt>{{ 'admin.status.database' | transloco }}</dt>
+        <dd
+          [class.status--online]="status() === 'online'"
+          [class.status--offline]="status() === 'offline'"
+        >
+          <span class="status__dot" aria-hidden="true"></span>
+          {{ statusKey() | transloco }}
+        </dd>
+      </div>
+
+      <div>
+        <dt>{{ 'admin.status.latency' | transloco }}</dt>
+        <dd>{{ latency() === null ? '—' : latency() + ' ms' }}</dd>
+      </div>
+    </dl>
+
+    @if (status() === 'offline') {
+    <p class="status-error">{{ 'admin.status.error' | transloco }}</p>
+    }
+  </section>
+</div>
+
+<section class="panel dashboard-tasks">
+  <header class="panel__header">
+    <div>
+      <h2>{{ 'admin.dashboard.tasksTitle' | transloco }}</h2>
+      <p>{{ 'admin.dashboard.tasksSubtitle' | transloco }}</p>
+    </div>
+
+    <div class="admin-actions">
+      <a class="btn btn--ghost btn--sm" routerLink="/admin/tasks">
+        {{ 'admin.dashboard.openTasks' | transloco }}
+      </a>
+      <a class="btn btn--ghost btn--sm" routerLink="/admin/calendar">
+        {{ 'admin.dashboard.openCalendar' | transloco }}
+      </a>
+      <a class="btn btn--ghost btn--sm" routerLink="/admin/blog">
+        {{ 'admin.dashboard.openBlog' | transloco }}
+      </a>
+    </div>
+  </header>
+
+  @if (tasksLoading()) {
+  <p class="panel__note">{{ 'common.loading' | transloco }}</p>
+  } @else {
+  <div class="dashboard-task-grid">
+    <div class="dashboard-task-col">
+      <h3>{{ 'admin.dashboard.tasksTodayList' | transloco }}</h3>
+      @if (todayTasks().length === 0) {
+      <p class="dashboard-task-empty">{{ 'admin.dashboard.tasksEmpty' | transloco }}</p>
+      } @else {
+      <ul class="dashboard-task-list">
+        @for (task of todayTasks(); track task.id) {
+        <li>
+          <a [routerLink]="['/admin/tasks']" [queryParams]="{ task: task.id }">
+            <span class="dashboard-task-time">{{ taskDue(task) }}</span>
+            <span class="dashboard-task-title">{{ taskTitle(task) }}</span>
+          </a>
+        </li>
+        }
+      </ul>
+      }
+    </div>
+
+    <div class="dashboard-task-col dashboard-task-col--overdue">
+      <h3>{{ 'admin.dashboard.tasksOverdueList' | transloco }}</h3>
+      @if (overdueTasks().length === 0) {
+      <p class="dashboard-task-empty">{{ 'admin.dashboard.tasksEmpty' | transloco }}</p>
+      } @else {
+      <ul class="dashboard-task-list">
+        @for (task of overdueTasks(); track task.id) {
+        <li>
+          <a [routerLink]="['/admin/tasks']" [queryParams]="{ task: task.id }">
+            <span class="dashboard-task-time">{{ taskDue(task) }}</span>
+            <span class="dashboard-task-title">{{ taskTitle(task) }}</span>
+          </a>
+        </li>
+        }
+      </ul>
+      }
+    </div>
+  </div>
+
+  @if (reminders().length > 0) {
+  <div class="dashboard-reminders">
+    <h3>{{ 'admin.dashboard.tasksReminders' | transloco }}</h3>
+    <ul class="dashboard-task-list">
+      @for (task of reminders(); track task.id) {
+      <li>
+        <a [routerLink]="['/admin/tasks']" [queryParams]="{ task: task.id }">
+          <span class="dashboard-task-time">{{ taskReminder(task) }}</span>
+          <span class="dashboard-task-title">{{ taskTitle(task) }}</span>
+        </a>
+      </li>
+      }
+    </ul>
+  </div>
+  } }
+</section>

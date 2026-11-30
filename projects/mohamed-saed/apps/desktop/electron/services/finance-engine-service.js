@@ -30,11 +30,11 @@ class FinanceEngineService {
     // استنتاج طريقة الدفع من التصنيف أو البيان
     if (['VODAFONE_CASH', 'INSTAPAY', 'VISA_CARD', 'BANK_TRANSFER', 'CASH'].includes(t.category)) {
       paymentMethod = t.category;
-    } else if (t.notes && t.notes.includes('VODAFONE_CASH')) {
+    } else if (t.notes && (t.notes.includes('VODAFONE_CASH') || t.notes.includes('فودافون') || t.notes.includes('VODAFONE'))) {
       paymentMethod = 'VODAFONE_CASH';
-    } else if (t.notes && t.notes.includes('INSTAPAY')) {
+    } else if (t.notes && (t.notes.includes('INSTAPAY') || t.notes.includes('إنستاباي') || t.notes.includes('انستاباي'))) {
       paymentMethod = 'INSTAPAY';
-    } else if (t.notes && (t.notes.includes('VISA_CARD') || t.notes.includes('بطاقة'))) {
+    } else if (t.notes && (t.notes.includes('VISA_CARD') || t.notes.includes('بطاقة') || t.notes.includes('فيزا'))) {
       paymentMethod = 'VISA_CARD';
     } else if (t.notes && (t.notes.includes('BANK_TRANSFER') || t.notes.includes('تحويل'))) {
       paymentMethod = 'BANK_TRANSFER';
@@ -212,6 +212,8 @@ class FinanceEngineService {
 
     return {
       ...t,
+      operation_type: t.operation_type || (t.reference_type === 'SALE' || t.category === 'SALE' ? 'SALE' : 'RENTAL'),
+      operation_type_label: (t.operation_type === 'SALE' || t.reference_type === 'SALE' || t.category === 'SALE') ? '🛍️ بيع' : '👔 إيجار',
       payment_method: paymentMethod || 'CASH',
       payment_method_label: methodLabels[paymentMethod] || '💵 نقدي (كاش)',
       customer_name: customerName,
@@ -282,9 +284,26 @@ class FinanceEngineService {
       query += ` AND date(created_at) <= date(?)`;
       params.push(options.endDate);
     }
+    if (options && options.operationType && options.operationType !== 'ALL') {
+      const op = String(options.operationType).trim().toUpperCase();
+      if (op === 'RENTAL') {
+        query += ` AND (operation_type = 'RENTAL' OR reference_type = 'BOOKING' OR category IN ('RENTAL', 'DEPOSIT', 'DEPOSIT_REFUND'))`;
+      } else if (op === 'SALE') {
+        query += ` AND (operation_type = 'SALE' OR reference_type = 'SALE' OR category = 'SALE')`;
+      }
+    }
     if (options && options.paymentMethod && options.paymentMethod !== 'ALL') {
-      query += ` AND (category = ? OR notes LIKE ?)`;
-      params.push(options.paymentMethod, `%${options.paymentMethod}%`);
+      const pm = options.paymentMethod;
+      if (pm === 'CASH') {
+        query += ` AND ((category = 'CASH' OR (notes LIKE '%CASH%' AND notes NOT LIKE '%VODAFONE%')) AND notes NOT LIKE '%فودافون%' AND notes NOT LIKE '%VODAFONE%' AND category != 'VODAFONE_CASH')`;
+      } else if (pm === 'VODAFONE_CASH') {
+        query += ` AND (category = 'VODAFONE_CASH' OR notes LIKE '%VODAFONE%' OR notes LIKE '%فودافون%')`;
+      } else if (pm === 'INSTAPAY') {
+        query += ` AND (category = 'INSTAPAY' OR notes LIKE '%INSTAPAY%' OR notes LIKE '%إنستاباي%' OR notes LIKE '%انستاباي%')`;
+      } else {
+        query += ` AND (category = ? OR notes LIKE ?)`;
+        params.push(pm, `%${pm}%`);
+      }
     }
 
     const limit = (options && options.limit) || 100;
@@ -375,7 +394,8 @@ class FinanceEngineService {
     category = null,
     type = null, // 'IN' | 'OUT' | null
     limit = 100,
-    offset = 0
+    offset = 0,
+    operationType = 'ALL'
   } = {}) {
     this.syncMissingRecords();
     let targetSessionId = null;
@@ -405,6 +425,15 @@ class FinanceEngineService {
       params.push(targetSessionId);
     }
 
+    if (operationType && operationType !== 'ALL') {
+      const op = String(operationType).trim().toUpperCase();
+      if (op === 'RENTAL') {
+        query += ` AND (ct.operation_type = 'RENTAL' OR ct.reference_type = 'BOOKING' OR ct.category IN ('RENTAL', 'DEPOSIT', 'DEPOSIT_REFUND'))`;
+      } else if (op === 'SALE') {
+        query += ` AND (ct.operation_type = 'SALE' OR ct.reference_type = 'SALE' OR ct.category = 'SALE')`;
+      }
+    }
+
     if (startDate) {
       query += ` AND date(ct.created_at) >= date(?)`;
       params.push(startDate);
@@ -414,8 +443,16 @@ class FinanceEngineService {
       params.push(endDate);
     }
     if (paymentMethod && paymentMethod !== 'ALL') {
-      query += ` AND (ct.category = ? OR ct.notes LIKE ?)`;
-      params.push(paymentMethod, `%${paymentMethod}%`);
+      if (paymentMethod === 'CASH') {
+        query += ` AND ((ct.category = 'CASH' OR (ct.notes LIKE '%CASH%' AND ct.notes NOT LIKE '%VODAFONE%')) AND ct.notes NOT LIKE '%فودافون%' AND ct.notes NOT LIKE '%VODAFONE%' AND ct.category != 'VODAFONE_CASH')`;
+      } else if (paymentMethod === 'VODAFONE_CASH') {
+        query += ` AND (ct.category = 'VODAFONE_CASH' OR ct.notes LIKE '%VODAFONE%' OR ct.notes LIKE '%فودافون%')`;
+      } else if (paymentMethod === 'INSTAPAY') {
+        query += ` AND (ct.category = 'INSTAPAY' OR ct.notes LIKE '%INSTAPAY%' OR ct.notes LIKE '%إنستاباي%' OR ct.notes LIKE '%انستاباي%')`;
+      } else {
+        query += ` AND (ct.category = ? OR ct.notes LIKE ?)`;
+        params.push(paymentMethod, `%${paymentMethod}%`);
+      }
     }
     if (category && category !== 'ALL') {
       query += ` AND ct.category = ?`;

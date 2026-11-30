@@ -1,0 +1,136 @@
+<div class="admin-shell">
+  <aside class="sidebar">
+    <a class="sidebar__brand" routerLink="/">
+      <span class="sidebar__mark" aria-hidden="true">KE</span>
+      <span class="sidebar__brand-text">
+        <strong>{{ 'common.brand' | transloco }}</strong>
+        <small>{{ 'admin.subtitle' | transloco }}</small>
+      </span>
+    </a>
+
+    <nav class="sidebar__nav" [attr.aria-label]="'a11y.adminNavigation' | transloco">
+      @for (item of navItems; track item.labelKey) { @if (item.available && item.route) {
+      <a
+        class="sidebar__link"
+        [routerLink]="item.route"
+        routerLinkActive="sidebar__link--active"
+        [routerLinkActiveOptions]="{ exact: item.exact ?? false }"
+      >
+        <span class="sidebar__dot" aria-hidden="true"></span>
+        {{ item.labelKey | transloco }}
+      </a>
+      } @else {
+      <span class="sidebar__link sidebar__link--disabled">
+        <span class="sidebar__dot" aria-hidden="true"></span>
+        {{ item.labelKey | transloco }}
+        <em>{{ 'admin.nav.soon' | transloco }}</em>
+      </span>
+      } }
+    </nav>
+
+    <a class="sidebar__back" routerLink="/"
+      ><span class="sidebar__back-arrow" aria-hidden="true">←</span> {{ 'admin.backToSite' |
+      transloco }}</a
+    >
+  </aside>
+
+  <div class="admin-main">
+    <header class="admin-header">
+      <div>
+        <span class="eyebrow">{{ 'admin.title' | transloco }}</span>
+        <h1>{{ titleKey() | transloco }}</h1>
+      </div>
+
+      <div class="admin-header__actions">
+        @if (user(); as currentUser) {
+        <div class="admin-user">
+          <span class="admin-user__avatar" aria-hidden="true">{{ initials() }}</span>
+          <span class="admin-user__meta">
+            <strong>{{ currentUser.name }}</strong>
+            <small>{{ roleKey() | transloco }}</small>
+          </span>
+        </div>
+        }
+        <div class="notification-menu">
+          <button
+            type="button"
+            class="notification-bell"
+            [class.notification-bell--active]="notificationsOpen()"
+            [attr.aria-expanded]="notificationsOpen()"
+            [attr.aria-label]="'admin.notifications.bell' | transloco"
+            (click)="toggleNotifications()"
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+              <path
+                d="M12 3a6 6 0 0 0-6 6v3.6l-1.5 2.7A1 1 0 0 0 5.4 17h13.2a1 1 0 0 0 .9-1.7L18 12.6V9a6 6 0 0 0-6-6Zm0 18a2.8 2.8 0 0 0 2.7-2H9.3A2.8 2.8 0 0 0 12 21Z"
+                fill="currentColor"
+              />
+            </svg>
+            @if (unreadNotifications() > 0) {
+            <span class="notification-bell__badge">
+              {{ unreadNotifications() > 9 ? '9+' : unreadNotifications() }}
+            </span>
+            }
+          </button>
+
+          @if (notificationsOpen()) {
+          <div class="notification-popover">
+            <header class="notification-popover__head">
+              <strong>{{ 'admin.notifications.title' | transloco }}</strong>
+              <a routerLink="/admin/notifications" (click)="notificationsOpen.set(false)">
+                {{ 'admin.notifications.viewAll' | transloco }}
+              </a>
+            </header>
+
+            <div class="notification-popover__list">
+              @for (notification of latestNotifications(); track notification.id) {
+              <button
+                type="button"
+                class="notification-popover__item"
+                (click)="openNotification(notification)"
+              >
+                <span class="notification-popover__title">
+                  {{ notificationTitle(notification) }}
+                </span>
+                <span class="notification-popover__time">
+                  {{ notificationTime(notification) }}
+                </span>
+              </button>
+              } @empty {
+              <p class="notification-popover__empty">
+                {{ 'admin.notifications.emptyUnread' | transloco }}
+              </p>
+              }
+            </div>
+
+            @if (unreadNotifications() > 0) {
+            <footer class="notification-popover__foot">
+              <button type="button" (click)="markAllNotificationsRead()">
+                {{ 'admin.notifications.markAll' | transloco }}
+              </button>
+            </footer>
+            }
+          </div>
+          }
+        </div>
+
+        <app-language-switch />
+        <a class="btn btn--secondary btn--sm" routerLink="/">
+          {{ 'admin.backToSite' | transloco }}
+        </a>
+        <button
+          class="btn btn--ghost btn--sm"
+          type="button"
+          [disabled]="loggingOut()"
+          (click)="logout()"
+        >
+          {{ (loggingOut() ? 'auth.signingOut' : 'auth.signOut') | transloco }}
+        </button>
+      </div>
+    </header>
+
+    <main id="main-content" class="admin-content">
+      <router-outlet />
+    </main>
+  </div>
+</div>

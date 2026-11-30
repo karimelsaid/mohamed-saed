@@ -1,0 +1,123 @@
+@let data = proposal();
+
+<article class="proposal-document">
+  <header class="proposal-document__head">
+    <div class="proposal-document__brand">
+      <span class="proposal-document__mark" aria-hidden="true">KE</span>
+      <div class="proposal-document__brand-text">
+        @if (site(); as siteProfile) {
+        <strong>{{ text(siteProfile.brandNameAr, siteProfile.brandNameEn) }}</strong>
+        <span>{{ text(siteProfile.roleAr, siteProfile.roleEn) }}</span>
+        <small>
+          <a [href]="'mailto:' + siteProfile.email">{{ siteProfile.email }}</a>
+          @if (siteProfile.phone) {
+          <span aria-hidden="true"> · </span>{{ siteProfile.phone }} }
+        </small>
+        } @else {
+        <strong>{{ 'common.brand' | transloco }}</strong>
+        <span>{{ 'common.brandTagline' | transloco }}</span>
+        }
+      </div>
+    </div>
+
+    <div class="proposal-document__meta">
+      <span class="eyebrow">{{ 'proposalPage.eyebrow' | transloco }}</span>
+
+      <dl>
+        <div>
+          <dt>{{ 'proposalPage.number' | transloco }}</dt>
+          <dd class="proposal-document__number">{{ data.number }}</dd>
+        </div>
+        @if (issuedAt(); as issued) {
+        <div>
+          <dt>{{ 'proposalPage.issued' | transloco }}</dt>
+          <dd>{{ formatDate(issued) }}</dd>
+        </div>
+        } @if (data.validUntil) {
+        <div>
+          <dt>{{ 'proposalPage.validUntil' | transloco }}</dt>
+          <dd>{{ formatDate(data.validUntil) }}</dd>
+        </div>
+        }
+      </dl>
+    </div>
+  </header>
+
+  <div class="proposal-document__intro">
+    <div class="proposal-document__client">
+      <span>{{ 'proposalPage.preparedFor' | transloco }}</span>
+      <strong>{{ data.client.name }}</strong>
+      @if (data.client.company) {
+      <small>{{ data.client.company }}</small>
+      }
+    </div>
+
+    <h1 class="proposal-document__title">{{ title() }}</h1>
+  </div>
+
+  @if (summary(); as summaryText) {
+  <section class="proposal-document__section">
+    <h2>{{ 'proposalPage.summary' | transloco }}</h2>
+    <p class="proposal-document__body">{{ summaryText }}</p>
+  </section>
+  }
+
+  <section class="proposal-document__section">
+    <h2>{{ 'proposalPage.items' | transloco }}</h2>
+
+    <div class="proposal-document__table-scroll">
+      <table class="proposal-document__items">
+        <thead>
+          <tr>
+            <th scope="col">{{ 'proposalPage.description' | transloco }}</th>
+            <th scope="col" class="numeric">{{ 'proposalPage.quantity' | transloco }}</th>
+            <th scope="col" class="numeric">{{ 'proposalPage.unitPrice' | transloco }}</th>
+            <th scope="col" class="numeric">{{ 'proposalPage.lineTotal' | transloco }}</th>
+          </tr>
+        </thead>
+
+        <tbody>
+          @for (item of data.items; track item.id) {
+          <tr>
+            <td>{{ text(item.descriptionAr, item.descriptionEn) }}</td>
+            <td class="numeric">{{ quantity(item.quantity) }}</td>
+            <td class="numeric">{{ money(item.unitPriceMinor) }}</td>
+            <td class="numeric">{{ money(item.totalMinor) }}</td>
+          </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+
+    <div class="proposal-document__totals">
+      <div>
+        <span>{{ 'proposalPage.subtotal' | transloco }}</span>
+        <span>{{ money(data.subtotalMinor) }}</span>
+      </div>
+
+      @if (hasDiscount()) {
+      <div>
+        <span>{{ 'proposalPage.discount' | transloco }}</span>
+        <span>−{{ money(data.discountMinor) }}</span>
+      </div>
+      }
+
+      <div>
+        <span>{{ 'proposalPage.tax' | transloco }} ({{ taxRate() }}%)</span>
+        <span>{{ money(data.taxMinor) }}</span>
+      </div>
+
+      <div class="proposal-document__grand-total">
+        <span>{{ 'proposalPage.total' | transloco }}</span>
+        <strong>{{ money(data.totalMinor) }}</strong>
+      </div>
+    </div>
+  </section>
+
+  @if (terms(); as termsText) {
+  <section class="proposal-document__section">
+    <h2>{{ 'proposalPage.terms' | transloco }}</h2>
+    <p class="proposal-document__body proposal-document__body--pre">{{ termsText }}</p>
+  </section>
+  }
+</article>

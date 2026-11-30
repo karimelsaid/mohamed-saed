@@ -1,0 +1,136 @@
+import { HttpErrorResponse } from '@angular/common/http';
+import { Component, DestroyRef, inject, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { FormControl, ReactiveFormsModule } from '@angular/forms';
+import { Router, RouterLink } from '@angular/router';
+import { TranslocoPipe } from '@jsverse/transloco';
+import { debounceTime, finalize } from 'rxjs';
+import { AdminApiService } from '../../../core/api/admin-api.service';
+import { DeliveryProjectListItem, DeliveryStatus } from '../../../core/api/content.models';
+import { LanguageService } from '../../../core/i18n/language.service';
+import { formatMinorUnits } from '../../../core/money/money';
+
+const DELIVERY_STATUSES: DeliveryStatus[] = [
+  'PLANNED',
+  'ACTIVE',
+  'ON_HOLD',
+  'COMPLETED',
+  'CANCELLED',
+];
+
+@Component({
+  selector: 'app-delivery-page',
+  imports: [ReactiveFormsModule, TranslocoPipe, RouterLink],
+  templateUrl: './delivery-page.html',
+  styleUrl: './delivery-page.scss',
+})
+export class DeliveryPageComponent {
+  private readonly adminApi = inject(AdminApiService);
+  private readonly language = inject(LanguageService);
+  private readonly router = inject(Router);
+  private readonly destroyRef = inject(DestroyRef);
+
+  protected readonly statuses = DELIVERY_STATUSES;
+  protected readonly search = new FormControl('', { nonNullable: true });
+  protected readonly statusFilter = new FormControl<DeliveryStatus | ''>('', { nonNullable: true });
+
+  protected readonly projects = signal<DeliveryProjectListItem[]>([]);
+  protected readonly loading = signal(false);
+  protected readonly error = signal(false);
+  protected readonly page = signal(1);
+  protected readonly totalPages = signal(1);
+  protected readonly total = signal(0);
+
+  constructor() {
+    this.search.valueChanges
+      .pipe(debounceTime(250), takeUntilDestroyed(this.destroyRef))
+      .subscribe(() => {
+        this.page.set(1);
+        this.load();
+      });
+
+    this.statusFilter.valueChanges.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(() => {
+      this.page.set(1);
+      this.load();
+    });
+
+    this.load();
+  }
+
+  protected load(): void {
+    this.loading.set(true);
+    this.error.set(false);
+
+    this.adminApi
+      .getDeliveryProjects({
+        search: this.search.value,
+        status: this.statusFilter.value,
+        page: this.page(),
+        pageSize: 20,
+      })
+      .pipe(
+        finalize(() => this.loading.set(false)),
+        takeUntilDestroyed(this.destroyRef),
+      )
+      .subscribe({
+        next: (list) => {
+          this.projects.set(list.items);
+          this.total.set(list.total);
+          this.totalPages.set(list.totalPages);
+        },
+        error: (error: unknown) => {
+          if (!(error instanceof HttpErrorResponse && error.status === 401)) {
+            this.error.set(true);
+          }
+        },
+      });
+  }
+
+  protected goToPage(page: number): void {
+    if (page < 1 || page > this.totalPages()) {
+      return;
+    }
+
+    this.page.set(page);
+    this.load();
+  }
+
+  protected clearFilters(): void {
+    this.search.setValue('');
+    this.statusFilter.setValue('');
+  }
+
+  protected hasFilters(): boolean {
+    return Boolean(this.search.value.trim() || this.statusFilter.value);
+  }
+
+  protected open(project: DeliveryProjectListItem): void {
+    void this.router.navigate(['/admin/delivery', project.id]);
+  }
+
+  protected statusKey(status: DeliveryStatus): string {
+    return `admin.delivery.statuses.${status}`;
+  }
+
+  protected statusClass(status: DeliveryStatus): string {
+    return status.toLowerCase().replaceAll('_', '-');
+  }
+
+  protected projectName(project: DeliveryProjectListItem): string {
+    return this.language.current() === 'ar' ? project.nameAr : project.nameEn;
+  }
+
+  protected budgetLabel(project: DeliveryProjectListItem): string {
+    return formatMinorUnits(project.budgetMinor, project.currency, this.language.current()) ?? '—';
+  }
+
+  protected formatDate(value: string | null): string {
+    if (!value) {
+      return '—';
+    }
+
+    const locale = this.language.current() === 'ar' ? 'ar-EG' : 'en-GB';
+
+    return new Intl.DateTimeFormat(locale, { dateStyle: 'medium' }).format(new Date(value));
+  }
+}

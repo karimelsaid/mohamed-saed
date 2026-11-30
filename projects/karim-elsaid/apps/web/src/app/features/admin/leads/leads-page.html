@@ -1,0 +1,548 @@
+<div class="crm-head">
+  <p class="crm-head__subtitle">{{ 'admin.leads.subtitle' | transloco }}</p>
+
+  <div class="crm-head__actions">
+    <div class="view-switch" role="group" [attr.aria-label]="'admin.leads.title' | transloco">
+      <button
+        type="button"
+        class="view-switch__btn"
+        [class.view-switch__btn--active]="mode() === 'board'"
+        (click)="setMode('board')"
+      >
+        {{ 'admin.leads.viewBoard' | transloco }}
+      </button>
+      <button
+        type="button"
+        class="view-switch__btn"
+        [class.view-switch__btn--active]="mode() === 'table'"
+        (click)="setMode('table')"
+      >
+        {{ 'admin.leads.viewTable' | transloco }}
+      </button>
+    </div>
+
+    <button type="button" class="btn btn--secondary btn--sm" (click)="load()">
+      {{ 'admin.leads.refresh' | transloco }}
+    </button>
+  </div>
+</div>
+
+@if (metrics(); as summary) {
+<div class="metric-grid">
+  <article class="metric-card">
+    <span>{{ 'admin.leads.metrics.total' | transloco }}</span>
+    <strong>{{ summary.total }}</strong>
+    <small>+{{ summary.newThisWeek }} {{ 'admin.leads.metrics.newThisWeek' | transloco }}</small>
+  </article>
+  <article class="metric-card">
+    <span>{{ 'admin.leads.metrics.open' | transloco }}</span>
+    <strong>{{ summary.open }}</strong>
+    <small>{{ summary.new }} {{ 'admin.leads.statuses.NEW' | transloco }}</small>
+  </article>
+  <article class="metric-card metric-card--accent">
+    <span>{{ 'admin.leads.metrics.won' | transloco }}</span>
+    <strong>{{ summary.won }}</strong>
+    <small>{{ summary.lost }} {{ 'admin.leads.statuses.LOST' | transloco }}</small>
+  </article>
+  <article class="metric-card">
+    <span>{{ 'admin.leads.metrics.conversion' | transloco }}</span>
+    <strong>{{ formatPercent(summary.conversionRate) }}</strong>
+    <small>{{ formatPercent(summary.winRate) }}</small>
+  </article>
+  <article class="metric-card" [class.metric-card--danger]="summary.overdueFollowUps > 0">
+    <span>{{ 'admin.leads.metrics.overdue' | transloco }}</span>
+    <strong>{{ summary.overdueFollowUps }}</strong>
+    <small>{{ summary.dueToday }} {{ 'admin.leads.filters.today' | transloco }}</small>
+  </article>
+  <article class="metric-card">
+    <span>{{ 'admin.leads.metrics.unassigned' | transloco }}</span>
+    <strong>{{ summary.unassigned }}</strong>
+  </article>
+</div>
+} @if (error() === 'load') {
+<p class="error-banner" role="alert">{{ 'admin.leads.loadError' | transloco }}</p>
+} @if (error() === 'save') {
+<p class="error-banner" role="alert">{{ 'admin.leads.saveError' | transloco }}</p>
+}
+
+<div class="crm-toolbar">
+  <input
+    class="crm-toolbar__search"
+    type="search"
+    [formControl]="filters.controls.search"
+    [attr.aria-label]="'admin.leads.searchPlaceholder' | transloco"
+    [placeholder]="'admin.leads.searchPlaceholder' | transloco"
+  />
+
+  <select
+    class="crm-toolbar__select"
+    [formControl]="filters.controls.source"
+    [attr.aria-label]="'admin.leads.filters.source' | transloco"
+  >
+    <option value="">{{ 'admin.leads.filters.allSources' | transloco }}</option>
+    @for (source of sources; track source) {
+    <option [value]="source">{{ sourceKey(source) | transloco }}</option>
+    }
+  </select>
+
+  <select
+    class="crm-toolbar__select"
+    [formControl]="filters.controls.assignedToId"
+    [attr.aria-label]="'admin.leads.filters.assignee' | transloco"
+  >
+    <option value="">{{ 'admin.leads.filters.allAssignees' | transloco }}</option>
+    <option [value]="unassignedFilter">{{ 'admin.leads.filters.unassigned' | transloco }}</option>
+    @for (member of assignees(); track member.id) {
+    <option [value]="member.id">{{ member.name }}</option>
+    }
+  </select>
+
+  <select
+    class="crm-toolbar__select"
+    [formControl]="filters.controls.followUp"
+    [attr.aria-label]="'admin.leads.filters.followUp' | transloco"
+  >
+    <option value="">{{ 'admin.leads.filters.allFollowUps' | transloco }}</option>
+    @for (filter of followUpFilters; track filter) {
+    <option [value]="filter">{{ followUpKey(filter) | transloco }}</option>
+    }
+  </select>
+
+  @if (mode() === 'table') {
+  <select
+    class="crm-toolbar__select"
+    [formControl]="statusFilter"
+    [attr.aria-label]="'admin.leads.statusLabel' | transloco"
+  >
+    <option value="">{{ 'admin.leads.filterAll' | transloco }}</option>
+    @for (status of statuses; track status) {
+    <option [value]="status">{{ statusKey(status) | transloco }}</option>
+    }
+  </select>
+  } @if (hasFilters()) {
+  <button type="button" class="crm-toolbar__clear" (click)="clearFilters()">
+    {{ 'admin.leads.filters.clear' | transloco }}
+  </button>
+  }
+</div>
+
+@if (mode() === 'board') {
+<p class="crm-hint">{{ 'admin.leads.boardHint' | transloco }}</p>
+
+<div class="board" [attr.aria-busy]="loading()">
+  @for (column of board()?.columns ?? []; track column.status) {
+  <section
+    class="board-column"
+    (dragover)="$event.preventDefault()"
+    (drop)="onDrop(column.status, $event)"
+  >
+    <header class="board-column__head">
+      <span [class]="'badge badge--' + statusClass(column.status)">
+        {{ statusKey(column.status) | transloco }}
+      </span>
+      <span class="board-column__count">{{ column.total }}</span>
+    </header>
+
+    <div class="board-column__body">
+      @for (lead of column.items; track lead.id) {
+      <article
+        class="lead-card"
+        [attr.data-lead-id]="lead.id"
+        [class.lead-card--dragging]="draggingId() === lead.id"
+        [attr.draggable]="canWrite() ? 'true' : null"
+        role="button"
+        tabindex="0"
+        (click)="openLead(lead.id)"
+        (keydown.enter)="openLead(lead.id)"
+        (dragstart)="onDragStart(lead, $event)"
+        (dragend)="onDragEnd()"
+      >
+        <header class="lead-card__head">
+          <strong>{{ lead.name }}</strong>
+          <span [class]="'followup followup--' + followUpTone(lead)">
+            {{ formatFollowUp(lead) }}
+          </span>
+        </header>
+
+        @if (lead.company) {
+        <p class="lead-card__company">{{ lead.company }}</p>
+        }
+
+        <div class="lead-card__meta">
+          <span>{{ formatBudget(lead) }}</span>
+          <span>{{ sourceKey(lead.source) | transloco }}</span>
+        </div>
+
+        <footer class="lead-card__foot">
+          <span class="assignee-chip" [title]="assigneeLabel(lead)">
+            <span class="assignee-chip__avatar">{{ assigneeInitials(lead) }}</span>
+            <span>{{ assigneeLabel(lead) }}</span>
+          </span>
+          <span>{{ formatDate(lead.createdAt) }}</span>
+        </footer>
+      </article>
+      } @empty {
+      <p class="board-column__empty">{{ 'admin.leads.columnEmpty' | transloco }}</p>
+      }
+    </div>
+  </section>
+  }
+</div>
+} @else {
+<div class="table-panel" [attr.aria-busy]="loading()">
+  <div class="table-scroll">
+    <table>
+      <thead>
+        <tr>
+          <th scope="col">{{ 'admin.leads.table.lead' | transloco }}</th>
+          <th scope="col">{{ 'admin.leads.table.status' | transloco }}</th>
+          <th scope="col">{{ 'admin.leads.table.source' | transloco }}</th>
+          <th scope="col">{{ 'admin.leads.table.assignee' | transloco }}</th>
+          <th scope="col">{{ 'admin.leads.table.followUp' | transloco }}</th>
+          <th scope="col">{{ 'admin.leads.table.budget' | transloco }}</th>
+          <th scope="col">{{ 'admin.leads.table.created' | transloco }}</th>
+        </tr>
+      </thead>
+
+      <tbody>
+        @for (lead of leads(); track lead.id) {
+        <tr
+          [attr.data-lead-id]="lead.id"
+          tabindex="0"
+          (click)="openLead(lead.id)"
+          (keydown.enter)="openLead(lead.id)"
+        >
+          <td>
+            <span class="cell-identity">
+              <strong>{{ lead.name }}</strong>
+              <small>{{ lead.email }}</small>
+            </span>
+          </td>
+          <td>
+            <span [class]="'badge badge--' + statusClass(lead.status)">
+              {{ statusKey(lead.status) | transloco }}
+            </span>
+          </td>
+          <td>{{ sourceKey(lead.source) | transloco }}</td>
+          <td>
+            <span class="assignee-inline">
+              <span class="assignee-chip__avatar">{{ assigneeInitials(lead) }}</span>
+              {{ assigneeLabel(lead) }}
+            </span>
+          </td>
+          <td>
+            <span [class]="'followup followup--' + followUpTone(lead)">
+              {{ formatFollowUp(lead) }}
+            </span>
+          </td>
+          <td class="cell-nowrap">{{ formatBudget(lead) }}</td>
+          <td class="cell-nowrap">{{ formatDate(lead.createdAt) }}</td>
+        </tr>
+        } @empty {
+        <tr>
+          <td colspan="7" class="table-empty">{{ 'admin.leads.empty' | transloco }}</td>
+        </tr>
+        }
+      </tbody>
+    </table>
+  </div>
+
+  <div class="pagination">
+    <button
+      type="button"
+      class="btn btn--secondary btn--sm"
+      [disabled]="page() <= 1"
+      (click)="goToPage(page() - 1)"
+    >
+      {{ 'admin.leads.previous' | transloco }}
+    </button>
+
+    <span>
+      {{ 'admin.leads.page' | transloco }} {{ page() }} {{ 'admin.leads.of' | transloco }} {{
+      totalPages() }} — {{ total() }}
+    </span>
+
+    <button
+      type="button"
+      class="btn btn--secondary btn--sm"
+      [disabled]="page() >= totalPages()"
+      (click)="goToPage(page() + 1)"
+    >
+      {{ 'admin.leads.next' | transloco }}
+    </button>
+  </div>
+</div>
+} @if (selected(); as lead) {
+<button
+  type="button"
+  class="drawer-backdrop"
+  [attr.aria-label]="'common.close' | transloco"
+  (click)="closeLead()"
+></button>
+
+<aside
+  class="lead-drawer"
+  role="dialog"
+  aria-modal="true"
+  [attr.aria-label]="'admin.leads.selected' | transloco"
+  [attr.data-lead-id]="lead.id"
+>
+  <header class="lead-drawer__head">
+    <div>
+      <span class="eyebrow">{{ 'admin.leads.details' | transloco }}</span>
+      <h2>{{ lead.name }}</h2>
+      <a [href]="'mailto:' + lead.email">{{ lead.email }}</a>
+    </div>
+    <button
+      type="button"
+      class="drawer-close"
+      [attr.aria-label]="'admin.leads.close' | transloco"
+      (click)="closeLead()"
+    >
+      ✕
+    </button>
+  </header>
+
+  @if (notice(); as noticeKey) {
+  <p class="notice-banner" role="status">{{ noticeKey | transloco }}</p>
+  } @if (convertedClientId(); as clientId) {
+  <a class="success-link" [routerLink]="['/admin/clients']" [queryParams]="{ client: clientId }">
+    {{ 'admin.leads.conversion.openClient' | transloco }} →
+  </a>
+  } @if (conversionError() === 'already') {
+  <div class="error-banner" role="alert">
+    {{ 'admin.leads.conversion.alreadyConverted' | transloco }} @if (lead.clientId) {
+    <a [routerLink]="['/admin/clients']" [queryParams]="{ client: lead.clientId }">
+      {{ 'admin.leads.conversion.openClient' | transloco }}
+    </a>
+    }
+  </div>
+  } @if (conversionError() === 'generic') {
+  <p class="error-banner" role="alert">{{ 'admin.leads.conversion.error' | transloco }}</p>
+  }
+
+  <form class="lead-form" [formGroup]="leadForm" (ngSubmit)="saveLead()" novalidate>
+    <div class="field-grid">
+      <label class="field">
+        <span>{{ 'admin.leads.statusLabel' | transloco }}</span>
+        <select formControlName="status" [disabled]="!canWrite()">
+          @for (status of statuses; track status) {
+          <option [value]="status">{{ statusKey(status) | transloco }}</option>
+          }
+        </select>
+      </label>
+
+      <label class="field">
+        <span>{{ 'admin.leads.filters.source' | transloco }}</span>
+        <select formControlName="source" [disabled]="!canWrite()">
+          @for (source of sources; track source) {
+          <option [value]="source">{{ sourceKey(source) | transloco }}</option>
+          }
+        </select>
+      </label>
+
+      <label class="field">
+        <span>{{ 'admin.leads.assignedTo' | transloco }}</span>
+        <select formControlName="assignedToId" [disabled]="!canWrite()">
+          <option value="">{{ 'admin.leads.unassigned' | transloco }}</option>
+          @for (member of assignees(); track member.id) {
+          <option [value]="member.id">{{ member.name }}</option>
+          }
+        </select>
+      </label>
+
+      <label class="field">
+        <span>{{ 'admin.leads.followUpDue' | transloco }}</span>
+        <input type="datetime-local" formControlName="followUpAt" [disabled]="!canWrite()" />
+      </label>
+    </div>
+
+    @if (canWrite()) {
+    <button type="submit" class="btn btn--primary btn--sm" [disabled]="saving()">
+      {{ (saving() ? 'admin.leads.savingLead' : 'admin.leads.saveLead') | transloco }}
+    </button>
+    }
+  </form>
+
+  <dl class="lead-meta">
+    @if (lead.company) {
+    <div>
+      <dt>{{ 'form.company' | transloco }}</dt>
+      <dd>{{ lead.company }}</dd>
+    </div>
+    } @if (lead.phone) {
+    <div>
+      <dt>{{ 'common.phone' | transloco }}</dt>
+      <dd><a [href]="'tel:' + lead.phone">{{ lead.phone }}</a></dd>
+    </div>
+    } @if (lead.projectType) {
+    <div>
+      <dt>{{ 'admin.leads.projectType' | transloco }}</dt>
+      <dd>{{ lead.projectType }}</dd>
+    </div>
+    }
+    <div>
+      <dt>{{ 'admin.leads.budget' | transloco }}</dt>
+      <dd>{{ formatBudget(lead) }}</dd>
+    </div>
+    <div>
+      <dt>{{ 'admin.leads.submitted' | transloco }}</dt>
+      <dd>{{ formatDateTime(lead.createdAt) }}</dd>
+    </div>
+    @if (lead.client) {
+    <div>
+      <dt>{{ 'admin.clients.title' | transloco }}</dt>
+      <dd>
+        <a [routerLink]="['/admin/clients']" [queryParams]="{ client: lead.client.id }">
+          {{ lead.client.name }}
+        </a>
+      </dd>
+    </div>
+    }
+  </dl>
+
+  <section class="drawer-section">
+    <h3>{{ 'admin.leads.message' | transloco }}</h3>
+    <p class="lead-message">{{ lead.message }}</p>
+  </section>
+
+  <section class="drawer-section conversion">
+    <h3>{{ 'admin.leads.conversion.title' | transloco }}</h3>
+
+    @if (lead.clientId) {
+    <p class="conversion__hint">{{ 'admin.leads.conversion.alreadyConverted' | transloco }}</p>
+    <a
+      class="btn btn--secondary btn--sm"
+      [routerLink]="['/admin/clients']"
+      [queryParams]="{ client: lead.clientId }"
+    >
+      {{ 'admin.leads.conversion.openClient' | transloco }}
+    </a>
+    } @else if (canWrite()) { @if (mergeCandidate(); as candidate) {
+    <div class="merge-panel">
+      <strong>{{ 'admin.leads.conversion.duplicateTitle' | transloco }}</strong>
+      <p>{{ 'admin.leads.conversion.duplicateHint' | transloco }}</p>
+      <dl>
+        <div>
+          <dt>{{ 'admin.clients.contactName' | transloco }}</dt>
+          <dd>{{ candidate.name }}</dd>
+        </div>
+        <div>
+          <dt>{{ 'admin.clients.contactEmail' | transloco }}</dt>
+          <dd>{{ candidate.email }}</dd>
+        </div>
+        @if (candidate.company) {
+        <div>
+          <dt>{{ 'form.company' | transloco }}</dt>
+          <dd>{{ candidate.company }}</dd>
+        </div>
+        }
+      </dl>
+      <div class="conversion__actions">
+        <button
+          type="button"
+          class="btn btn--primary btn--sm"
+          [disabled]="converting()"
+          (click)="mergeConversion()"
+        >
+          {{ (converting() ? 'admin.leads.conversion.merging' : 'admin.leads.conversion.merge') |
+          transloco }}
+        </button>
+        <button
+          type="button"
+          class="btn btn--ghost btn--sm"
+          [disabled]="converting()"
+          (click)="cancelConversion()"
+        >
+          {{ 'common.cancel' | transloco }}
+        </button>
+      </div>
+    </div>
+    } @else if (showConvertConfirm()) {
+    <p class="conversion__hint">{{ 'admin.leads.conversion.confirm' | transloco }}</p>
+    <div class="conversion__actions">
+      <button
+        type="button"
+        class="btn btn--primary btn--sm"
+        [disabled]="converting()"
+        (click)="confirmConversion()"
+      >
+        {{ (converting() ? 'admin.leads.conversion.converting' : 'admin.leads.conversion.action') |
+        transloco }}
+      </button>
+      <button
+        type="button"
+        class="btn btn--ghost btn--sm"
+        [disabled]="converting()"
+        (click)="cancelConversion()"
+      >
+        {{ 'common.cancel' | transloco }}
+      </button>
+    </div>
+    } @else {
+    <p class="conversion__hint">{{ 'admin.leads.conversion.hint' | transloco }}</p>
+    <button type="button" class="btn btn--secondary btn--sm" (click)="requestConversion()">
+      {{ 'admin.leads.conversion.action' | transloco }}
+    </button>
+    } }
+  </section>
+
+  <section class="drawer-section">
+    <h3>{{ 'admin.leads.notes' | transloco }}</h3>
+
+    <ul class="note-list">
+      @for (note of lead.notes; track note.id) {
+      <li>
+        <p>{{ note.body }}</p>
+        <small> {{ note.author?.name ?? '—' }} · {{ formatDateTime(note.createdAt) }} </small>
+      </li>
+      } @empty {
+      <li class="note-list__empty">{{ 'admin.leads.noNotes' | transloco }}</li>
+      }
+    </ul>
+
+    @if (canWrite()) {
+    <form class="note-form" [formGroup]="noteForm" (ngSubmit)="addNote()" novalidate>
+      <textarea
+        formControlName="body"
+        rows="3"
+        [placeholder]="'admin.leads.notePlaceholder' | transloco"
+        [attr.aria-label]="'admin.leads.notePlaceholder' | transloco"
+      ></textarea>
+
+      @if (noteForm.controls.body.touched && noteForm.controls.body.invalid) {
+      <span class="field__error">{{ 'form.errors.required' | transloco }}</span>
+      }
+
+      <button type="submit" class="btn btn--primary btn--sm" [disabled]="noteSaving()">
+        {{ (noteSaving() ? 'admin.leads.saving' : 'admin.leads.addNote') | transloco }}
+      </button>
+    </form>
+    }
+  </section>
+
+  <section class="drawer-section">
+    <h3>{{ 'admin.leads.timeline' | transloco }}</h3>
+
+    <ol class="timeline">
+      @for (entry of lead.timeline; track entry.id) {
+      <li [class.timeline__item--note]="entry.kind === 'note'">
+        <div class="timeline__head">
+          <strong>{{ timelineKey(entry.action) | transloco }}</strong>
+          <time>{{ formatDateTime(entry.createdAt) }}</time>
+        </div>
+        @if (entry.body) {
+        <p>{{ entry.body }}</p>
+        } @let detail = timelineDetail(entry); @if (detail) {
+        <small class="timeline__detail">{{ detail }}</small>
+        } @if (entry.actor) {
+        <small class="timeline__actor">{{ entry.actor.name }}</small>
+        }
+      </li>
+      } @empty {
+      <li class="timeline__empty">{{ 'admin.leads.timelineEmpty' | transloco }}</li>
+      }
+    </ol>
+  </section>
+</aside>
+}

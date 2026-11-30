@@ -1,0 +1,90 @@
+@if (article) {
+<article class="article">
+  <header class="container article__header">
+    <a class="article__back" routerLink="/blog">← {{ 'blog.backToBlog' | transloco }}</a>
+
+    @if (article.preview) {
+    <p class="preview-banner" role="status">
+      {{ 'blog.previewBanner' | transloco }} @if (article.status) {
+      <span>{{ 'blog.previewStatus' | transloco: { status: previewStatus() } }}</span>
+      }
+    </p>
+    }
+
+    <div class="article__meta">
+      @if (category()) {
+      <span class="card__eyebrow">{{ category() }}</span>
+      } @if (publishedLabel()) {
+      <span>{{ publishedLabel() }}</span>
+      }
+      <span>{{ 'blog.readTime' | transloco: { count: article.readingMinutes } }}</span>
+      @if (article.featured) {
+      <span class="badge badge--accent">{{ 'blog.featured' | transloco }}</span>
+      }
+    </div>
+
+    <h1>{{ title() }}</h1>
+
+    @if (article.author) {
+    <p class="article__author">{{ 'blog.author' | transloco }}: {{ article.author }}</p>
+    }
+  </header>
+
+  @if (article.cover) {
+  <figure class="container article__cover">
+    <img [src]="article.cover.url" [alt]="coverAlt()" />
+  </figure>
+  }
+
+  <div class="container article__body" [innerHTML]="content()"></div>
+
+  @if (tags().length) {
+  <footer class="container article__footer">
+    <ul class="tags tags--large" [attr.aria-label]="'blog.tags' | transloco">
+      @for (tag of tags(); track tag.slug) {
+      <li>
+        <a [routerLink]="['/blog']" [queryParams]="{ tag: tag.slug }">#{{ tag.name }}</a>
+      </li>
+      }
+    </ul>
+  </footer>
+  }
+</article>
+
+@if (related().length) {
+<section class="page-body article-related">
+  <div class="container">
+    <div class="section-heading">
+      <h2>{{ 'blog.relatedTitle' | transloco }}</h2>
+    </div>
+    <div class="content-grid">
+      @for (item of related(); track item.slug) {
+      <a class="card card--link" [routerLink]="['/blog', item.slug]">
+        <div class="card__top">
+          <span class="card__eyebrow"
+            >{{ 'blog.readTime' | transloco: { count: item.readingMinutes } }}</span
+          >
+          <span class="card__arrow" aria-hidden="true">↗</span>
+        </div>
+        <h3>{{ item.title }}</h3>
+        <p>{{ item.excerpt }}</p>
+      </a>
+      }
+    </div>
+  </div>
+</section>
+} } @else {
+<section class="page-body">
+  <div class="container">
+    @if (data.notFound) {
+    <h1>{{ 'blog.notFoundTitle' | transloco }}</h1>
+    <p>{{ 'blog.notFoundBody' | transloco }}</p>
+    } @else {
+    <p class="error-banner" role="alert">{{ 'blog.error' | transloco }}</p>
+    }
+    <p>
+      <a class="btn btn--ghost btn--sm" routerLink="/blog">{{ 'blog.backToBlog' | transloco }}</a>
+    </p>
+  </div>
+</section>
+}

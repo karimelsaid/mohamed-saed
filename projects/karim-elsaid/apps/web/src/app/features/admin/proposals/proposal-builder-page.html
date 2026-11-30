@@ -1,0 +1,246 @@
+<div class="admin-page-head">
+  <div>
+    <h1>
+      {{ (isEditing() ? 'admin.proposals.builder.editTitle' : 'admin.proposals.builder.createTitle')
+      | transloco }}
+    </h1>
+    <p>{{ 'admin.proposals.builder.subtitle' | transloco }}</p>
+  </div>
+
+  <div class="admin-actions">
+    @if (proposalNumber(); as number) {
+    <span class="builder__number">{{ number }}</span>
+    }
+    <a class="btn btn--ghost btn--sm" routerLink="/admin/proposals">
+      {{ 'admin.proposals.title' | transloco }}
+    </a>
+  </div>
+</div>
+
+@if (error() === 'load') {
+<p class="error-banner" role="alert">{{ 'admin.proposals.loadError' | transloco }}</p>
+} @if (error() === 'save') {
+<p class="error-banner" role="alert">{{ 'admin.proposals.builder.saveError' | transloco }}</p>
+} @if (error() === 'amount') {
+<p class="error-banner" role="alert">{{ 'admin.proposals.builder.invalidAmount' | transloco }}</p>
+} @if (error() === 'items') {
+<p class="error-banner" role="alert">{{ 'admin.proposals.builder.atLeastOneItem' | transloco }}</p>
+} @if (error() === 'discount') {
+<p class="error-banner" role="alert">{{ 'admin.proposals.builder.discountExceeds' | transloco }}</p>
+} @if (error() === 'draftOnly') {
+<p class="error-banner" role="alert">{{ 'admin.proposals.builder.draftOnly' | transloco }}</p>
+} @if (loading()) {
+<p class="admin-panel__note">{{ 'common.loading' | transloco }}</p>
+} @else {
+<form class="builder" [formGroup]="form" (ngSubmit)="save()" novalidate>
+  <div class="admin-grid">
+    <div class="builder__main">
+      <section class="admin-panel">
+        <div class="admin-panel__head">
+          <h2>{{ 'admin.proposals.detail.overview' | transloco }}</h2>
+        </div>
+
+        <label class="field">
+          <span>{{ 'admin.proposals.builder.client' | transloco }}</span>
+          <select formControlName="clientId">
+            <option value="">{{ 'admin.proposals.builder.selectClient' | transloco }}</option>
+            @for (client of clients(); track client.id) {
+            <option [value]="client.id">{{ clientLabel(client) }}</option>
+            }
+          </select>
+          @if (clients().length === 0) {
+          <span class="field__hint">{{ 'admin.proposals.builder.noClients' | transloco }}</span>
+          } @if (form.controls.clientId.touched && form.controls.clientId.invalid) {
+          <span class="field__error"
+            >{{ 'admin.proposals.builder.invalidClient' | transloco }}</span
+          >
+          }
+        </label>
+
+        <div class="field-grid">
+          <label class="field">
+            <span>{{ 'admin.proposals.builder.titleAr' | transloco }}</span>
+            <input type="text" formControlName="titleAr" dir="rtl" />
+            @if (form.controls.titleAr.touched && form.controls.titleAr.invalid) {
+            <span class="field__error">{{ 'form.errors.required' | transloco }}</span>
+            }
+          </label>
+
+          <label class="field">
+            <span>{{ 'admin.proposals.builder.titleEn' | transloco }}</span>
+            <input type="text" formControlName="titleEn" dir="ltr" />
+            @if (form.controls.titleEn.touched && form.controls.titleEn.invalid) {
+            <span class="field__error">{{ 'form.errors.required' | transloco }}</span>
+            }
+          </label>
+
+          <label class="field">
+            <span>{{ 'admin.proposals.builder.summaryAr' | transloco }}</span>
+            <textarea formControlName="summaryAr" dir="rtl" rows="3"></textarea>
+          </label>
+
+          <label class="field">
+            <span>{{ 'admin.proposals.builder.summaryEn' | transloco }}</span>
+            <textarea formControlName="summaryEn" dir="ltr" rows="3"></textarea>
+          </label>
+
+          <label class="field">
+            <span>{{ 'admin.proposals.builder.termsAr' | transloco }}</span>
+            <textarea formControlName="termsAr" dir="rtl" rows="3"></textarea>
+          </label>
+
+          <label class="field">
+            <span>{{ 'admin.proposals.builder.termsEn' | transloco }}</span>
+            <textarea formControlName="termsEn" dir="ltr" rows="3"></textarea>
+          </label>
+        </div>
+      </section>
+
+      <section class="admin-panel">
+        <div class="admin-panel__head">
+          <h2>{{ 'admin.proposals.builder.itemsTitle' | transloco }}</h2>
+
+          <div class="builder__catalogue">
+            <label class="field">
+              <span>{{ 'admin.proposals.builder.catalogue' | transloco }}</span>
+              <select [formControl]="catalogue">
+                <option value="">
+                  {{ 'admin.proposals.builder.cataloguePlaceholder' | transloco }}
+                </option>
+                @if (serviceOptions().length > 0) {
+                <optgroup [label]="'admin.servicesPage.servicesTitle' | transloco">
+                  @for (option of serviceOptions(); track option.id) {
+                  <option [value]="option.id">{{ option.label }}</option>
+                  }
+                </optgroup>
+                } @if (planOptions().length > 0) {
+                <optgroup [label]="'admin.servicesPage.pricingTitle' | transloco">
+                  @for (option of planOptions(); track option.id) {
+                  <option [value]="option.id">{{ option.label }}</option>
+                  }
+                </optgroup>
+                }
+              </select>
+            </label>
+          </div>
+        </div>
+
+        <div class="item-list" formArrayName="items">
+          @for (group of items.controls; track group; let index = $index) {
+          <div class="item-row" [formGroupName]="index">
+            <label class="field">
+              <span>{{ 'admin.proposals.builder.itemDescriptionAr' | transloco }}</span>
+              <input type="text" formControlName="descriptionAr" dir="rtl" />
+            </label>
+
+            <label class="field">
+              <span>{{ 'admin.proposals.builder.itemDescriptionEn' | transloco }}</span>
+              <input type="text" formControlName="descriptionEn" dir="ltr" />
+            </label>
+
+            <label class="field">
+              <span>{{ 'admin.proposals.builder.quantity' | transloco }}</span>
+              <input type="number" formControlName="quantity" min="1" step="1" />
+            </label>
+
+            <label class="field">
+              <span>{{ 'admin.proposals.builder.unitPrice' | transloco }}</span>
+              <input type="text" inputmode="decimal" formControlName="unitPrice" />
+            </label>
+
+            <div class="item-row__total">
+              <span>{{ 'admin.proposals.builder.lineTotal' | transloco }}</span>
+              <strong>{{ money(lineTotalMinor(group)) }}</strong>
+            </div>
+
+            <button
+              type="button"
+              class="btn btn--ghost btn--sm"
+              (click)="removeItem(index)"
+              [attr.aria-label]="'admin.proposals.builder.removeItem' | transloco"
+              [disabled]="items.length === 1"
+            >
+              {{ 'common.remove' | transloco }}
+            </button>
+          </div>
+          }
+        </div>
+
+        <button type="button" class="btn btn--secondary btn--sm" (click)="addItem()">
+          {{ 'admin.proposals.builder.addItem' | transloco }}
+        </button>
+      </section>
+    </div>
+
+    <aside class="builder__side">
+      <section class="admin-panel">
+        <div class="admin-panel__head">
+          <h2>{{ 'admin.proposals.detail.total' | transloco }}</h2>
+        </div>
+
+        <div class="field-grid">
+          <label class="field">
+            <span>{{ 'admin.proposals.builder.currency' | transloco }}</span>
+            <input type="text" formControlName="currency" maxlength="3" dir="ltr" />
+          </label>
+
+          <label class="field">
+            <span>{{ 'admin.proposals.builder.validUntil' | transloco }}</span>
+            <input type="date" formControlName="validUntil" />
+          </label>
+
+          <label class="field">
+            <span>{{ 'admin.proposals.builder.discount' | transloco }}</span>
+            <input type="text" inputmode="decimal" formControlName="discount" />
+          </label>
+
+          <label class="field">
+            <span>{{ 'admin.proposals.builder.taxRate' | transloco }}</span>
+            <input type="number" formControlName="taxRate" min="0" max="100" step="0.01" />
+          </label>
+        </div>
+
+        <div class="money-summary">
+          <div>
+            <span>{{ 'admin.proposals.builder.subtotal' | transloco }}</span>
+            <span>{{ money(estimate().subtotalMinor) }}</span>
+          </div>
+          <div>
+            <span>{{ 'admin.proposals.builder.discountValue' | transloco }}</span>
+            <span>−{{ money(estimate().discountMinor) }}</span>
+          </div>
+          <div>
+            <span>
+              {{ 'admin.proposals.builder.tax' | transloco }} ({{ estimate().taxRateBps / 100 }}%)
+            </span>
+            <span>{{ money(estimate().taxMinor) }}</span>
+          </div>
+          <div class="money-summary__total">
+            <span>{{ 'admin.proposals.builder.total' | transloco }}</span>
+            <strong>{{ money(estimate().totalMinor) }}</strong>
+          </div>
+        </div>
+
+        @if (estimate().discountExceedsSubtotal) {
+        <p class="error-banner" role="alert">
+          {{ 'admin.proposals.builder.discountExceeds' | transloco }}
+        </p>
+        }
+
+        <p class="admin-panel__note">{{ 'admin.proposals.builder.serverNote' | transloco }}</p>
+
+        <div class="form-actions">
+          <button type="submit" class="btn btn--primary btn--sm" [disabled]="saving()">
+            {{ (saving() ? 'admin.proposals.builder.saving' : isEditing() ?
+            'admin.proposals.builder.update' : 'admin.proposals.builder.create' ) | transloco }}
+          </button>
+
+          <a class="btn btn--ghost btn--sm" routerLink="/admin/proposals">
+            {{ 'admin.proposals.builder.cancel' | transloco }}
+          </a>
+        </div>
+      </section>
+    </aside>
+  </div>
+</form>
+}

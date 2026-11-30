@@ -1,0 +1,50 @@
+<header class="site-header">
+  <div class="container site-header__inner">
+    <a class="brand" routerLink="/" (click)="closeMenu()">
+      <span class="brand__mark" aria-hidden="true">KE</span>
+      <span class="brand__text">
+        <span class="brand__name">{{ 'common.brand' | transloco }}</span>
+        <span class="brand__tagline">{{ 'common.brandTagline' | transloco }}</span>
+      </span>
+    </a>
+
+    <nav id="site-nav" class="site-nav" [class.site-nav--open]="menuOpen()">
+      <a routerLink="/work" routerLinkActive="site-nav__link--active" (click)="closeMenu()"
+        >{{ 'nav.work' | transloco }}</a
+      >
+      <a routerLink="/services" routerLinkActive="site-nav__link--active" (click)="closeMenu()">
+        {{ 'nav.services' | transloco }}
+      </a>
+      <a routerLink="/about" routerLinkActive="site-nav__link--active" (click)="closeMenu()"
+        >{{ 'nav.about' | transloco }}</a
+      >
+      <a routerLink="/blog" routerLinkActive="site-nav__link--active" (click)="closeMenu()"
+        >{{ 'nav.insights' | transloco }}</a
+      >
+      <a routerLink="/contact" routerLinkActive="site-nav__link--active" (click)="closeMenu()"
+        >{{ 'nav.contact' | transloco }}</a
+      >
+    </nav>
+
+    <div class="site-header__actions">
+      <app-language-switch />
+
+      <a class="btn btn--primary btn--sm header-cta" routerLink="/contact">
+        {{ 'nav.cta' | transloco }}
+      </a>
+
+      <button
+        type="button"
+        class="menu-toggle"
+        [class.menu-toggle--open]="menuOpen()"
+        [attr.aria-expanded]="menuOpen()"
+        [attr.aria-label]="'a11y.toggleMenu' | transloco"
+        aria-controls="site-nav"
+        (click)="menuOpen.set(!menuOpen())"
+      >
+        <span></span>
+        <span></span>
+      </button>
+    </div>
+  </div>
+</header>

@@ -1,0 +1,201 @@
+<div class="admin-page-head">
+  <div>
+    <p>{{ 'admin.usersPage.subtitle' | transloco }}</p>
+  </div>
+
+  <div class="admin-page-head__actions">
+    <button type="button" class="btn btn--secondary btn--sm" (click)="load()">
+      {{ 'admin.usersPage.refresh' | transloco }}
+    </button>
+    <button
+      type="button"
+      class="btn btn--primary btn--sm"
+      [class.is-active]="editingId() === null"
+      (click)="startCreate()"
+    >
+      {{ 'admin.usersPage.newUser' | transloco }}
+    </button>
+  </div>
+</div>
+
+@if (notice(); as noticeKey) {
+<p class="notice-banner" role="status">{{ noticeKey | transloco }}</p>
+} @if (error(); as errorKey) {
+<p class="error-banner" role="alert">
+  {{ (errorKey === 'load' ? 'admin.usersPage.loadError' : 'admin.usersPage.saveError') | transloco
+  }}
+</p>
+}
+
+<section class="admin-panel">
+  <div class="admin-panel__head">
+    <div>
+      <h2>
+        {{ (editingId() ? 'admin.usersPage.editUser' : 'admin.usersPage.newUser') | transloco }}
+      </h2>
+    </div>
+  </div>
+
+  <form class="admin-form" [formGroup]="userForm" (ngSubmit)="save()" novalidate>
+    <div class="form-grid">
+      <label class="field">
+        <span>{{ 'admin.usersPage.fields.name' | transloco }}</span>
+        <input type="text" formControlName="name" autocomplete="name" />
+        @if (userForm.controls.name.touched && userForm.controls.name.invalid) {
+        <span class="field__error">{{ 'admin.usersPage.errors.required' | transloco }}</span>
+        }
+      </label>
+
+      <label class="field">
+        <span>{{ 'admin.usersPage.fields.email' | transloco }}</span>
+        <input type="email" formControlName="email" autocomplete="email" />
+        @if (userForm.controls.email.touched && userForm.controls.email.invalid) {
+        <span class="field__error">
+          {{ (userForm.controls.email.errors?.['pattern'] ? 'admin.usersPage.errors.emailInvalid' :
+          'admin.usersPage.errors.required') | transloco }}
+        </span>
+        }
+      </label>
+
+      <label class="field">
+        <span>{{ 'admin.usersPage.fields.role' | transloco }}</span>
+        <select formControlName="role">
+          @for (role of roles; track role) {
+          <option [value]="role">{{ roleLabel(role) | transloco }}</option>
+          }
+        </select>
+      </label>
+
+      <label class="field">
+        <span>
+          {{ (editingId() ? 'admin.usersPage.fields.newPassword' :
+          'admin.usersPage.fields.password') | transloco }}
+        </span>
+        <input
+          type="password"
+          formControlName="password"
+          [attr.autocomplete]="editingId() ? 'new-password' : 'new-password'"
+        />
+        <span class="field__hint">{{ 'admin.usersPage.fields.newPasswordHint' | transloco }}</span>
+        @if (userForm.controls.password.touched && userForm.controls.password.invalid) {
+        <span class="field__error">
+          {{ 'admin.usersPage.errors.passwordTooShort' | transloco }}
+        </span>
+        }
+      </label>
+
+      @if (editingId()) {
+      <label class="field field--checkbox">
+        <input type="checkbox" formControlName="isActive" />
+        <span>{{ 'admin.usersPage.fields.isActive' | transloco }}</span>
+      </label>
+      }
+    </div>
+
+    <div class="form-actions">
+      <button type="submit" class="btn btn--primary btn--sm" [disabled]="saving()">
+        {{ (saving() ? 'admin.usersPage.actions.saving' : 'admin.usersPage.actions.save') |
+        transloco }}
+      </button>
+      @if (editingId()) {
+      <button type="button" class="btn btn--ghost btn--sm" (click)="cancelEdit()">
+        {{ 'admin.usersPage.actions.cancel' | transloco }}
+      </button>
+      }
+    </div>
+  </form>
+</section>
+
+<section class="admin-panel">
+  <div class="table-scroll">
+    <table class="catalogue-table" [attr.aria-busy]="loading()">
+      <thead>
+        <tr>
+          <th scope="col">{{ 'admin.usersPage.fields.name' | transloco }}</th>
+          <th scope="col">{{ 'admin.usersPage.fields.email' | transloco }}</th>
+          <th scope="col">{{ 'admin.usersPage.fields.role' | transloco }}</th>
+          <th scope="col">{{ 'admin.usersPage.fields.isActive' | transloco }}</th>
+          <th scope="col">{{ 'admin.usersPage.fields.lastLogin' | transloco }}</th>
+          <th scope="col">{{ 'admin.usersPage.fields.createdAt' | transloco }}</th>
+          <th scope="col">
+            <span class="visually-hidden">{{ 'common.actions' | transloco }}</span>
+          </th>
+        </tr>
+      </thead>
+
+      <tbody>
+        @for (user of users(); track user.id) {
+        <tr [class.is-inactive]="!user.isActive">
+          <td>
+            <span class="cell-identity">
+              <strong>{{ user.name }}</strong>
+              @if (isSelf(user)) {
+              <small>{{ 'admin.accountPage.currentSession' | transloco }}</small>
+              }
+            </span>
+          </td>
+          <td><code>{{ user.email }}</code></td>
+          <td>{{ roleLabel(user.role) | transloco }}</td>
+          <td>
+            <span
+              class="badge"
+              [class.badge--active]="user.isActive"
+              [class.badge--draft]="!user.isActive"
+            >
+              {{ (user.isActive ? 'admin.projectsPage.published' : 'admin.projectsPage.draft') |
+              transloco }}
+            </span>
+          </td>
+          <td>{{ lastLogin(user) }}</td>
+          <td>{{ createdAt(user) }}</td>
+          <td>
+            <div class="row-actions">
+              <button
+                type="button"
+                class="btn btn--ghost btn--sm"
+                [disabled]="saving()"
+                (click)="startEdit(user)"
+              >
+                {{ 'admin.usersPage.editUser' | transloco }}
+              </button>
+              <button
+                type="button"
+                class="btn btn--ghost btn--sm"
+                [disabled]="removingId() !== null"
+                (click)="askDelete(user)"
+              >
+                {{ 'admin.usersPage.actions.delete' | transloco }}
+              </button>
+            </div>
+          </td>
+        </tr>
+
+        @if (confirmDeleteId() === user.id) {
+        <tr class="confirm-row">
+          <td colspan="7">
+            <p>{{ 'admin.usersPage.deleteConfirm' | transloco }}</p>
+            <div class="row-actions">
+              <button
+                type="button"
+                class="btn btn--danger btn--sm"
+                [disabled]="removingId() !== null"
+                (click)="deleteUser(user)"
+              >
+                {{ (removingId() === user.id ? 'admin.usersPage.actions.deleting' :
+                'admin.usersPage.actions.delete') | transloco }}
+              </button>
+              <button type="button" class="btn btn--ghost btn--sm" (click)="cancelDelete()">
+                {{ 'admin.usersPage.actions.cancel' | transloco }}
+              </button>
+            </div>
+          </td>
+        </tr>
+        } } @empty {
+        <tr>
+          <td colspan="7" class="table-empty">{{ 'admin.usersPage.empty' | transloco }}</td>
+        </tr>
+        }
+      </tbody>
+    </table>
+  </div>
+</section>

@@ -1,0 +1,205 @@
+<div class="admin-page-head">
+  <div>
+    <h1>{{ 'admin.analytics.title' | transloco }}</h1>
+    <p>{{ 'admin.analytics.subtitle' | transloco }}</p>
+  </div>
+
+  <div class="admin-actions">
+    <button type="button" class="btn btn--secondary btn--sm" (click)="downloadCsv()">
+      {{ 'admin.analytics.export' | transloco }}
+    </button>
+    <a class="btn btn--secondary btn--sm" routerLink="/admin/finance">
+      {{ 'admin.analytics.openFinance' | transloco }}
+    </a>
+  </div>
+</div>
+
+@if (error()) {
+<p class="error-banner" role="alert">{{ 'admin.analytics.loadError' | transloco }}</p>
+}
+
+<div class="admin-toolbar">
+  <label class="field field--inline">
+    <span>{{ 'admin.analytics.from' | transloco }}</span>
+    <input type="date" [formControl]="from" />
+  </label>
+
+  <label class="field field--inline">
+    <span>{{ 'admin.analytics.to' | transloco }}</span>
+    <input type="date" [formControl]="to" />
+  </label>
+
+  <button type="button" class="btn btn--primary btn--sm" (click)="load()" [disabled]="loading()">
+    {{ 'admin.analytics.apply' | transloco }}
+  </button>
+
+  <div class="preset-group">
+    <button type="button" class="btn btn--ghost btn--sm" (click)="applyPreset(30)">
+      {{ 'admin.analytics.presets.last30' | transloco }}
+    </button>
+    <button type="button" class="btn btn--ghost btn--sm" (click)="applyPreset(90)">
+      {{ 'admin.analytics.presets.last90' | transloco }}
+    </button>
+    <button type="button" class="btn btn--ghost btn--sm" (click)="setThisMonth()">
+      {{ 'admin.analytics.presets.thisMonth' | transloco }}
+    </button>
+    <button type="button" class="btn btn--ghost btn--sm" (click)="setThisYear()">
+      {{ 'admin.analytics.presets.thisYear' | transloco }}
+    </button>
+  </div>
+</div>
+
+<div class="stat-grid stat-grid--analytics" [attr.aria-busy]="loading()">
+  @for (card of cards(); track card.labelKey) {
+  <article class="stat-card" [class]="'stat-card stat-card--' + card.tone">
+    <span class="stat-card__label">{{ card.labelKey | transloco }}</span>
+    <strong>{{ card.value }}</strong>
+    @if (card.hintKey) {
+    <small class="stat-card__hint">{{ card.hintKey | transloco }}</small>
+    }
+  </article>
+  }
+</div>
+
+<div class="admin-grid admin-grid--equal">
+  <section class="admin-panel">
+    <div class="admin-panel__head">
+      <div>
+        <h2>{{ 'admin.analytics.seriesTitle' | transloco }}</h2>
+        <p>{{ 'admin.analytics.seriesSubtitle' | transloco }}</p>
+      </div>
+    </div>
+
+    @if (bars().length === 0) {
+    <p class="admin-panel__note">{{ 'common.loading' | transloco }}</p>
+    } @else {
+    <div class="chart">
+      @for (bar of bars(); track bar.date) {
+      <div
+        class="chart__column"
+        [attr.title]="bar.date + ' · ' + bar.leads + ' · ' + bar.collected"
+      >
+        <span class="chart__bar chart__bar--leads" [style.block-size.%]="bar.leadPercent"></span>
+        <span
+          class="chart__bar chart__bar--collected"
+          [style.block-size.%]="bar.collectedPercent"
+        ></span>
+        <span class="chart__label">{{ bar.label }}</span>
+      </div>
+      }
+    </div>
+
+    <div class="legend">
+      <span class="legend__item legend__item--collected">
+        {{ 'admin.analytics.legendCollected' | transloco }}
+      </span>
+      <span class="legend__item legend__item--leads">
+        {{ 'admin.analytics.legendLeads' | transloco }}
+      </span>
+    </div>
+    }
+  </section>
+
+  <section class="admin-panel">
+    <div class="admin-panel__head">
+      <div>
+        <h2>{{ 'admin.analytics.sourcesTitle' | transloco }}</h2>
+        <p>{{ 'admin.analytics.sourcesSubtitle' | transloco }}</p>
+      </div>
+    </div>
+
+    @if (sourceRows().length === 0) {
+    <p class="admin-panel__note">{{ 'admin.analytics.sourcesEmpty' | transloco }}</p>
+    } @else {
+    <ul class="source-list">
+      @for (row of sourceRows(); track row.source) {
+      <li class="source-row">
+        <span class="source-row__label">
+          {{ 'admin.leads.sources.' + row.source | transloco }}
+        </span>
+        <span class="source-row__bar" [style.inline-size.%]="row.percent"></span>
+        <strong>{{ row.count }}</strong>
+      </li>
+      }
+    </ul>
+    }
+  </section>
+</div>
+
+@if (summary(); as data) {
+<div class="admin-grid admin-grid--three">
+  <section class="admin-panel">
+    <div class="admin-panel__head">
+      <div>
+        <h2>{{ 'admin.analytics.deliveryTitle' | transloco }}</h2>
+      </div>
+    </div>
+    <dl class="meta-list">
+      <div>
+        <dt>{{ 'admin.analytics.delivery.total' | transloco }}</dt>
+        <dd>{{ data.delivery.total }}</dd>
+      </div>
+      <div>
+        <dt>{{ 'admin.analytics.delivery.active' | transloco }}</dt>
+        <dd>{{ data.delivery.active }}</dd>
+      </div>
+      <div>
+        <dt>{{ 'admin.analytics.delivery.completed' | transloco }}</dt>
+        <dd>{{ data.delivery.completed }}</dd>
+      </div>
+    </dl>
+  </section>
+
+  <section class="admin-panel">
+    <div class="admin-panel__head">
+      <div>
+        <h2>{{ 'admin.analytics.tasksTitle' | transloco }}</h2>
+      </div>
+    </div>
+    <dl class="meta-list">
+      <div>
+        <dt>{{ 'admin.analytics.tasks.open' | transloco }}</dt>
+        <dd>{{ data.tasks.open }}</dd>
+      </div>
+      <div>
+        <dt>{{ 'admin.analytics.tasks.overdue' | transloco }}</dt>
+        <dd>{{ data.tasks.overdue }}</dd>
+      </div>
+      <div>
+        <dt>{{ 'admin.analytics.tasks.completedInRange' | transloco }}</dt>
+        <dd>{{ data.tasks.completedInRange }}</dd>
+      </div>
+    </dl>
+  </section>
+
+  <section class="admin-panel">
+    <div class="admin-panel__head">
+      <div>
+        <h2>{{ 'admin.analytics.contentTitle' | transloco }}</h2>
+      </div>
+    </div>
+    <dl class="meta-list">
+      <div>
+        <dt>{{ 'admin.analytics.content.published' | transloco }}</dt>
+        <dd>{{ data.content.published }}</dd>
+      </div>
+      <div>
+        <dt>{{ 'admin.analytics.content.drafts' | transloco }}</dt>
+        <dd>{{ data.content.drafts }}</dd>
+      </div>
+      <div>
+        <dt>{{ 'admin.analytics.content.scheduled' | transloco }}</dt>
+        <dd>{{ data.content.scheduled }}</dd>
+      </div>
+      <div>
+        <dt>{{ 'admin.analytics.content.publishedInRange' | transloco }}</dt>
+        <dd>{{ data.content.publishedInRange }}</dd>
+      </div>
+      <div>
+        <dt>{{ 'admin.analytics.content.media' | transloco }}</dt>
+        <dd>{{ data.content.media }}</dd>
+      </div>
+    </dl>
+  </section>
+</div>
+}

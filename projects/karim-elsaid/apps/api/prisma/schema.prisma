@@ -1,0 +1,988 @@
+generator client {
+  provider            = "prisma-client"
+  output              = "../src/generated/prisma"
+  moduleFormat        = "esm"
+  importFileExtension = "js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum UserRole {
+  OWNER
+  ADMIN
+  EDITOR
+  VIEWER
+}
+
+enum LeadStatus {
+  NEW
+  CONTACTED
+  QUALIFIED
+  WON
+  LOST
+}
+
+enum LeadSource {
+  WEBSITE
+  REFERRAL
+  SOCIAL
+  EMAIL
+  OTHER
+}
+
+enum ClientStatus {
+  ACTIVE
+  ON_HOLD
+  ARCHIVED
+}
+
+enum ProposalStatus {
+  DRAFT
+  SENT
+  ACCEPTED
+  REJECTED
+  EXPIRED
+}
+
+enum DeliveryStatus {
+  PLANNED
+  ACTIVE
+  ON_HOLD
+  COMPLETED
+  CANCELLED
+}
+
+enum MilestoneStatus {
+  PENDING
+  IN_PROGRESS
+  COMPLETED
+}
+
+enum BillingPeriod {
+  ONE_OFF
+  MONTHLY
+  QUARTERLY
+  YEARLY
+  CUSTOM
+}
+
+enum InvoiceStatus {
+  DRAFT
+  ISSUED
+  PARTIALLY_PAID
+  PAID
+  OVERDUE
+  VOID
+}
+
+enum TransactionType {
+  PAYMENT
+  REFUND
+  REVERSAL
+  ADJUSTMENT
+}
+
+enum PaymentMethod {
+  CASH
+  BANK_TRANSFER
+  CARD
+  WALLET
+  OTHER
+}
+
+enum TaskStatus {
+  TODO
+  IN_PROGRESS
+  BLOCKED
+  DONE
+  CANCELLED
+}
+
+enum TaskPriority {
+  LOW
+  MEDIUM
+  HIGH
+  URGENT
+}
+
+enum CalendarEventType {
+  MEETING
+  CALL
+  DEADLINE
+  REMINDER
+  OTHER
+}
+
+enum ArticleStatus {
+  DRAFT
+  SCHEDULED
+  PUBLISHED
+  ARCHIVED
+}
+
+enum NotificationType {
+  LEAD_CREATED
+  LEAD_CONVERTED
+  PROPOSAL_SENT
+  PROPOSAL_ACCEPTED
+  PROPOSAL_REJECTED
+  INVOICE_ISSUED
+  INVOICE_PAID
+  INVOICE_OVERDUE
+  TASK_REMINDER
+  ARTICLE_PUBLISHED
+  SYSTEM
+}
+
+model User {
+  id                  String    @id @default(uuid()) @db.Uuid
+  email               String    @unique @db.VarChar(320)
+  passwordHash        String    @map("password_hash") @db.VarChar(255)
+  name                String    @db.VarChar(120)
+  role                UserRole  @default(VIEWER)
+  isActive            Boolean   @default(true) @map("is_active")
+  lastLoginAt         DateTime? @map("last_login_at") @db.Timestamptz(3)
+  passwordChangedAt   DateTime? @map("password_changed_at") @db.Timestamptz(3)
+  failedLoginAttempts Int       @default(0) @map("failed_login_attempts")
+  lockedUntil         DateTime? @map("locked_until") @db.Timestamptz(3)
+  createdAt           DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt           DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+  deletedAt           DateTime? @map("deleted_at") @db.Timestamptz(3)
+
+  sessions         RefreshSession[]
+  activityLogs     ActivityLog[]
+  leadNotes        LeadNote[]
+  assignedLeads    Lead[]                @relation("LeadAssignee")
+  clientNotes      ClientNote[]
+  proposals        Proposal[]            @relation("ProposalCreator")
+  invoices         Invoice[]             @relation("InvoiceCreator")
+  transactions     Transaction[]         @relation("TransactionCreator")
+  expenses         Expense[]             @relation("ExpenseCreator")
+  assignedTasks    Task[]                @relation("TaskAssignee")
+  createdTasks     Task[]                @relation("TaskCreator")
+  calendarEvents   CalendarEvent[]       @relation("CalendarEventCreator")
+  articles         Article[]             @relation("ArticleAuthor")
+  createdArticles  Article[]             @relation("ArticleCreator")
+  articleRevisions ArticleRevision[]     @relation("ArticleRevisionCreator")
+  previewTokens    ArticlePreviewToken[] @relation("PreviewTokenCreator")
+  media            Media[]               @relation("MediaUploader")
+  notifications    Notification[]
+
+  @@index([role, isActive])
+  @@map("users")
+}
+
+model RefreshSession {
+  id                  String    @id @default(uuid()) @db.Uuid
+  userId              String    @map("user_id") @db.Uuid
+  tokenHash           String    @unique @map("token_hash") @db.VarChar(128)
+  expiresAt           DateTime  @map("expires_at") @db.Timestamptz(3)
+  revokedAt           DateTime? @map("revoked_at") @db.Timestamptz(3)
+  replacedByTokenHash String?   @map("replaced_by_token_hash") @db.VarChar(128)
+  ipAddress           String?   @map("ip_address") @db.VarChar(45)
+  userAgent           String?   @map("user_agent") @db.VarChar(512)
+  createdAt           DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, revokedAt])
+  @@index([expiresAt])
+  @@map("refresh_sessions")
+}
+
+model Setting {
+  key       String   @id @db.VarChar(120)
+  value     Json
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@map("settings")
+}
+
+model ActivityLog {
+  id         String   @id @default(uuid()) @db.Uuid
+  actorId    String?  @map("actor_id") @db.Uuid
+  action     String   @db.VarChar(80)
+  entityType String   @map("entity_type") @db.VarChar(80)
+  entityId   String?  @map("entity_id") @db.VarChar(64)
+  metadata   Json?
+  ipAddress  String?  @map("ip_address") @db.VarChar(45)
+  userAgent  String?  @map("user_agent") @db.VarChar(512)
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  actor User? @relation(fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@index([entityType, entityId])
+  @@index([actorId, createdAt])
+  @@index([createdAt])
+  @@map("activity_logs")
+}
+
+/// Per-user inbox item. Business events fan out to every active user.
+model Notification {
+  id        String           @id @default(uuid()) @db.Uuid
+  userId    String           @map("user_id") @db.Uuid
+  type      NotificationType
+  titleAr   String           @map("title_ar") @db.VarChar(200)
+  titleEn   String           @map("title_en") @db.VarChar(200)
+  bodyAr    String?          @map("body_ar") @db.VarChar(500)
+  bodyEn    String?          @map("body_en") @db.VarChar(500)
+  link      String?          @db.VarChar(300)
+  metadata  Json?
+  readAt    DateTime?        @map("read_at") @db.Timestamptz(3)
+  createdAt DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, readAt, createdAt])
+  @@index([createdAt])
+  @@map("notifications")
+}
+
+/// Singleton row (`id = "main"`) holding the public brand profile.
+model SiteProfile {
+  id              String   @id @default("main") @db.VarChar(32)
+  brandNameAr     String   @map("brand_name_ar") @db.VarChar(120)
+  brandNameEn     String   @map("brand_name_en") @db.VarChar(120)
+  roleAr          String   @map("role_ar") @db.VarChar(160)
+  roleEn          String   @map("role_en") @db.VarChar(160)
+  headlineAr      String   @map("headline_ar") @db.VarChar(240)
+  headlineEn      String   @map("headline_en") @db.VarChar(240)
+  introAr         String   @map("intro_ar") @db.Text
+  introEn         String   @map("intro_en") @db.Text
+  aboutAr         String   @map("about_ar") @db.Text
+  aboutEn         String   @map("about_en") @db.Text
+  email           String   @db.VarChar(320)
+  phone           String?  @db.VarChar(40)
+  locationAr      String   @map("location_ar") @db.VarChar(120)
+  locationEn      String   @map("location_en") @db.VarChar(120)
+  availabilityAr  String   @map("availability_ar") @db.VarChar(160)
+  availabilityEn  String   @map("availability_en") @db.VarChar(160)
+  yearsExperience Int      @default(0) @map("years_experience")
+  projectsCount   Int      @default(0) @map("projects_count")
+  satisfaction    Int      @default(0)
+  skills          String[]
+  avatarUrl       String?  @map("avatar_url") @db.VarChar(500)
+  socialLinks     Json?    @map("social_links")
+  isSample        Boolean  @default(true) @map("is_sample")
+  updatedAt       DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@map("site_profiles")
+}
+
+model Project {
+  id            String    @id @default(uuid()) @db.Uuid
+  slug          String    @unique @db.VarChar(140)
+  titleAr       String    @map("title_ar") @db.VarChar(180)
+  titleEn       String    @map("title_en") @db.VarChar(180)
+  categoryAr    String    @map("category_ar") @db.VarChar(80)
+  categoryEn    String    @map("category_en") @db.VarChar(80)
+  summaryAr     String    @map("summary_ar") @db.VarChar(400)
+  summaryEn     String    @map("summary_en") @db.VarChar(400)
+  descriptionAr String    @map("description_ar") @db.Text
+  descriptionEn String    @map("description_en") @db.Text
+  technologies  String[]
+  coverImageUrl String?   @map("cover_image_url") @db.VarChar(500)
+  projectUrl    String?   @map("project_url") @db.VarChar(500)
+  clientName    String?   @map("client_name") @db.VarChar(160)
+  year          Int?
+  featured      Boolean   @default(false)
+  isPublished   Boolean   @default(false) @map("is_published")
+  isSample      Boolean   @default(false) @map("is_sample")
+  sortOrder     Int       @default(0) @map("sort_order")
+  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt     DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+  deletedAt     DateTime? @map("deleted_at") @db.Timestamptz(3)
+
+  images ProjectImage[]
+
+  @@index([isPublished, featured, sortOrder])
+  @@index([deletedAt])
+  @@map("projects")
+}
+
+model ProjectImage {
+  id        String @id @default(uuid()) @db.Uuid
+  projectId String @map("project_id") @db.Uuid
+  url       String @db.VarChar(500)
+  altAr     String @map("alt_ar") @db.VarChar(200)
+  altEn     String @map("alt_en") @db.VarChar(200)
+  width     Int?
+  height    Int?
+  sortOrder Int    @default(0) @map("sort_order")
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@index([projectId, sortOrder])
+  @@map("project_images")
+}
+
+model Service {
+  id            String    @id @default(uuid()) @db.Uuid
+  slug          String    @unique @db.VarChar(140)
+  titleAr       String    @map("title_ar") @db.VarChar(180)
+  titleEn       String    @map("title_en") @db.VarChar(180)
+  descriptionAr String    @map("description_ar") @db.VarChar(400)
+  descriptionEn String    @map("description_en") @db.VarChar(400)
+  detailsAr     String?   @map("details_ar") @db.Text
+  detailsEn     String?   @map("details_en") @db.Text
+  icon          String?   @db.VarChar(40)
+  sortOrder     Int       @default(0) @map("sort_order")
+  isPublished   Boolean   @default(false) @map("is_published")
+  isSample      Boolean   @default(false) @map("is_sample")
+  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt     DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+  deletedAt     DateTime? @map("deleted_at") @db.Timestamptz(3)
+
+  @@index([isPublished, sortOrder])
+  @@index([deletedAt])
+  @@map("services")
+}
+
+model PricingPlan {
+  id            String        @id @default(uuid()) @db.Uuid
+  slug          String        @unique @db.VarChar(140)
+  nameAr        String        @map("name_ar") @db.VarChar(180)
+  nameEn        String        @map("name_en") @db.VarChar(180)
+  descriptionAr String        @map("description_ar") @db.VarChar(400)
+  descriptionEn String        @map("description_en") @db.VarChar(400)
+  priceMinor    BigInt?       @map("price_minor")
+  currency      String        @default("EGP") @db.VarChar(3)
+  billingPeriod BillingPeriod @default(ONE_OFF) @map("billing_period")
+  isFeatured    Boolean       @default(false) @map("is_featured")
+  sortOrder     Int           @default(0) @map("sort_order")
+  isPublished   Boolean       @default(false) @map("is_published")
+  isSample      Boolean       @default(false) @map("is_sample")
+  createdAt     DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt     DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
+  deletedAt     DateTime?     @map("deleted_at") @db.Timestamptz(3)
+
+  features PricingFeature[]
+
+  @@index([isPublished, sortOrder])
+  @@index([deletedAt])
+  @@map("pricing_plans")
+}
+
+model PricingFeature {
+  id         String  @id @default(uuid()) @db.Uuid
+  planId     String  @map("plan_id") @db.Uuid
+  labelAr    String  @map("label_ar") @db.VarChar(200)
+  labelEn    String  @map("label_en") @db.VarChar(200)
+  isIncluded Boolean @default(true) @map("is_included")
+  sortOrder  Int     @default(0) @map("sort_order")
+
+  plan PricingPlan @relation(fields: [planId], references: [id], onDelete: Cascade)
+
+  @@index([planId, sortOrder])
+  @@map("pricing_features")
+}
+
+model Testimonial {
+  id           String    @id @default(uuid()) @db.Uuid
+  clientName   String    @map("client_name") @db.VarChar(160)
+  clientRoleAr String    @map("client_role_ar") @db.VarChar(160)
+  clientRoleEn String    @map("client_role_en") @db.VarChar(160)
+  quoteAr      String    @map("quote_ar") @db.Text
+  quoteEn      String    @map("quote_en") @db.Text
+  rating       Int?
+  sortOrder    Int       @default(0) @map("sort_order")
+  isPublished  Boolean   @default(false) @map("is_published")
+  isSample     Boolean   @default(false) @map("is_sample")
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+  deletedAt    DateTime? @map("deleted_at") @db.Timestamptz(3)
+
+  @@index([isPublished, sortOrder])
+  @@index([deletedAt])
+  @@map("testimonials")
+}
+
+model Lead {
+  id             String     @id @default(uuid()) @db.Uuid
+  name           String     @db.VarChar(160)
+  email          String     @db.VarChar(320)
+  phone          String?    @db.VarChar(40)
+  company        String?    @db.VarChar(160)
+  projectType    String?    @map("project_type") @db.VarChar(140)
+  budgetMinor    BigInt?    @map("budget_minor")
+  budgetCurrency String     @default("EGP") @map("budget_currency") @db.VarChar(3)
+  message        String     @db.Text
+  locale         String     @default("ar") @db.VarChar(5)
+  source         LeadSource @default(WEBSITE)
+  status         LeadStatus @default(NEW)
+  assignedToId   String?    @map("assigned_to_id") @db.Uuid
+  followUpAt     DateTime?  @map("follow_up_at") @db.Timestamptz(3)
+  convertedAt    DateTime?  @map("converted_at") @db.Timestamptz(3)
+  clientId       String?    @map("client_id") @db.Uuid
+  consentAt      DateTime?  @map("consent_at") @db.Timestamptz(3)
+  ipAddress      String?    @map("ip_address") @db.VarChar(45)
+  userAgent      String?    @map("user_agent") @db.VarChar(512)
+  createdAt      DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime   @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  notes      LeadNote[]
+  assignedTo User?      @relation("LeadAssignee", fields: [assignedToId], references: [id], onDelete: SetNull)
+  client     Client?    @relation(fields: [clientId], references: [id], onDelete: SetNull)
+  proposals  Proposal[]
+  tasks      Task[]
+
+  @@index([status, createdAt])
+  @@index([email])
+  @@index([createdAt])
+  @@index([assignedToId, status])
+  @@index([followUpAt])
+  @@index([clientId])
+  @@map("leads")
+}
+
+model LeadNote {
+  id        String   @id @default(uuid()) @db.Uuid
+  leadId    String   @map("lead_id") @db.Uuid
+  authorId  String?  @map("author_id") @db.Uuid
+  body      String   @db.Text
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  lead   Lead  @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  author User? @relation(fields: [authorId], references: [id], onDelete: SetNull)
+
+  @@index([leadId, createdAt])
+  @@map("lead_notes")
+}
+
+model Client {
+  id        String       @id @default(uuid()) @db.Uuid
+  name      String       @db.VarChar(160)
+  company   String?      @db.VarChar(160)
+  email     String       @db.VarChar(320)
+  phone     String?      @db.VarChar(40)
+  website   String?      @db.VarChar(320)
+  source    LeadSource   @default(WEBSITE)
+  status    ClientStatus @default(ACTIVE)
+  createdAt DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime     @updatedAt @map("updated_at") @db.Timestamptz(3)
+  deletedAt DateTime?    @map("deleted_at") @db.Timestamptz(3)
+
+  contacts         ClientContact[]
+  notes            ClientNote[]
+  leads            Lead[]
+  proposals        Proposal[]
+  deliveryProjects DeliveryProject[]
+  invoices         Invoice[]
+  tasks            Task[]
+  calendarEvents   CalendarEvent[]
+
+  @@index([email])
+  @@index([status, createdAt])
+  @@index([deletedAt])
+  @@map("clients")
+}
+
+model ClientContact {
+  id        String   @id @default(uuid()) @db.Uuid
+  clientId  String   @map("client_id") @db.Uuid
+  name      String   @db.VarChar(160)
+  email     String?  @db.VarChar(320)
+  phone     String?  @db.VarChar(40)
+  role      String?  @db.VarChar(120)
+  isPrimary Boolean  @default(false) @map("is_primary")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  client Client @relation(fields: [clientId], references: [id], onDelete: Cascade)
+
+  @@index([clientId])
+  @@map("client_contacts")
+}
+
+model ClientNote {
+  id        String   @id @default(uuid()) @db.Uuid
+  clientId  String   @map("client_id") @db.Uuid
+  authorId  String?  @map("author_id") @db.Uuid
+  body      String   @db.Text
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  client Client @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  author User?  @relation(fields: [authorId], references: [id], onDelete: SetNull)
+
+  @@index([clientId, createdAt])
+  @@map("client_notes")
+}
+
+/// Monotonic counter used to issue human-readable document numbers per year.
+model DocumentSequence {
+  key       String   @id @db.VarChar(40)
+  value     Int      @default(0)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@map("document_sequences")
+}
+
+model Proposal {
+  id                   String         @id @default(uuid()) @db.Uuid
+  number               String         @unique @db.VarChar(30)
+  clientId             String         @map("client_id") @db.Uuid
+  leadId               String?        @map("lead_id") @db.Uuid
+  titleAr              String         @map("title_ar") @db.VarChar(200)
+  titleEn              String         @map("title_en") @db.VarChar(200)
+  summaryAr            String?        @map("summary_ar") @db.Text
+  summaryEn            String?        @map("summary_en") @db.Text
+  termsAr              String?        @map("terms_ar") @db.Text
+  termsEn              String?        @map("terms_en") @db.Text
+  status               ProposalStatus @default(DRAFT)
+  currency             String         @default("EGP") @db.VarChar(3)
+  subtotalMinor        BigInt         @default(0) @map("subtotal_minor")
+  discountMinor        BigInt         @default(0) @map("discount_minor")
+  taxRateBps           Int            @default(0) @map("tax_rate_bps")
+  taxMinor             BigInt         @default(0) @map("tax_minor")
+  totalMinor           BigInt         @default(0) @map("total_minor")
+  validUntil           DateTime?      @map("valid_until") @db.Timestamptz(3)
+  sentAt               DateTime?      @map("sent_at") @db.Timestamptz(3)
+  acceptedAt           DateTime?      @map("accepted_at") @db.Timestamptz(3)
+  rejectedAt           DateTime?      @map("rejected_at") @db.Timestamptz(3)
+  expiredAt            DateTime?      @map("expired_at") @db.Timestamptz(3)
+  publicTokenHash      String?        @unique @map("public_token_hash") @db.VarChar(64)
+  publicTokenExpiresAt DateTime?      @map("public_token_expires_at") @db.Timestamptz(3)
+  acceptedByName       String?        @map("accepted_by_name") @db.VarChar(160)
+  acceptanceIpAddress  String?        @map("acceptance_ip_address") @db.VarChar(45)
+  createdById          String?        @map("created_by_id") @db.Uuid
+  createdAt            DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt            DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
+  deletedAt            DateTime?      @map("deleted_at") @db.Timestamptz(3)
+
+  client    Client           @relation(fields: [clientId], references: [id], onDelete: Restrict)
+  lead      Lead?            @relation(fields: [leadId], references: [id], onDelete: SetNull)
+  createdBy User?            @relation("ProposalCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  items     ProposalItem[]
+  project   DeliveryProject?
+
+  @@index([status, createdAt])
+  @@index([clientId, createdAt])
+  @@index([leadId])
+  @@index([deletedAt])
+  @@map("proposals")
+}
+
+model ProposalItem {
+  id             String @id @default(uuid()) @db.Uuid
+  proposalId     String @map("proposal_id") @db.Uuid
+  descriptionAr  String @map("description_ar") @db.VarChar(300)
+  descriptionEn  String @map("description_en") @db.VarChar(300)
+  quantity       Int    @default(1)
+  unitPriceMinor BigInt @default(0) @map("unit_price_minor")
+  totalMinor     BigInt @default(0) @map("total_minor")
+  sortOrder      Int    @default(0) @map("sort_order")
+
+  proposal Proposal @relation(fields: [proposalId], references: [id], onDelete: Cascade)
+
+  @@index([proposalId, sortOrder])
+  @@map("proposal_items")
+}
+
+/// Delivery record for accepted work. Portfolio case studies remain in `Project`.
+model DeliveryProject {
+  id            String         @id @default(uuid()) @db.Uuid
+  code          String         @unique @db.VarChar(30)
+  proposalId    String?        @unique @map("proposal_id") @db.Uuid
+  clientId      String         @map("client_id") @db.Uuid
+  nameAr        String         @map("name_ar") @db.VarChar(200)
+  nameEn        String         @map("name_en") @db.VarChar(200)
+  descriptionAr String?        @map("description_ar") @db.Text
+  descriptionEn String?        @map("description_en") @db.Text
+  status        DeliveryStatus @default(PLANNED)
+  budgetMinor   BigInt?        @map("budget_minor")
+  currency      String         @default("EGP") @db.VarChar(3)
+  startAt       DateTime?      @map("start_at") @db.Timestamptz(3)
+  dueAt         DateTime?      @map("due_at") @db.Timestamptz(3)
+  completedAt   DateTime?      @map("completed_at") @db.Timestamptz(3)
+  createdAt     DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt     DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
+  deletedAt     DateTime?      @map("deleted_at") @db.Timestamptz(3)
+
+  proposal       Proposal?          @relation(fields: [proposalId], references: [id], onDelete: SetNull)
+  client         Client             @relation(fields: [clientId], references: [id], onDelete: Restrict)
+  milestones     ProjectMilestone[]
+  files          ProjectFile[]
+  tasks          Task[]
+  calendarEvents CalendarEvent[]
+
+  @@index([clientId, status])
+  @@index([status, dueAt])
+  @@index([deletedAt])
+  @@map("delivery_projects")
+}
+
+model ProjectMilestone {
+  id          String          @id @default(uuid()) @db.Uuid
+  projectId   String          @map("project_id") @db.Uuid
+  titleAr     String          @map("title_ar") @db.VarChar(200)
+  titleEn     String          @map("title_en") @db.VarChar(200)
+  status      MilestoneStatus @default(PENDING)
+  dueAt       DateTime?       @map("due_at") @db.Timestamptz(3)
+  completedAt DateTime?       @map("completed_at") @db.Timestamptz(3)
+  sortOrder   Int             @default(0) @map("sort_order")
+  createdAt   DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime        @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  project DeliveryProject @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@index([projectId, sortOrder])
+  @@map("project_milestones")
+}
+
+model ProjectFile {
+  id        String   @id @default(uuid()) @db.Uuid
+  projectId String   @map("project_id") @db.Uuid
+  labelAr   String   @map("label_ar") @db.VarChar(200)
+  labelEn   String   @map("label_en") @db.VarChar(200)
+  url       String   @db.VarChar(500)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  project DeliveryProject @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@index([projectId])
+  @@map("project_files")
+}
+
+/// Client invoice. Financial history is never hard-deleted; invoices are voided
+/// or soft-deleted while draft.
+model Invoice {
+  id            String        @id @default(uuid()) @db.Uuid
+  number        String        @unique @db.VarChar(30)
+  clientId      String        @map("client_id") @db.Uuid
+  titleAr       String        @map("title_ar") @db.VarChar(200)
+  titleEn       String        @map("title_en") @db.VarChar(200)
+  notesAr       String?       @map("notes_ar") @db.Text
+  notesEn       String?       @map("notes_en") @db.Text
+  status        InvoiceStatus @default(DRAFT)
+  currency      String        @default("EGP") @db.VarChar(3)
+  subtotalMinor BigInt        @default(0) @map("subtotal_minor")
+  discountMinor BigInt        @default(0) @map("discount_minor")
+  taxRateBps    Int           @default(0) @map("tax_rate_bps")
+  taxMinor      BigInt        @default(0) @map("tax_minor")
+  totalMinor    BigInt        @default(0) @map("total_minor")
+  issueDate     DateTime?     @map("issue_date") @db.Timestamptz(3)
+  dueDate       DateTime?     @map("due_date") @db.Timestamptz(3)
+  issuedAt      DateTime?     @map("issued_at") @db.Timestamptz(3)
+  paidAt        DateTime?     @map("paid_at") @db.Timestamptz(3)
+  voidedAt      DateTime?     @map("voided_at") @db.Timestamptz(3)
+  createdById   String?       @map("created_by_id") @db.Uuid
+  createdAt     DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt     DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
+  deletedAt     DateTime?     @map("deleted_at") @db.Timestamptz(3)
+
+  client       Client        @relation(fields: [clientId], references: [id], onDelete: Restrict)
+  createdBy    User?         @relation("InvoiceCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  items        InvoiceItem[]
+  transactions Transaction[]
+
+  @@index([status, createdAt])
+  @@index([clientId, createdAt])
+  @@index([dueDate, status])
+  @@index([deletedAt])
+  @@map("invoices")
+}
+
+model InvoiceItem {
+  id             String @id @default(uuid()) @db.Uuid
+  invoiceId      String @map("invoice_id") @db.Uuid
+  descriptionAr  String @map("description_ar") @db.VarChar(300)
+  descriptionEn  String @map("description_en") @db.VarChar(300)
+  quantity       Int    @default(1)
+  unitPriceMinor BigInt @default(0) @map("unit_price_minor")
+  totalMinor     BigInt @default(0) @map("total_minor")
+  sortOrder      Int    @default(0) @map("sort_order")
+
+  invoice Invoice @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+
+  @@index([invoiceId, sortOrder])
+  @@map("invoice_items")
+}
+
+/// Append-only ledger. `amount_minor` is signed: payments are positive, refunds
+/// and reversals are negative, and adjustments may be either. No update or
+/// delete path exists for these rows.
+model Transaction {
+  id                    String          @id @default(uuid()) @db.Uuid
+  invoiceId             String          @map("invoice_id") @db.Uuid
+  type                  TransactionType
+  method                PaymentMethod?
+  amountMinor           BigInt          @map("amount_minor")
+  currency              String          @default("EGP") @db.VarChar(3)
+  occurredAt            DateTime        @map("occurred_at") @db.Timestamptz(3)
+  reference             String?         @db.VarChar(160)
+  note                  String?         @db.Text
+  reversesTransactionId String?         @unique @map("reverses_transaction_id") @db.Uuid
+  idempotencyKey        String?         @unique @map("idempotency_key") @db.VarChar(120)
+  createdById           String?         @map("created_by_id") @db.Uuid
+  createdAt             DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  invoice             Invoice      @relation(fields: [invoiceId], references: [id], onDelete: Restrict)
+  reversesTransaction Transaction? @relation("TransactionReversal", fields: [reversesTransactionId], references: [id], onDelete: Restrict)
+  reversedBy          Transaction? @relation("TransactionReversal")
+  createdBy           User?        @relation("TransactionCreator", fields: [createdById], references: [id], onDelete: SetNull)
+
+  @@index([invoiceId, occurredAt])
+  @@index([type, occurredAt])
+  @@index([createdAt])
+  @@map("transactions")
+}
+
+model ExpenseCategory {
+  id        String    @id @default(uuid()) @db.Uuid
+  nameAr    String    @map("name_ar") @db.VarChar(120)
+  nameEn    String    @map("name_en") @db.VarChar(120)
+  color     String?   @db.VarChar(20)
+  isActive  Boolean   @default(true) @map("is_active")
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+  deletedAt DateTime? @map("deleted_at") @db.Timestamptz(3)
+
+  expenses Expense[]
+
+  @@index([deletedAt])
+  @@map("expense_categories")
+}
+
+model Expense {
+  id          String    @id @default(uuid()) @db.Uuid
+  categoryId  String?   @map("category_id") @db.Uuid
+  description String    @db.VarChar(300)
+  vendor      String?   @db.VarChar(160)
+  amountMinor BigInt    @map("amount_minor")
+  currency    String    @default("EGP") @db.VarChar(3)
+  incurredAt  DateTime  @map("incurred_at") @db.Timestamptz(3)
+  notes       String?   @db.Text
+  createdById String?   @map("created_by_id") @db.Uuid
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+  deletedAt   DateTime? @map("deleted_at") @db.Timestamptz(3)
+
+  category  ExpenseCategory? @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  createdBy User?            @relation("ExpenseCreator", fields: [createdById], references: [id], onDelete: SetNull)
+
+  @@index([incurredAt])
+  @@index([categoryId, incurredAt])
+  @@index([deletedAt])
+  @@map("expenses")
+}
+
+/// Personal work item. Soft-deleted so the audit trail survives deletion.
+model Task {
+  id            String       @id @default(uuid()) @db.Uuid
+  titleAr       String       @map("title_ar") @db.VarChar(200)
+  titleEn       String       @map("title_en") @db.VarChar(200)
+  descriptionAr String?      @map("description_ar") @db.Text
+  descriptionEn String?      @map("description_en") @db.Text
+  status        TaskStatus   @default(TODO)
+  priority      TaskPriority @default(MEDIUM)
+  dueAt         DateTime?    @map("due_at") @db.Timestamptz(3)
+  reminderAt    DateTime?    @map("reminder_at") @db.Timestamptz(3)
+  completedAt   DateTime?    @map("completed_at") @db.Timestamptz(3)
+  assigneeId    String?      @map("assignee_id") @db.Uuid
+  clientId      String?      @map("client_id") @db.Uuid
+  projectId     String?      @map("project_id") @db.Uuid
+  leadId        String?      @map("lead_id") @db.Uuid
+  sortOrder     Int          @default(0) @map("sort_order")
+  createdById   String?      @map("created_by_id") @db.Uuid
+  createdAt     DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt     DateTime     @updatedAt @map("updated_at") @db.Timestamptz(3)
+  deletedAt     DateTime?    @map("deleted_at") @db.Timestamptz(3)
+
+  assignee  User?            @relation("TaskAssignee", fields: [assigneeId], references: [id], onDelete: SetNull)
+  createdBy User?            @relation("TaskCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  client    Client?          @relation(fields: [clientId], references: [id], onDelete: SetNull)
+  project   DeliveryProject? @relation(fields: [projectId], references: [id], onDelete: SetNull)
+  lead      Lead?            @relation(fields: [leadId], references: [id], onDelete: SetNull)
+
+  @@index([status, dueAt])
+  @@index([assigneeId, status])
+  @@index([clientId])
+  @@index([projectId])
+  @@index([leadId])
+  @@index([reminderAt])
+  @@index([deletedAt])
+  @@map("tasks")
+}
+
+/// Calendar entry that is not a task: meetings, calls, deadlines, reminders.
+model CalendarEvent {
+  id            String            @id @default(uuid()) @db.Uuid
+  titleAr       String            @map("title_ar") @db.VarChar(200)
+  titleEn       String            @map("title_en") @db.VarChar(200)
+  descriptionAr String?           @map("description_ar") @db.Text
+  descriptionEn String?           @map("description_en") @db.Text
+  type          CalendarEventType @default(MEETING)
+  startsAt      DateTime          @map("starts_at") @db.Timestamptz(3)
+  endsAt        DateTime?         @map("ends_at") @db.Timestamptz(3)
+  allDay        Boolean           @default(false) @map("all_day")
+  location      String?           @db.VarChar(200)
+  clientId      String?           @map("client_id") @db.Uuid
+  projectId     String?           @map("project_id") @db.Uuid
+  createdById   String?           @map("created_by_id") @db.Uuid
+  createdAt     DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt     DateTime          @updatedAt @map("updated_at") @db.Timestamptz(3)
+  deletedAt     DateTime?         @map("deleted_at") @db.Timestamptz(3)
+
+  client    Client?          @relation(fields: [clientId], references: [id], onDelete: SetNull)
+  project   DeliveryProject? @relation(fields: [projectId], references: [id], onDelete: SetNull)
+  createdBy User?            @relation("CalendarEventCreator", fields: [createdById], references: [id], onDelete: SetNull)
+
+  @@index([startsAt])
+  @@index([clientId, startsAt])
+  @@index([projectId, startsAt])
+  @@index([deletedAt])
+  @@map("calendar_events")
+}
+
+// ------------------------------------------------------------------ blog
+
+model ArticleCategory {
+  id            String    @id @default(uuid()) @db.Uuid
+  slug          String    @unique @db.VarChar(120)
+  nameAr        String    @map("name_ar") @db.VarChar(160)
+  nameEn        String    @map("name_en") @db.VarChar(160)
+  descriptionAr String?   @map("description_ar") @db.Text
+  descriptionEn String?   @map("description_en") @db.Text
+  sortOrder     Int       @default(0) @map("sort_order")
+  isActive      Boolean   @default(true) @map("is_active")
+  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt     DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+  deletedAt     DateTime? @map("deleted_at") @db.Timestamptz(3)
+
+  articles Article[]
+
+  @@index([deletedAt])
+  @@map("article_categories")
+}
+
+model Tag {
+  id        String   @id @default(uuid()) @db.Uuid
+  slug      String   @unique @db.VarChar(120)
+  nameAr    String   @map("name_ar") @db.VarChar(120)
+  nameEn    String   @map("name_en") @db.VarChar(120)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  articles ArticleTag[]
+
+  @@map("tags")
+}
+
+model Article {
+  id               String        @id @default(uuid()) @db.Uuid
+  slug             String        @unique @db.VarChar(160)
+  titleAr          String        @map("title_ar") @db.VarChar(200)
+  titleEn          String        @map("title_en") @db.VarChar(200)
+  excerptAr        String?       @map("excerpt_ar") @db.Text
+  excerptEn        String?       @map("excerpt_en") @db.Text
+  contentAr        String        @map("content_ar") @db.Text
+  contentEn        String        @map("content_en") @db.Text
+  status           ArticleStatus @default(DRAFT)
+  featured         Boolean       @default(false)
+  readingMinutes   Int           @default(0) @map("reading_minutes")
+  publishedAt      DateTime?     @map("published_at") @db.Timestamptz(3)
+  scheduledFor     DateTime?     @map("scheduled_for") @db.Timestamptz(3)
+  categoryId       String?       @map("category_id") @db.Uuid
+  coverMediaId     String?       @map("cover_media_id") @db.Uuid
+  seoTitleAr       String?       @map("seo_title_ar") @db.VarChar(200)
+  seoTitleEn       String?       @map("seo_title_en") @db.VarChar(200)
+  seoDescriptionAr String?       @map("seo_description_ar") @db.VarChar(320)
+  seoDescriptionEn String?       @map("seo_description_en") @db.VarChar(320)
+  authorId         String?       @map("author_id") @db.Uuid
+  createdById      String?       @map("created_by_id") @db.Uuid
+  createdAt        DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt        DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
+  deletedAt        DateTime?     @map("deleted_at") @db.Timestamptz(3)
+
+  category      ArticleCategory?      @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  cover         Media?                @relation("ArticleCover", fields: [coverMediaId], references: [id], onDelete: SetNull)
+  author        User?                 @relation("ArticleAuthor", fields: [authorId], references: [id], onDelete: SetNull)
+  createdBy     User?                 @relation("ArticleCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  tags          ArticleTag[]
+  revisions     ArticleRevision[]
+  previewTokens ArticlePreviewToken[]
+
+  @@index([status, publishedAt])
+  @@index([categoryId, status, publishedAt])
+  @@index([deletedAt])
+  @@map("articles")
+}
+
+model ArticleTag {
+  articleId String @map("article_id") @db.Uuid
+  tagId     String @map("tag_id") @db.Uuid
+
+  article Article @relation(fields: [articleId], references: [id], onDelete: Cascade)
+  tag     Tag     @relation(fields: [tagId], references: [id], onDelete: Cascade)
+
+  @@id([articleId, tagId])
+  @@index([tagId])
+  @@map("article_tags")
+}
+
+/// Full content snapshot. Rows are append-only while the article exists.
+model ArticleRevision {
+  id          String        @id @default(uuid()) @db.Uuid
+  articleId   String        @map("article_id") @db.Uuid
+  titleAr     String        @map("title_ar") @db.VarChar(200)
+  titleEn     String        @map("title_en") @db.VarChar(200)
+  excerptAr   String?       @map("excerpt_ar") @db.Text
+  excerptEn   String?       @map("excerpt_en") @db.Text
+  contentAr   String        @map("content_ar") @db.Text
+  contentEn   String        @map("content_en") @db.Text
+  status      ArticleStatus @default(DRAFT)
+  note        String?       @db.VarChar(300)
+  createdById String?       @map("created_by_id") @db.Uuid
+  createdAt   DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  article   Article @relation(fields: [articleId], references: [id], onDelete: Cascade)
+  createdBy User?   @relation("ArticleRevisionCreator", fields: [createdById], references: [id], onDelete: SetNull)
+
+  @@index([articleId, createdAt])
+  @@map("article_revisions")
+}
+
+/// Only a SHA-256 hash of the preview token is stored.
+model ArticlePreviewToken {
+  id          String    @id @default(uuid()) @db.Uuid
+  articleId   String    @map("article_id") @db.Uuid
+  tokenHash   String    @unique @map("token_hash") @db.VarChar(64)
+  expiresAt   DateTime  @map("expires_at") @db.Timestamptz(3)
+  revokedAt   DateTime? @map("revoked_at") @db.Timestamptz(3)
+  createdById String?   @map("created_by_id") @db.Uuid
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  article   Article @relation(fields: [articleId], references: [id], onDelete: Cascade)
+  createdBy User?   @relation("PreviewTokenCreator", fields: [createdById], references: [id], onDelete: SetNull)
+
+  @@index([articleId, expiresAt])
+  @@map("article_preview_tokens")
+}
+
+/// Uploaded image. The stored file is always re-encoded WebP without metadata.
+model Media {
+  id           String    @id @default(uuid()) @db.Uuid
+  storageKey   String    @unique @map("storage_key") @db.VarChar(255)
+  originalName String    @map("original_name") @db.VarChar(255)
+  mimeType     String    @map("mime_type") @db.VarChar(100)
+  byteSize     Int       @map("byte_size")
+  width        Int?
+  height       Int?
+  altAr        String?   @map("alt_ar") @db.VarChar(300)
+  altEn        String?   @map("alt_en") @db.VarChar(300)
+  captionAr    String?   @map("caption_ar") @db.VarChar(300)
+  captionEn    String?   @map("caption_en") @db.VarChar(300)
+  checksum     String?   @db.VarChar(64)
+  uploadedById String?   @map("uploaded_by_id") @db.Uuid
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+  deletedAt    DateTime? @map("deleted_at") @db.Timestamptz(3)
+
+  uploadedBy User?     @relation("MediaUploader", fields: [uploadedById], references: [id], onDelete: SetNull)
+  articles   Article[] @relation("ArticleCover")
+
+  @@index([deletedAt, createdAt])
+  @@map("media")
+}

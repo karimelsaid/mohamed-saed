@@ -1,0 +1,120 @@
+<div class="admin-page-head">
+  <div>
+    <h1>{{ 'admin.finance.invoicesTitle' | transloco }}</h1>
+    <p>{{ 'admin.finance.invoicesSubtitle' | transloco }}</p>
+  </div>
+
+  <div class="admin-actions">
+    <button type="button" class="btn btn--secondary btn--sm" (click)="load()">
+      {{ 'admin.finance.refresh' | transloco }}
+    </button>
+    <a class="btn btn--primary btn--sm" routerLink="/admin/invoices/new">
+      {{ 'admin.finance.newInvoice' | transloco }}
+    </a>
+  </div>
+</div>
+
+@if (error()) {
+<p class="error-banner" role="alert">{{ 'admin.finance.invoicesLoadError' | transloco }}</p>
+}
+
+<div class="admin-toolbar">
+  <input
+    type="search"
+    [formControl]="search"
+    [attr.aria-label]="'admin.finance.searchPlaceholder' | transloco"
+    [placeholder]="'admin.finance.searchPlaceholder' | transloco"
+  />
+
+  <select [formControl]="statusFilter" [attr.aria-label]="'admin.finance.statusLabel' | transloco">
+    <option value="">{{ 'admin.finance.filterAll' | transloco }}</option>
+    @for (status of statuses; track status) {
+    <option [value]="status">{{ statusKey(status) | transloco }}</option>
+    }
+  </select>
+
+  @if (hasFilters()) {
+  <button type="button" class="btn btn--ghost btn--sm" (click)="clearFilters()">
+    {{ 'admin.finance.clearFilters' | transloco }}
+  </button>
+  }
+</div>
+
+<div class="table-panel" [attr.aria-busy]="loading()">
+  <div class="table-scroll">
+    <table>
+      <thead>
+        <tr>
+          <th scope="col">{{ 'admin.finance.table.number' | transloco }}</th>
+          <th scope="col">{{ 'admin.finance.table.client' | transloco }}</th>
+          <th scope="col">{{ 'admin.finance.table.title' | transloco }}</th>
+          <th scope="col">{{ 'admin.finance.table.status' | transloco }}</th>
+          <th scope="col">{{ 'admin.finance.table.total' | transloco }}</th>
+          <th scope="col">{{ 'admin.finance.table.paid' | transloco }}</th>
+          <th scope="col">{{ 'admin.finance.table.balance' | transloco }}</th>
+          <th scope="col">{{ 'admin.finance.table.due' | transloco }}</th>
+        </tr>
+      </thead>
+
+      <tbody>
+        @for (invoice of invoices(); track invoice.id) {
+        <tr tabindex="0" (click)="open(invoice)" (keydown.enter)="open(invoice)">
+          <td class="invoice-number">{{ invoice.number }}</td>
+          <td>
+            <span class="cell-identity">
+              <strong>{{ invoice.client.name }}</strong>
+              @if (invoice.client.company) {
+              <small>{{ invoice.client.company }}</small>
+              }
+            </span>
+          </td>
+          <td>
+            <span class="cell-identity">
+              <strong>{{ invoice.titleAr }}</strong>
+              <small>{{ invoice.titleEn }}</small>
+            </span>
+          </td>
+          <td>
+            <span [class]="'badge badge--' + statusClass(invoice.status)">
+              {{ statusKey(invoice.status) | transloco }}
+            </span>
+          </td>
+          <td class="cell-nowrap">{{ totalLabel(invoice) }}</td>
+          <td class="cell-nowrap">{{ paidLabel(invoice) }}</td>
+          <td class="cell-nowrap">{{ balanceLabel(invoice) }}</td>
+          <td class="cell-nowrap">{{ formatDate(invoice.dueDate) }}</td>
+        </tr>
+        } @empty {
+        <tr>
+          <td colspan="8" class="table-empty">{{ 'admin.finance.invoicesEmpty' | transloco }}</td>
+        </tr>
+        }
+      </tbody>
+    </table>
+  </div>
+
+  <div class="pagination">
+    <button
+      type="button"
+      class="btn btn--secondary btn--sm"
+      [disabled]="page() <= 1"
+      (click)="goToPage(page() - 1)"
+    >
+      {{ 'admin.leads.previous' | transloco }}
+    </button>
+
+    <span>
+      {{ 'admin.leads.page' | transloco }} {{ page() }} {{ 'admin.leads.of' | transloco }} {{
+      totalPages() }} — {{ total() }}
+    </span>
+
+    <button
+      type="button"
+      class="btn btn--secondary btn--sm"
+      [disabled]="page() >= totalPages()"
+      (click)="goToPage(page() + 1)"
+    >
+      {{ 'admin.leads.next' | transloco }}
+    </button>
+  </div>
+</div>

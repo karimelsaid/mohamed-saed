@@ -1,0 +1,48 @@
+<section class="page-hero">
+  <div class="container page-hero__inner">
+    <div>
+      <span class="eyebrow">{{ 'work.eyebrow' | transloco }}</span>
+      <h1>{{ 'work.title' | transloco }}</h1>
+      <p class="page-hero__lead">{{ 'work.description' | transloco }}</p>
+      @if (data.error) {
+      <p class="error-banner" role="alert">{{ 'work.error' | transloco }}</p>
+      }
+    </div>
+  </div>
+</section>
+
+<section class="page-body">
+  <div class="container">
+    @if (projects().length) {
+    <div class="content-grid">
+      @for (project of projects(); track project.slug) {
+      <a class="card card--link" [routerLink]="['/work', project.slug]">
+        <div class="card__top">
+          <span class="card__eyebrow">{{ project.category }}</span>
+          <span class="card__arrow" aria-hidden="true">↗</span>
+        </div>
+
+        <h2>{{ project.title }}</h2>
+        <p>{{ project.summary }}</p>
+
+        <div class="card__footer">
+          <ul class="tags">
+            @for (technology of project.technologies; track technology) {
+            <li>{{ technology }}</li>
+            }
+          </ul>
+          @if (project.year) {
+          <p class="work-card__year">{{ project.year }}</p>
+          }
+        </div>
+      </a>
+      }
+    </div>
+
+    @if (hasSample()) {
+    <p class="sample-banner">{{ 'home.work.sampleNote' | transloco }}</p>
+    } } @else {
+    <p class="empty-state">{{ 'work.empty' | transloco }}</p>
+    }
+  </div>
+</section>

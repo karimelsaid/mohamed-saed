@@ -1,0 +1,10 @@
+.table-panel table {
+  min-width: 70rem;
+}
+
+.invoice-number {
+  color: var(--color-text);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}

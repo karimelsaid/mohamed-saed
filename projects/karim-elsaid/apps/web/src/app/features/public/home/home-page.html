@@ -1,0 +1,215 @@
+<section class="hero">
+  <div class="container hero__inner">
+    <div class="hero__content">
+      @if (site; as profile) {
+      <span class="eyebrow">{{ text(profile.availabilityAr, profile.availabilityEn) }}</span>
+
+      <h1>{{ text(profile.headlineAr, profile.headlineEn) }}</h1>
+
+      <p class="hero__intro">{{ text(profile.introAr, profile.introEn) }}</p>
+      } @else {
+      <span class="eyebrow">{{ 'home.hero.available' | transloco }}</span>
+
+      <h1>
+        {{ 'home.hero.title' | transloco }}
+        <span class="hero__accent">{{ 'home.hero.titleAccent' | transloco }}</span>
+      </h1>
+
+      <p class="hero__intro">{{ 'home.hero.intro' | transloco }}</p>
+      }
+
+      <div class="hero__actions">
+        <a class="btn btn--primary" routerLink="/work">{{ 'home.hero.ctaPrimary' | transloco }}</a>
+        <a class="btn btn--secondary" routerLink="/contact">
+          {{ 'home.hero.ctaSecondary' | transloco }}
+        </a>
+      </div>
+
+      @if (data.error) {
+      <p class="error-banner" role="alert">{{ 'common.error' | transloco }}</p>
+      }
+    </div>
+
+    @if (site; as profile) {
+    <aside class="hero__aside">
+      @if (profile.avatarUrl; as avatar) {
+      <img
+        class="hero__avatar"
+        [src]="avatar"
+        [alt]="text(profile.brandNameAr, profile.brandNameEn)"
+        width="88"
+        height="88"
+        fetchpriority="high"
+      />
+      }
+      <span class="hero__aside-label">{{ 'home.about.eyebrow' | transloco }}</span>
+
+      <dl class="hero__stats">
+        @for (stat of stats(); track stat.labelKey) {
+        <div>
+          <dt>{{ stat.labelKey | transloco }}</dt>
+          <dd>{{ stat.value }}</dd>
+        </div>
+        }
+        <div>
+          <dt>{{ 'common.location' | transloco }}</dt>
+          <dd>{{ text(profile.locationAr, profile.locationEn) }}</dd>
+        </div>
+      </dl>
+    </aside>
+    }
+  </div>
+</section>
+
+@if (site?.isSample) {
+<div class="container">
+  <p class="sample-banner">{{ 'common.sample' | transloco }}</p>
+</div>
+}
+
+<section id="work" class="section">
+  <div class="container">
+    <div class="section-head">
+      <div>
+        <span class="eyebrow">{{ 'home.work.eyebrow' | transloco }}</span>
+        <h2>{{ 'home.work.title' | transloco }}</h2>
+      </div>
+      <div class="section-head__side">
+        <p>{{ 'home.work.description' | transloco }}</p>
+        <a class="btn btn--ghost btn--sm" routerLink="/work">{{ 'common.viewAll' | transloco }}</a>
+      </div>
+    </div>
+
+    @if (projects().length) {
+    <div class="project-grid">
+      @for (project of projects(); track project.slug) {
+      <a class="project-card" [routerLink]="['/work', project.slug]">
+        <div class="project-card__top">
+          <span class="project-card__category">{{ project.category }}</span>
+          <span class="project-card__arrow" aria-hidden="true">↗</span>
+        </div>
+        <h3>{{ project.title }}</h3>
+        <p>{{ project.summary }}</p>
+        <ul class="tag-list">
+          @for (technology of project.technologies; track technology) {
+          <li>{{ technology }}</li>
+          }
+        </ul>
+      </a>
+      }
+    </div>
+    } @else {
+    <p class="empty-state">{{ 'work.empty' | transloco }}</p>
+    } @if (hasSampleProjects) {
+    <p class="mock-note">{{ 'home.work.sampleNote' | transloco }}</p>
+    }
+  </div>
+</section>
+
+<section id="services" class="section">
+  <div class="container">
+    <div class="section-head">
+      <div>
+        <span class="eyebrow">{{ 'home.services.eyebrow' | transloco }}</span>
+        <h2>{{ 'home.services.title' | transloco }}</h2>
+      </div>
+      <div class="section-head__side">
+        <p>{{ 'home.services.description' | transloco }}</p>
+        <a class="btn btn--ghost btn--sm" routerLink="/services">
+          {{ 'common.viewAll' | transloco }}
+        </a>
+      </div>
+    </div>
+
+    <div class="service-grid">
+      @for (service of services(); track service.slug) {
+      <article class="service-card">
+        <span class="service-card__index">{{ service.index }}</span>
+        <h3>{{ service.title }}</h3>
+        <p>{{ service.description }}</p>
+      </article>
+      } @empty {
+      <p class="empty-state">{{ 'common.error' | transloco }}</p>
+      }
+    </div>
+  </div>
+</section>
+
+@if (testimonials().length) {
+<section class="section">
+  <div class="container">
+    <div class="section-head">
+      <div>
+        <span class="eyebrow">{{ 'home.testimonials.eyebrow' | transloco }}</span>
+        <h2>{{ 'home.testimonials.title' | transloco }}</h2>
+      </div>
+      <div class="section-head__side">
+        <p>{{ 'home.testimonials.description' | transloco }}</p>
+      </div>
+    </div>
+
+    <div class="testimonial-grid">
+      @for (testimonial of testimonials(); track testimonial.id) {
+      <figure class="testimonial-card">
+        @if (testimonial.rating) {
+        <span class="testimonial-card__rating" [attr.aria-label]="'a11y.rating' | transloco"
+          >{{ testimonial.stars }}</span
+        >
+        }
+        <blockquote>{{ testimonial.quote }}</blockquote>
+        <figcaption>
+          <strong>{{ testimonial.name }}</strong>
+          <span>{{ testimonial.role }}</span>
+        </figcaption>
+      </figure>
+      }
+    </div>
+
+    @if (hasSampleTestimonials) {
+    <p class="mock-note">{{ 'common.sample' | transloco }}</p>
+    }
+  </div>
+</section>
+}
+
+<section id="about" class="section">
+  <div class="container about">
+    <div>
+      <span class="eyebrow">{{ 'home.about.eyebrow' | transloco }}</span>
+      <h2>
+        {{ site ? text(site.headlineAr, site.headlineEn) : ('home.about.title' | transloco) }}
+      </h2>
+      <p class="about__body">{{ aboutText() || ('common.error' | transloco) }}</p>
+      <div class="about__actions">
+        <a class="btn btn--secondary btn--sm" routerLink="/about">{{ 'nav.about' | transloco }}</a>
+      </div>
+    </div>
+
+    @if (site; as profile) {
+    <div class="about__skills">
+      <span>{{ 'home.about.skillsLabel' | transloco }}</span>
+      <ul class="tag-list tag-list--large">
+        @for (skill of profile.skills; track skill) {
+        <li>{{ skill }}</li>
+        }
+      </ul>
+    </div>
+    }
+  </div>
+</section>
+
+<section id="contact" class="section section--tight">
+  <div class="container">
+    <div class="contact-panel">
+      <div>
+        <span class="eyebrow">{{ 'home.contact.eyebrow' | transloco }}</span>
+        <h2>{{ 'home.contact.title' | transloco }}</h2>
+        <p>{{ 'home.contact.body' | transloco }}</p>
+      </div>
+      <div class="contact-panel__action">
+        <a class="btn btn--primary" routerLink="/contact">{{ 'home.contact.cta' | transloco }}</a>
+        <small>{{ 'home.contact.note' | transloco }}</small>
+      </div>
+    </div>
+  </div>
+</section>

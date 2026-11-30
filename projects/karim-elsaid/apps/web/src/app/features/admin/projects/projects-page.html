@@ -1,0 +1,451 @@
+<div class="admin-page-head">
+  <div>
+    <p>{{ 'admin.projectsPage.subtitle' | transloco }}</p>
+  </div>
+
+  <button type="button" class="btn btn--secondary btn--sm" (click)="load()">
+    {{ 'admin.projectsPage.refresh' | transloco }}
+  </button>
+</div>
+
+@if (error() === 'load') {
+<p class="error-banner" role="alert">{{ 'admin.projectsPage.loadError' | transloco }}</p>
+} @if (error() === 'save') {
+<p class="error-banner" role="alert">{{ 'admin.projectsPage.saveError' | transloco }}</p>
+} @if (notice(); as noticeKey) {
+<p class="notice-banner" role="status">{{ noticeKey | transloco }}</p>
+}
+
+<div class="admin-grid admin-grid--equal">
+  <section class="admin-panel">
+    <div class="admin-panel__head">
+      <div>
+        <h2>{{ 'admin.projectsPage.projectsTitle' | transloco }}</h2>
+        <p>{{ projects().length }}</p>
+      </div>
+
+      <button
+        type="button"
+        class="btn btn--secondary btn--sm"
+        [disabled]="!canWrite()"
+        (click)="newProject()"
+      >
+        {{ 'admin.projectsPage.newProject' | transloco }}
+      </button>
+    </div>
+
+    <div class="table-scroll">
+      <table class="catalogue-table" [attr.aria-busy]="loading()">
+        <thead>
+          <tr>
+            <th scope="col">{{ 'admin.projectsPage.fields.titleAr' | transloco }}</th>
+            <th scope="col">{{ 'admin.projectsPage.fields.slug' | transloco }}</th>
+            <th scope="col">{{ 'admin.projectsPage.fields.isPublished' | transloco }}</th>
+            <th scope="col">{{ 'admin.projectsPage.fields.sortOrder' | transloco }}</th>
+            <th scope="col">
+              <span class="visually-hidden">{{ 'common.edit' | transloco }}</span>
+            </th>
+          </tr>
+        </thead>
+
+        <tbody>
+          @for (project of projects(); track project.id) {
+          <tr>
+            <td>
+              <span class="cell-identity">
+                <strong>{{ project.titleAr }}</strong>
+                <small>{{ project.titleEn }}</small>
+              </span>
+            </td>
+            <td><code>{{ project.slug }}</code></td>
+            <td>
+              <span
+                class="badge"
+                [class.badge--active]="project.isPublished"
+                [class.badge--draft]="!project.isPublished"
+              >
+                {{ (project.isPublished ? 'admin.projectsPage.published' :
+                'admin.projectsPage.draft') | transloco }}
+              </span>
+            </td>
+            <td class="numeric">{{ project.sortOrder }}</td>
+            <td>
+              <div class="admin-actions">
+                <button
+                  type="button"
+                  class="btn btn--ghost btn--sm"
+                  [disabled]="!canWrite()"
+                  (click)="editProject(project)"
+                >
+                  {{ 'common.edit' | transloco }}
+                </button>
+
+                @if (removeProjectId() === project.id) {
+                <button
+                  type="button"
+                  class="btn btn--danger btn--sm"
+                  (click)="removeProject(project.id)"
+                >
+                  {{ 'common.delete' | transloco }}
+                </button>
+                <button
+                  type="button"
+                  class="btn btn--ghost btn--sm"
+                  (click)="confirmRemoveProject(project.id)"
+                >
+                  {{ 'common.cancel' | transloco }}
+                </button>
+                } @else if (canAdmin()) {
+                <button
+                  type="button"
+                  class="btn btn--ghost btn--sm"
+                  (click)="confirmRemoveProject(project.id)"
+                >
+                  {{ 'common.delete' | transloco }}
+                </button>
+                }
+              </div>
+            </td>
+          </tr>
+          } @empty {
+          <tr>
+            <td colspan="5" class="table-empty">
+              {{ 'admin.projectsPage.emptyProjects' | transloco }}
+            </td>
+          </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+
+    <form class="admin-form" [formGroup]="projectForm" (ngSubmit)="saveProject()" novalidate>
+      <h3>
+        {{ (editingProjectId() ? 'admin.projectsPage.editProject' : 'admin.projectsPage.newProject')
+        | transloco }}
+      </h3>
+
+      <div class="field-grid">
+        <label class="field">
+          <span>{{ 'admin.projectsPage.fields.slug' | transloco }}</span>
+          <input type="text" formControlName="slug" autocomplete="off" />
+          @if (projectForm.controls.slug.touched && projectForm.controls.slug.invalid) {
+          <span class="field__error">{{ 'form.errors.required' | transloco }}</span>
+          }
+        </label>
+
+        <label class="field">
+          <span>{{ 'admin.projectsPage.fields.year' | transloco }}</span>
+          <input type="number" formControlName="year" min="1900" max="2200" step="1" />
+        </label>
+
+        <label class="field">
+          <span>{{ 'admin.projectsPage.fields.titleAr' | transloco }}</span>
+          <input type="text" formControlName="titleAr" dir="rtl" />
+          @if (projectForm.controls.titleAr.touched && projectForm.controls.titleAr.invalid) {
+          <span class="field__error">{{ 'form.errors.required' | transloco }}</span>
+          }
+        </label>
+
+        <label class="field">
+          <span>{{ 'admin.projectsPage.fields.titleEn' | transloco }}</span>
+          <input type="text" formControlName="titleEn" dir="ltr" />
+          @if (projectForm.controls.titleEn.touched && projectForm.controls.titleEn.invalid) {
+          <span class="field__error">{{ 'form.errors.required' | transloco }}</span>
+          }
+        </label>
+
+        <label class="field">
+          <span>{{ 'admin.projectsPage.fields.categoryAr' | transloco }}</span>
+          <input type="text" formControlName="categoryAr" dir="rtl" />
+          @if (projectForm.controls.categoryAr.touched && projectForm.controls.categoryAr.invalid) {
+          <span class="field__error">{{ 'form.errors.required' | transloco }}</span>
+          }
+        </label>
+
+        <label class="field">
+          <span>{{ 'admin.projectsPage.fields.categoryEn' | transloco }}</span>
+          <input type="text" formControlName="categoryEn" dir="ltr" />
+          @if (projectForm.controls.categoryEn.touched && projectForm.controls.categoryEn.invalid) {
+          <span class="field__error">{{ 'form.errors.required' | transloco }}</span>
+          }
+        </label>
+
+        <label class="field">
+          <span>{{ 'admin.projectsPage.fields.summaryAr' | transloco }}</span>
+          <textarea formControlName="summaryAr" dir="rtl" rows="2"></textarea>
+          @if (projectForm.controls.summaryAr.touched && projectForm.controls.summaryAr.invalid) {
+          <span class="field__error">{{ 'form.errors.required' | transloco }}</span>
+          }
+        </label>
+
+        <label class="field">
+          <span>{{ 'admin.projectsPage.fields.summaryEn' | transloco }}</span>
+          <textarea formControlName="summaryEn" dir="ltr" rows="2"></textarea>
+          @if (projectForm.controls.summaryEn.touched && projectForm.controls.summaryEn.invalid) {
+          <span class="field__error">{{ 'form.errors.required' | transloco }}</span>
+          }
+        </label>
+
+        <label class="field field--wide">
+          <span>{{ 'admin.projectsPage.fields.descriptionAr' | transloco }}</span>
+          <textarea formControlName="descriptionAr" dir="rtl" rows="4"></textarea>
+          @if (projectForm.controls.descriptionAr.touched &&
+          projectForm.controls.descriptionAr.invalid) {
+          <span class="field__error">{{ 'form.errors.required' | transloco }}</span>
+          }
+        </label>
+
+        <label class="field field--wide">
+          <span>{{ 'admin.projectsPage.fields.descriptionEn' | transloco }}</span>
+          <textarea formControlName="descriptionEn" dir="ltr" rows="4"></textarea>
+          @if (projectForm.controls.descriptionEn.touched &&
+          projectForm.controls.descriptionEn.invalid) {
+          <span class="field__error">{{ 'form.errors.required' | transloco }}</span>
+          }
+        </label>
+
+        <label class="field field--wide">
+          <span>{{ 'admin.projectsPage.fields.technologies' | transloco }}</span>
+          <input type="text" formControlName="technologies" />
+          <span class="field__hint"
+            >{{ 'admin.projectsPage.fields.technologiesHint' | transloco }}</span
+          >
+        </label>
+
+        <label class="field">
+          <span>{{ 'admin.projectsPage.fields.coverImageUrl' | transloco }}</span>
+          <input type="url" formControlName="coverImageUrl" dir="ltr" />
+        </label>
+
+        <label class="field">
+          <span>{{ 'admin.projectsPage.fields.projectUrl' | transloco }}</span>
+          <input type="url" formControlName="projectUrl" dir="ltr" />
+        </label>
+
+        <label class="field">
+          <span>{{ 'admin.projectsPage.fields.clientName' | transloco }}</span>
+          <input type="text" formControlName="clientName" />
+        </label>
+
+        <label class="field">
+          <span>{{ 'admin.projectsPage.fields.sortOrder' | transloco }}</span>
+          <input type="number" formControlName="sortOrder" min="0" step="1" />
+        </label>
+      </div>
+
+      <div class="form-toggles">
+        <label class="checkbox checkbox--inline">
+          <input type="checkbox" formControlName="isPublished" />
+          {{ 'admin.projectsPage.fields.isPublished' | transloco }}
+        </label>
+        <label class="checkbox checkbox--inline">
+          <input type="checkbox" formControlName="featured" />
+          {{ 'admin.projectsPage.fields.featured' | transloco }}
+        </label>
+      </div>
+
+      <div class="form-actions">
+        <button
+          type="submit"
+          class="btn btn--primary btn--sm"
+          [disabled]="!canWrite() || savingProject()"
+        >
+          {{ (savingProject() ? 'admin.projectsPage.actions.saving' :
+          'admin.projectsPage.actions.save') | transloco }}
+        </button>
+        <button type="button" class="btn btn--ghost btn--sm" (click)="newProject()">
+          {{ 'common.cancel' | transloco }}
+        </button>
+      </div>
+    </form>
+  </section>
+
+  <section class="admin-panel">
+    <div class="admin-panel__head">
+      <div>
+        <h2>{{ 'admin.projectsPage.testimonialsTitle' | transloco }}</h2>
+        <p>{{ testimonials().length }}</p>
+      </div>
+
+      <button
+        type="button"
+        class="btn btn--secondary btn--sm"
+        [disabled]="!canWrite()"
+        (click)="newTestimonial()"
+      >
+        {{ 'admin.projectsPage.newTestimonial' | transloco }}
+      </button>
+    </div>
+
+    <div class="table-scroll">
+      <table class="catalogue-table">
+        <thead>
+          <tr>
+            <th scope="col">{{ 'admin.projectsPage.fields.clientName' | transloco }}</th>
+            <th scope="col">{{ 'admin.projectsPage.fields.rating' | transloco }}</th>
+            <th scope="col">{{ 'admin.projectsPage.fields.isPublished' | transloco }}</th>
+            <th scope="col">
+              <span class="visually-hidden">{{ 'common.edit' | transloco }}</span>
+            </th>
+          </tr>
+        </thead>
+
+        <tbody>
+          @for (testimonial of testimonials(); track testimonial.id) {
+          <tr>
+            <td>
+              <span class="cell-identity">
+                <strong>{{ testimonial.clientName }}</strong>
+                <small>{{ testimonial.clientRoleAr }} · {{ testimonial.clientRoleEn }}</small>
+              </span>
+            </td>
+            <td class="numeric">{{ testimonial.rating ?? '—' }}</td>
+            <td>
+              <span
+                class="badge"
+                [class.badge--active]="testimonial.isPublished"
+                [class.badge--draft]="!testimonial.isPublished"
+              >
+                {{ (testimonial.isPublished ? 'admin.projectsPage.published' :
+                'admin.projectsPage.draft') | transloco }}
+              </span>
+            </td>
+            <td>
+              <div class="admin-actions">
+                <button
+                  type="button"
+                  class="btn btn--ghost btn--sm"
+                  [disabled]="!canWrite()"
+                  (click)="editTestimonial(testimonial)"
+                >
+                  {{ 'common.edit' | transloco }}
+                </button>
+
+                @if (removeTestimonialId() === testimonial.id) {
+                <button
+                  type="button"
+                  class="btn btn--danger btn--sm"
+                  (click)="removeTestimonial(testimonial.id)"
+                >
+                  {{ 'common.delete' | transloco }}
+                </button>
+                <button
+                  type="button"
+                  class="btn btn--ghost btn--sm"
+                  (click)="confirmRemoveTestimonial(testimonial.id)"
+                >
+                  {{ 'common.cancel' | transloco }}
+                </button>
+                } @else if (canAdmin()) {
+                <button
+                  type="button"
+                  class="btn btn--ghost btn--sm"
+                  (click)="confirmRemoveTestimonial(testimonial.id)"
+                >
+                  {{ 'common.delete' | transloco }}
+                </button>
+                }
+              </div>
+            </td>
+          </tr>
+          } @empty {
+          <tr>
+            <td colspan="4" class="table-empty">
+              {{ 'admin.projectsPage.emptyTestimonials' | transloco }}
+            </td>
+          </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+
+    <form
+      class="admin-form"
+      [formGroup]="testimonialForm"
+      (ngSubmit)="saveTestimonial()"
+      novalidate
+    >
+      <h3>
+        {{ (editingTestimonialId() ? 'admin.projectsPage.editTestimonial' :
+        'admin.projectsPage.newTestimonial') | transloco }}
+      </h3>
+
+      <div class="field-grid">
+        <label class="field">
+          <span>{{ 'admin.projectsPage.fields.clientName' | transloco }}</span>
+          <input type="text" formControlName="clientName" />
+          @if (testimonialForm.controls.clientName.touched &&
+          testimonialForm.controls.clientName.invalid) {
+          <span class="field__error">{{ 'form.errors.required' | transloco }}</span>
+          }
+        </label>
+
+        <label class="field">
+          <span>{{ 'admin.projectsPage.fields.rating' | transloco }}</span>
+          <input type="number" formControlName="rating" min="1" max="5" step="1" />
+          <span class="field__hint">{{ 'admin.projectsPage.fields.ratingHint' | transloco }}</span>
+        </label>
+
+        <label class="field">
+          <span>{{ 'admin.projectsPage.fields.clientRoleAr' | transloco }}</span>
+          <input type="text" formControlName="clientRoleAr" dir="rtl" />
+          @if (testimonialForm.controls.clientRoleAr.touched &&
+          testimonialForm.controls.clientRoleAr.invalid) {
+          <span class="field__error">{{ 'form.errors.required' | transloco }}</span>
+          }
+        </label>
+
+        <label class="field">
+          <span>{{ 'admin.projectsPage.fields.clientRoleEn' | transloco }}</span>
+          <input type="text" formControlName="clientRoleEn" dir="ltr" />
+          @if (testimonialForm.controls.clientRoleEn.touched &&
+          testimonialForm.controls.clientRoleEn.invalid) {
+          <span class="field__error">{{ 'form.errors.required' | transloco }}</span>
+          }
+        </label>
+
+        <label class="field field--wide">
+          <span>{{ 'admin.projectsPage.fields.quoteAr' | transloco }}</span>
+          <textarea formControlName="quoteAr" dir="rtl" rows="3"></textarea>
+          @if (testimonialForm.controls.quoteAr.touched && testimonialForm.controls.quoteAr.invalid)
+          {
+          <span class="field__error">{{ 'form.errors.required' | transloco }}</span>
+          }
+        </label>
+
+        <label class="field field--wide">
+          <span>{{ 'admin.projectsPage.fields.quoteEn' | transloco }}</span>
+          <textarea formControlName="quoteEn" dir="ltr" rows="3"></textarea>
+          @if (testimonialForm.controls.quoteEn.touched && testimonialForm.controls.quoteEn.invalid)
+          {
+          <span class="field__error">{{ 'form.errors.required' | transloco }}</span>
+          }
+        </label>
+
+        <label class="field">
+          <span>{{ 'admin.projectsPage.fields.sortOrder' | transloco }}</span>
+          <input type="number" formControlName="sortOrder" min="0" step="1" />
+        </label>
+      </div>
+
+      <label class="checkbox checkbox--inline">
+        <input type="checkbox" formControlName="isPublished" />
+        {{ 'admin.projectsPage.fields.isPublished' | transloco }}
+      </label>
+
+      <div class="form-actions">
+        <button
+          type="submit"
+          class="btn btn--primary btn--sm"
+          [disabled]="!canWrite() || savingTestimonial()"
+        >
+          {{ (savingTestimonial() ? 'admin.projectsPage.actions.saving' :
+          'admin.projectsPage.actions.save') | transloco }}
+        </button>
+        <button type="button" class="btn btn--ghost btn--sm" (click)="newTestimonial()">
+          {{ 'common.cancel' | transloco }}
+        </button>
+      </div>
+    </form>
+  </section>
+</div>

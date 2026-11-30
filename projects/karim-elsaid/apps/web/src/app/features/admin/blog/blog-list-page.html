@@ -1,0 +1,191 @@
+<div class="admin-page-head">
+  <div>
+    <h1>{{ 'admin.blog.title' | transloco }}</h1>
+    <p>{{ 'admin.blog.subtitle' | transloco }}</p>
+  </div>
+
+  <div class="admin-actions">
+    <a class="btn btn--ghost btn--sm" routerLink="/admin/blog/taxonomy">
+      {{ 'admin.blog.taxonomyLink' | transloco }}
+    </a>
+    <button type="button" class="btn btn--secondary btn--sm" (click)="reload()">
+      {{ 'admin.blog.refresh' | transloco }}
+    </button>
+    @if (canWrite()) {
+    <a class="btn btn--primary btn--sm" routerLink="/admin/blog/new">
+      {{ 'admin.blog.newArticle' | transloco }}
+    </a>
+    }
+  </div>
+</div>
+
+@if (error() === 'load') {
+<p class="error-banner" role="alert">{{ 'admin.blog.loadError' | transloco }}</p>
+} @if (error() === 'action') {
+<p class="error-banner" role="alert">{{ 'admin.blog.actionError' | transloco }}</p>
+} @if (notice(); as noticeKey) {
+<p class="notice-banner" role="status">{{ noticeKey | transloco }}</p>
+}
+
+<div class="admin-toolbar">
+  <input
+    type="search"
+    [formControl]="search"
+    [attr.aria-label]="'admin.blog.searchPlaceholder' | transloco"
+    [placeholder]="'admin.blog.searchPlaceholder' | transloco"
+  />
+
+  <select [formControl]="statusFilter" [attr.aria-label]="'admin.blog.columns.status' | transloco">
+    <option value="">{{ 'admin.blog.allStatuses' | transloco }}</option>
+    @for (status of statuses; track status) {
+    <option [value]="status">{{ statusKey(status) | transloco }}</option>
+    }
+  </select>
+
+  <select
+    [formControl]="categoryFilter"
+    [attr.aria-label]="'admin.blog.categoryFilter' | transloco"
+  >
+    <option value="">{{ 'admin.blog.allCategories' | transloco }}</option>
+    @for (category of categories(); track category.id) {
+    <option [value]="category.id">
+      {{ language.current() === 'ar' ? category.nameAr : category.nameEn }}
+    </option>
+    }
+  </select>
+
+  @if (hasFilters()) {
+  <button type="button" class="btn btn--ghost btn--sm" (click)="clearFilters()">
+    {{ 'blog.clear' | transloco }}
+  </button>
+  }
+
+  <span class="admin-toolbar__count">{{ total() }}</span>
+</div>
+
+@if (loading() && !articles().length) {
+<p class="table-empty">{{ 'common.loading' | transloco }}</p>
+} @else {
+<div class="table-panel">
+  <div class="table-scroll">
+    <table>
+      <thead>
+        <tr>
+          <th scope="col">{{ 'admin.blog.columns.title' | transloco }}</th>
+          <th scope="col">{{ 'admin.blog.columns.status' | transloco }}</th>
+          <th scope="col">{{ 'admin.blog.columns.category' | transloco }}</th>
+          <th scope="col">{{ 'admin.blog.columns.reading' | transloco }}</th>
+          <th scope="col">{{ 'admin.blog.columns.updated' | transloco }}</th>
+          <th scope="col">{{ 'admin.blog.columns.actions' | transloco }}</th>
+        </tr>
+      </thead>
+      <tbody>
+        @for (article of articles(); track article.id) {
+        <tr [class.is-busy]="busyId() === article.id">
+          <td>
+            <div class="cell-identity">
+              <a [routerLink]="['/admin/blog', article.id]">{{ titleOf(article) }}</a>
+              <small>
+                /{{ article.slug }} @if (article.revisionCount) { · {{ 'admin.blog.revisions' |
+                transloco: { count: article.revisionCount } }} }
+              </small>
+            </div>
+          </td>
+          <td>
+            <span [class]="'badge badge--' + article.status.toLowerCase()">
+              {{ statusKey(article.status) | transloco }}
+            </span>
+            @if (article.status === 'SCHEDULED' && article.scheduledFor) {
+            <small class="cell-nowrap">{{ publishedLabel(article) }}</small>
+            }
+          </td>
+          <td>{{ categoryLabel(article) || ('admin.blog.noCategory' | transloco) }}</td>
+          <td class="cell-nowrap">
+            {{ 'admin.blog.readingMinutes' | transloco: { count: article.readingMinutes } }}
+          </td>
+          <td class="cell-nowrap">{{ updatedLabel(article) }}</td>
+          <td>
+            <div class="row-actions">
+              <a class="btn btn--ghost btn--xs" [routerLink]="['/admin/blog', article.id]">
+                {{ 'admin.blog.actions.edit' | transloco }}
+              </a>
+              @if (canWrite()) { @if (article.status === 'PUBLISHED') {
+              <button
+                type="button"
+                class="btn btn--ghost btn--xs"
+                (click)="unpublish(article)"
+                [disabled]="busyId() === article.id"
+              >
+                {{ 'admin.blog.actions.unpublish' | transloco }}
+              </button>
+              } @else if (article.status !== 'ARCHIVED') {
+              <button
+                type="button"
+                class="btn btn--ghost btn--xs"
+                (click)="publish(article)"
+                [disabled]="busyId() === article.id"
+              >
+                {{ 'admin.blog.actions.publish' | transloco }}
+              </button>
+              } @if (article.status !== 'ARCHIVED') {
+              <button
+                type="button"
+                class="btn btn--ghost btn--xs"
+                (click)="archive(article)"
+                [disabled]="busyId() === article.id"
+              >
+                {{ 'admin.blog.actions.archive' | transloco }}
+              </button>
+              } } @if (canDelete()) { @if (confirmDeleteId() === article.id) {
+              <button
+                type="button"
+                class="btn btn--danger btn--xs"
+                (click)="confirmDelete(article)"
+              >
+                {{ 'admin.blog.actions.delete' | transloco }}
+              </button>
+              <button type="button" class="btn btn--ghost btn--xs" (click)="cancelDelete()">
+                {{ 'admin.blog.taxonomy.cancel' | transloco }}
+              </button>
+              } @else {
+              <button type="button" class="btn btn--ghost btn--xs" (click)="askDelete(article)">
+                {{ 'admin.blog.actions.delete' | transloco }}
+              </button>
+              } }
+            </div>
+          </td>
+        </tr>
+        } @empty {
+        <tr>
+          <td colspan="6">
+            <p class="table-empty">
+              {{ (hasFilters() ? 'admin.blog.emptyFiltered' : 'admin.blog.empty') | transloco }}
+            </p>
+          </td>
+        </tr>
+        }
+      </tbody>
+    </table>
+  </div>
+</div>
+} @if (totalPages() > 1) {
+<div class="pagination">
+  <button
+    type="button"
+    class="btn btn--ghost btn--sm"
+    [disabled]="page() <= 1"
+    (click)="goToPage(page() - 1)"
+  >
+    {{ 'blog.previous' | transloco }}
+  </button>
+  <span>{{ 'blog.page' | transloco: { page: page(), total: totalPages() } }}</span>
+  <button
+    type="button"
+    class="btn btn--ghost btn--sm"
+    [disabled]="page() >= totalPages()"
+    (click)="goToPage(page() + 1)"
+  >
+    {{ 'blog.next' | transloco }}
+  </button>
+</div>
+}

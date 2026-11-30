@@ -1,0 +1,153 @@
+<section class="page-hero">
+  <div class="container page-hero__inner">
+    <div>
+      <span class="eyebrow">{{ 'blog.eyebrow' | transloco }}</span>
+      <h1>{{ 'blog.title' | transloco }}</h1>
+      <p class="page-hero__lead">{{ 'blog.description' | transloco }}</p>
+      @if (data.error) {
+      <p class="error-banner" role="alert">{{ 'blog.error' | transloco }}</p>
+      }
+    </div>
+  </div>
+</section>
+
+<section class="page-body">
+  <div class="container">
+    <div class="blog-filters">
+      <form
+        class="blog-search"
+        role="search"
+        (submit)="$event.preventDefault(); submitSearch(searchInput.value)"
+      >
+        <label class="blog-search__label" for="blog-search"
+          >{{ 'blog.searchLabel' | transloco }}</label
+        >
+        <div class="blog-search__row">
+          <input
+            #searchInput
+            id="blog-search"
+            type="search"
+            [value]="searchTerm()"
+            [attr.placeholder]="'blog.searchPlaceholder' | transloco"
+            autocomplete="off"
+          />
+          <button type="submit" class="btn btn--primary btn--sm">
+            {{ 'blog.searchAction' | transloco }}
+          </button>
+        </div>
+      </form>
+
+      @if (categories().length) {
+      <nav class="blog-chips" [attr.aria-label]="'blog.categories' | transloco">
+        <a
+          class="blog-chip"
+          [class.blog-chip--active]="!data.activeCategory"
+          routerLink="/blog"
+          [queryParams]="{ tag: data.activeTag, search: data.search || null }"
+        >
+          {{ 'blog.all' | transloco }}
+        </a>
+        @for (category of categories(); track category.slug) {
+        <a
+          class="blog-chip"
+          [class.blog-chip--active]="category.active"
+          routerLink="/blog"
+          [queryParams]="{ category: category.slug, tag: data.activeTag, search: data.search || null }"
+        >
+          {{ category.name }}
+          <span class="blog-chip__count">{{ category.count }}</span>
+        </a>
+        }
+      </nav>
+      } @if (tags().length) {
+      <nav class="blog-chips blog-chips--tags" [attr.aria-label]="'blog.tags' | transloco">
+        @for (tag of tags(); track tag.slug) {
+        <a
+          class="blog-chip blog-chip--tag"
+          [class.blog-chip--active]="tag.active"
+          routerLink="/blog"
+          [queryParams]="{ category: data.activeCategory, tag: tag.active ? null : tag.slug, search: data.search || null }"
+        >
+          #{{ tag.name }}
+        </a>
+        }
+      </nav>
+      } @if (hasFilters()) {
+      <div class="blog-filters__meta">
+        <span>{{ 'blog.results' | transloco: { count: total } }}</span>
+        <a class="blog-filters__clear" routerLink="/blog">{{ 'blog.clear' | transloco }}</a>
+      </div>
+      }
+    </div>
+
+    @if (cards().length) {
+    <div class="content-grid blog-grid">
+      @for (article of cards(); track article.slug) {
+      <article class="card blog-card">
+        @if (article.coverUrl) {
+        <a class="blog-card__cover" [routerLink]="['/blog', article.slug]">
+          <img [src]="article.coverUrl" [alt]="article.coverAlt" loading="lazy" decoding="async" />
+        </a>
+        }
+        <div class="card__top">
+          @if (article.category) {
+          <span class="card__eyebrow">{{ article.category }}</span>
+          } @else {
+          <span></span>
+          } @if (article.featured) {
+          <span class="badge badge--accent">{{ 'blog.featured' | transloco }}</span>
+          }
+        </div>
+        <h2>
+          <a [routerLink]="['/blog', article.slug]">{{ article.title }}</a>
+        </h2>
+        <p>{{ article.excerpt }}</p>
+        <div class="card__footer">
+          <p class="blog-card__meta">
+            @if (article.publishedLabel) {
+            <span>{{ article.publishedLabel }}</span>
+            }
+            <span>{{ 'blog.readTime' | transloco: { count: article.readingMinutes } }}</span>
+          </p>
+          <a class="blog-card__link" [routerLink]="['/blog', article.slug]">
+            {{ 'blog.readMore' | transloco }} <span aria-hidden="true">↗</span>
+          </a>
+        </div>
+      </article>
+      }
+    </div>
+
+    @if (totalPages > 1) {
+    <nav
+      class="pager"
+      [attr.aria-label]="'blog.page' | transloco: { page: page, total: totalPages }"
+    >
+      @if (page > 1) {
+      <a
+        class="btn btn--ghost btn--sm"
+        routerLink="/blog"
+        [queryParams]="{ category: data.activeCategory, tag: data.activeTag, search: data.search || null, page: page - 1 }"
+      >
+        {{ 'blog.previous' | transloco }}
+      </a>
+      }
+      <span class="pager__status"
+        >{{ 'blog.page' | transloco: { page: page, total: totalPages } }}</span
+      >
+      @if (page < totalPages) {
+      <a
+        class="btn btn--ghost btn--sm"
+        routerLink="/blog"
+        [queryParams]="{ category: data.activeCategory, tag: data.activeTag, search: data.search || null, page: page + 1 }"
+      >
+        {{ 'blog.next' | transloco }}
+      </a>
+      }
+    </nav>
+    } } @else {
+    <p class="empty-state">
+      {{ (hasFilters() ? 'blog.emptyFiltered' : 'blog.empty') | transloco }}
+    </p>
+    }
+  </div>
+</section>

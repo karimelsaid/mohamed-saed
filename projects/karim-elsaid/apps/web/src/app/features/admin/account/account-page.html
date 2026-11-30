@@ -1,0 +1,150 @@
+<div class="admin-page-head">
+  <div>
+    <p>{{ 'admin.accountPage.subtitle' | transloco }}</p>
+  </div>
+</div>
+
+@if (passwordNotice(); as noticeKey) {
+<p class="notice-banner" role="status">{{ noticeKey | transloco }}</p>
+}
+
+<div class="admin-grid admin-grid--equal">
+  <section class="admin-panel">
+    <div class="admin-panel__head">
+      <div>
+        <h2>{{ 'admin.accountPage.passwordTitle' | transloco }}</h2>
+        <p>{{ 'admin.accountPage.passwordHint' | transloco }}</p>
+      </div>
+    </div>
+
+    @if (passwordError(); as passwordErrorKey) {
+    <p class="error-banner" role="alert">
+      {{ `admin.accountPage.errors.${passwordErrorKey}` | transloco }}
+    </p>
+    }
+
+    <form class="admin-form" [formGroup]="passwordForm" (ngSubmit)="savePassword()" novalidate>
+      <label class="field">
+        <span>{{ 'admin.accountPage.fields.currentPassword' | transloco }}</span>
+        <input type="password" formControlName="currentPassword" autocomplete="current-password" />
+        @if (passwordForm.controls.currentPassword.touched &&
+        passwordForm.controls.currentPassword.invalid) {
+        <span class="field__error">{{ 'admin.accountPage.errors.required' | transloco }}</span>
+        }
+      </label>
+
+      <label class="field">
+        <span>{{ 'admin.accountPage.fields.newPassword' | transloco }}</span>
+        <input type="password" formControlName="newPassword" autocomplete="new-password" />
+        <span class="field__hint"
+          >{{ 'admin.accountPage.fields.newPasswordHint' | transloco }}</span
+        >
+        @if (passwordForm.controls.newPassword.touched && passwordForm.controls.newPassword.invalid)
+        {
+        <span class="field__error">
+          {{ 'admin.accountPage.errors.passwordTooShort' | transloco }}
+        </span>
+        }
+      </label>
+
+      <label class="field">
+        <span>{{ 'admin.accountPage.fields.confirmPassword' | transloco }}</span>
+        <input type="password" formControlName="confirmPassword" autocomplete="new-password" />
+        @if (passwordForm.controls.confirmPassword.touched &&
+        passwordForm.controls.confirmPassword.invalid) {
+        <span class="field__error">{{ 'admin.accountPage.errors.required' | transloco }}</span>
+        } @if (passwordForm.errors?.['mismatch'] && passwordForm.controls.confirmPassword.touched) {
+        <span class="field__error">
+          {{ 'admin.accountPage.errors.passwordMismatch' | transloco }}
+        </span>
+        }
+      </label>
+
+      <div class="form-actions">
+        <button type="submit" class="btn btn--primary btn--sm" [disabled]="savingPassword()">
+          {{ (savingPassword() ? 'admin.accountPage.actions.saving' :
+          'admin.accountPage.actions.changePassword') | transloco }}
+        </button>
+      </div>
+    </form>
+  </section>
+
+  <section class="admin-panel">
+    <div class="admin-panel__head">
+      <div>
+        <h2>{{ 'admin.accountPage.sessionsTitle' | transloco }}</h2>
+        <p>{{ sessions().length }}</p>
+      </div>
+
+      @if (sessions().length > 1) {
+      <button
+        type="button"
+        class="btn btn--secondary btn--sm"
+        [disabled]="revokeOthersBusy()"
+        (click)="revokeOtherSessions()"
+      >
+        {{ (revokeOthersBusy() ? 'admin.accountPage.actions.revoking' :
+        'admin.accountPage.actions.revokeOthers') | transloco }}
+      </button>
+      }
+    </div>
+
+    @if (sessionsError()) {
+    <p class="error-banner" role="alert">{{ 'admin.accountPage.sessionsLoadError' | transloco }}</p>
+    }
+
+    <div class="table-scroll">
+      <table class="catalogue-table" [attr.aria-busy]="loadingSessions()">
+        <thead>
+          <tr>
+            <th scope="col">{{ 'admin.accountPage.fields.device' | transloco }}</th>
+            <th scope="col">{{ 'admin.accountPage.fields.ip' | transloco }}</th>
+            <th scope="col">{{ 'admin.accountPage.fields.createdAt' | transloco }}</th>
+            <th scope="col">{{ 'admin.accountPage.fields.expiresAt' | transloco }}</th>
+            <th scope="col">
+              <span class="visually-hidden">{{ 'common.delete' | transloco }}</span>
+            </th>
+          </tr>
+        </thead>
+
+        <tbody>
+          @for (session of sessions(); track session.id) {
+          <tr>
+            <td>
+              <span class="cell-identity">
+                <strong>{{ sessionDevice(session) }}</strong>
+                @if (session.current) {
+                <small>{{ 'admin.accountPage.currentSession' | transloco }}</small>
+                }
+              </span>
+            </td>
+            <td><code>{{ session.ipAddress ?? '—' }}</code></td>
+            <td>{{ sessionTime(session.createdAt) }}</td>
+            <td>{{ sessionTime(session.expiresAt) }}</td>
+            <td>
+              @if (!session.current) {
+              <button
+                type="button"
+                class="btn btn--ghost btn--sm"
+                [disabled]="revokingId() !== null"
+                (click)="revokeSession(session)"
+              >
+                {{ 'admin.accountPage.actions.revoke' | transloco }}
+              </button>
+              }
+            </td>
+          </tr>
+          } @empty {
+          <tr>
+            <td colspan="5" class="table-empty">
+              {{ 'admin.accountPage.sessionsEmpty' | transloco }}
+            </td>
+          </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+
+    <p class="account-hint">{{ 'admin.accountPage.sessionsHint' | transloco }}</p>
+  </section>
+</div>

@@ -1,0 +1,272 @@
+<div class="admin-page-head">
+  <div>
+    <h1>{{ 'admin.finance.expenses.title' | transloco }}</h1>
+    <p>{{ 'admin.finance.expenses.subtitle' | transloco }}</p>
+  </div>
+
+  <div class="admin-actions">
+    <button type="button" class="btn btn--secondary btn--sm" (click)="load()">
+      {{ 'admin.finance.refresh' | transloco }}
+    </button>
+  </div>
+</div>
+
+@if (error() === 'load') {
+<p class="error-banner" role="alert">{{ 'admin.finance.expenses.loadError' | transloco }}</p>
+} @if (error() === 'save') {
+<p class="error-banner" role="alert">{{ 'admin.finance.expenses.saveError' | transloco }}</p>
+} @if (error() === 'amount') {
+<p class="error-banner" role="alert">{{ 'admin.finance.expenses.invalidAmount' | transloco }}</p>
+} @if (error() === 'category') {
+<p class="error-banner" role="alert">{{ 'admin.finance.expenses.categoryError' | transloco }}</p>
+} @if (notice(); as noticeKey) {
+<p class="notice-banner" role="status">{{ noticeKey | transloco }}</p>
+}
+
+<div class="admin-grid">
+  <div class="expenses-main">
+    <div class="admin-toolbar">
+      <input
+        type="search"
+        [formControl]="search"
+        [attr.aria-label]="'admin.finance.expenses.searchPlaceholder' | transloco"
+        [placeholder]="'admin.finance.expenses.searchPlaceholder' | transloco"
+      />
+
+      <select
+        [formControl]="categoryFilter"
+        [attr.aria-label]="'admin.finance.expenses.category' | transloco"
+      >
+        <option value="">{{ 'admin.finance.expenses.allCategories' | transloco }}</option>
+        @for (category of categories(); track category.id) {
+        <option [value]="category.id">{{ categoryName(category) }}</option>
+        }
+      </select>
+    </div>
+
+    <div class="table-panel" [attr.aria-busy]="loading()">
+      <div class="table-scroll">
+        <table>
+          <thead>
+            <tr>
+              <th scope="col">{{ 'admin.finance.expenses.table.date' | transloco }}</th>
+              <th scope="col">{{ 'admin.finance.expenses.table.description' | transloco }}</th>
+              <th scope="col">{{ 'admin.finance.expenses.table.category' | transloco }}</th>
+              <th scope="col">{{ 'admin.finance.expenses.table.vendor' | transloco }}</th>
+              <th scope="col">{{ 'admin.finance.expenses.table.amount' | transloco }}</th>
+              <th scope="col" class="numeric">
+                {{ 'admin.finance.expenses.table.actions' | transloco }}
+              </th>
+            </tr>
+          </thead>
+
+          <tbody>
+            @for (expense of expenses(); track expense.id) {
+            <tr>
+              <td class="cell-nowrap">{{ formatDate(expense.incurredAt) }}</td>
+              <td>
+                <span class="cell-identity">
+                  <strong>{{ expense.description }}</strong>
+                  @if (expense.notes) {
+                  <small>{{ expense.notes }}</small>
+                  }
+                </span>
+              </td>
+              <td>
+                @if (expense.category) {
+                <span class="category-tag">
+                  <span
+                    class="category-tag__dot"
+                    [style.background]="expense.category.color ?? 'var(--color-border-strong)'"
+                    aria-hidden="true"
+                  ></span>
+                  {{ categoryName(expense.category) }}
+                </span>
+                } @else {
+                <span class="text-muted">—</span>
+                }
+              </td>
+              <td>{{ expense.vendor ?? '—' }}</td>
+              <td class="cell-nowrap">{{ amount(expense) }}</td>
+              <td class="numeric">
+                @if (canDelete()) { @if (confirmDeleteId() === expense.id) {
+                <button
+                  type="button"
+                  class="btn btn--danger btn--sm"
+                  (click)="deleteExpense(expense)"
+                >
+                  {{ 'common.delete' | transloco }}
+                </button>
+                <button
+                  type="button"
+                  class="btn btn--ghost btn--sm"
+                  (click)="confirmDeleteId.set(null)"
+                >
+                  {{ 'common.cancel' | transloco }}
+                </button>
+                } @else {
+                <button
+                  type="button"
+                  class="btn btn--ghost btn--sm"
+                  (click)="confirmDeleteId.set(expense.id)"
+                >
+                  {{ 'common.delete' | transloco }}
+                </button>
+                } }
+              </td>
+            </tr>
+            } @empty {
+            <tr>
+              <td colspan="6" class="table-empty">
+                {{ 'admin.finance.expenses.empty' | transloco }}
+              </td>
+            </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+
+      <div class="pagination expenses-total">
+        <span>{{ 'admin.finance.expenses.totalCount' | transloco }}: {{ totalCount() }}</span>
+        <strong>{{ total() }}</strong>
+      </div>
+    </div>
+  </div>
+
+  <aside class="expenses-side">
+    <section class="admin-panel">
+      <div class="admin-panel__head">
+        <h2>{{ 'admin.finance.expenses.newTitle' | transloco }}</h2>
+      </div>
+
+      <form [formGroup]="expenseForm" (ngSubmit)="createExpense()" novalidate>
+        <label class="field">
+          <span>{{ 'admin.finance.expenses.category' | transloco }}</span>
+          <select formControlName="categoryId">
+            <option value="">{{ 'admin.finance.expenses.noCategory' | transloco }}</option>
+            @for (category of categories(); track category.id) {
+            <option [value]="category.id">{{ categoryName(category) }}</option>
+            }
+          </select>
+        </label>
+
+        <label class="field">
+          <span>{{ 'admin.finance.expenses.description' | transloco }}</span>
+          <input type="text" formControlName="description" />
+          @if (expenseForm.controls.description.touched && expenseForm.controls.description.invalid)
+          {
+          <span class="field__error">{{ 'form.errors.required' | transloco }}</span>
+          }
+        </label>
+
+        <div class="field-grid">
+          <label class="field">
+            <span>{{ 'admin.finance.expenses.vendor' | transloco }}</span>
+            <input type="text" formControlName="vendor" />
+          </label>
+
+          <label class="field">
+            <span>{{ 'admin.finance.expenses.amount' | transloco }}</span>
+            <input type="text" inputmode="decimal" formControlName="amount" />
+          </label>
+
+          <label class="field">
+            <span>{{ 'admin.finance.expenses.date' | transloco }}</span>
+            <input type="date" formControlName="incurredAt" />
+          </label>
+        </div>
+
+        <label class="field">
+          <span>{{ 'admin.finance.expenses.notes' | transloco }}</span>
+          <textarea formControlName="notes" rows="2"></textarea>
+        </label>
+
+        <div class="form-actions">
+          <button
+            type="submit"
+            class="btn btn--primary btn--sm"
+            [disabled]="saving() || !canWrite()"
+          >
+            {{ (saving() ? 'admin.finance.expenses.saving' : 'admin.finance.expenses.save') |
+            transloco }}
+          </button>
+        </div>
+      </form>
+    </section>
+  </aside>
+</div>
+
+<section class="admin-panel">
+  <div class="admin-panel__head">
+    <div>
+      <h2>{{ 'admin.finance.expenses.categoriesTitle' | transloco }}</h2>
+      <p>{{ 'admin.finance.expenses.categoriesSubtitle' | transloco }}</p>
+    </div>
+  </div>
+
+  @if (categories().length === 0) {
+  <p class="admin-panel__note">{{ 'admin.finance.expenses.categoriesEmpty' | transloco }}</p>
+  } @else {
+  <ul class="category-list">
+    @for (category of categories(); track category.id) {
+    <li class="category-item">
+      <span
+        class="category-tag__dot"
+        [style.background]="category.color ?? 'var(--color-border-strong)'"
+        aria-hidden="true"
+      ></span>
+      <span class="category-item__name">
+        <strong>{{ categoryName(category) }}</strong>
+        <small>
+          {{ (category.isActive ? 'admin.finance.expenses.categoryActive' :
+          'admin.finance.expenses.categoryInactive' ) | transloco }}
+        </small>
+      </span>
+
+      @if (canWrite()) {
+      <button type="button" class="btn btn--ghost btn--sm" (click)="toggleCategory(category)">
+        {{ (category.isActive ? 'admin.finance.expenses.deactivate' :
+        'admin.finance.expenses.activate' ) | transloco }}
+      </button>
+      } @if (canDelete()) { @if (confirmCategoryId() === category.id) {
+      <button type="button" class="btn btn--danger btn--sm" (click)="deleteCategory(category)">
+        {{ 'common.delete' | transloco }}
+      </button>
+      <button type="button" class="btn btn--ghost btn--sm" (click)="confirmCategoryId.set(null)">
+        {{ 'common.cancel' | transloco }}
+      </button>
+      } @else {
+      <button
+        type="button"
+        class="btn btn--ghost btn--sm"
+        (click)="confirmCategoryId.set(category.id)"
+      >
+        {{ 'common.delete' | transloco }}
+      </button>
+      } }
+    </li>
+    }
+  </ul>
+  } @if (canWrite()) {
+  <form class="inline-form" [formGroup]="categoryForm" (ngSubmit)="createCategory()" novalidate>
+    <label class="field">
+      <span>{{ 'admin.finance.expenses.categoryNameAr' | transloco }}</span>
+      <input type="text" formControlName="nameAr" dir="rtl" />
+    </label>
+
+    <label class="field">
+      <span>{{ 'admin.finance.expenses.categoryNameEn' | transloco }}</span>
+      <input type="text" formControlName="nameEn" dir="ltr" />
+    </label>
+
+    <label class="field">
+      <span>{{ 'admin.finance.expenses.categoryColor' | transloco }}</span>
+      <input type="color" formControlName="color" />
+    </label>
+
+    <button type="submit" class="btn btn--secondary btn--sm" [disabled]="savingCategory()">
+      {{ 'admin.finance.expenses.addCategory' | transloco }}
+    </button>
+  </form>
+  }
+</section>

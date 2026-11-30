@@ -1,0 +1,76 @@
+@if (project(); as item) {
+<section class="page-hero">
+  <div class="container page-hero__inner">
+    <div>
+      <a class="back-link" routerLink="/work">← {{ 'project.back' | transloco }}</a>
+
+      <span class="eyebrow">{{ item.category }}</span>
+      <h1>{{ item.title }}</h1>
+      <p class="page-hero__lead">{{ item.summary }}</p>
+
+      <ul class="tags tags--large">
+        @for (technology of item.technologies; track technology) {
+        <li>{{ technology }}</li>
+        }
+      </ul>
+    </div>
+
+    <aside class="page-hero__aside">
+      <dl>
+        @if (item.clientName) {
+        <div>
+          <dt>{{ 'project.client' | transloco }}</dt>
+          <dd>{{ item.clientName }}</dd>
+        </div>
+        } @if (item.year) {
+        <div>
+          <dt>{{ 'project.year' | transloco }}</dt>
+          <dd>{{ item.year }}</dd>
+        </div>
+        }
+        <div>
+          <dt>{{ 'project.technologies' | transloco }}</dt>
+          <dd>{{ item.technologies.length }}</dd>
+        </div>
+      </dl>
+
+      @if (item.projectUrl) {
+      <a
+        class="btn btn--primary"
+        [href]="item.projectUrl"
+        target="_blank"
+        rel="noopener noreferrer"
+      >
+        {{ 'project.visit' | transloco }}
+      </a>
+      }
+    </aside>
+  </div>
+</section>
+
+<section class="page-body">
+  <div class="container project-body">
+    <article class="prose">
+      @for (paragraph of item.paragraphs; track $index) {
+      <p>{{ paragraph }}</p>
+      }
+    </article>
+
+    @if (item.isSample) {
+    <p class="sample-banner">{{ 'common.sample' | transloco }}</p>
+    }
+  </div>
+</section>
+} @else {
+<section class="page-hero">
+  <div class="container">
+    <span class="eyebrow">{{ 'project.notFoundTitle' | transloco }}</span>
+    <h1>{{ 'project.notFoundTitle' | transloco }}</h1>
+    <p class="page-hero__lead">{{ 'project.notFoundBody' | transloco }}</p>
+    <div class="page-hero__actions">
+      <a class="btn btn--primary" routerLink="/work">{{ 'project.back' | transloco }}</a>
+      <a class="btn btn--secondary" routerLink="/">{{ 'common.backHome' | transloco }}</a>
+    </div>
+  </div>
+</section>
+}

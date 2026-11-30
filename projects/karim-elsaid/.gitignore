@@ -1,0 +1,44 @@
+# Dependencies
+node_modules/
+apps/*/node_modules/
+
+# Build output
+dist/
+apps/*/dist/
+.angular/
+coverage/
+*.tsbuildinfo
+
+# Environment and secrets
+.env
+.env.*
+!.env.example
+!.env.*.example
+
+# Generated Prisma client
+apps/api/src/generated/
+
+# Local data and uploads
+apps/api/uploads/
+apps/api/.data/
+.data/
+backups/
+
+# Logs
+*.log
+logs/
+npm-debug.log*
+pnpm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# Editors and OS
+.idea/
+.DS_Store
+Thumbs.db
+*.swp
+
+# Test artifacts
+playwright-report/
+test-results/
+.vitest/

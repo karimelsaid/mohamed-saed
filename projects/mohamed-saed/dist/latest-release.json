@@ -1,11 +1,11 @@
 {
-  "version": "1.0.9",
-  "previousVersion": "1.0.8",
-  "releaseDate": "2026-11-27",
-  "releaseNotes": "تحديث رسمي شامل v1.0.9: إضافة قسم عن المطور والدعم الفني مع المراسلة المباشرة عبر واتساب، دعم ألوان دفعات البدل والمقاسات، تحسين منظومة التحديث التلقائي والتحقق من البصمة الرقمية وتفادي أي تجمد في لوحة التحكم.",
-  "downloadUrl": "https://github.com/karimelsaid/mohamed-saed/releases/download/v1.0.9/suit-store-update-1.0.9.exe",
-  "sha256": "90d25fe3fb34f25ce1d39fa1982fb34f0364a148598bdc53cae533e5d9a76a48",
-  "fileSizeBytes": 121637910,
+  "version": "1.0.10",
+  "previousVersion": "1.0.9",
+  "releaseDate": "2026-11-30",
+  "releaseNotes": "تحديث رسمي جديد للإصدار v1.0.10 يتضمن تحسينات الأداء، تكامل واتساب، وسرعة الاستجابة.",
+  "downloadUrl": "https://github.com/karimelsaid/mohamed-saed/releases/download/v1.0.10/suit-store-update-1.0.10.exe",
+  "sha256": "9526e647e6fe0cc5563ad0e5c35ba77d07555954b3ce65de336882e9850e057b",
+  "fileSizeBytes": 121655943,
   "mandatory": false,
-  "publishedAt": "2026-11-27T16:15:00.000Z"
+  "publishedAt": "2026-11-30T16:06:53.599Z"
 }

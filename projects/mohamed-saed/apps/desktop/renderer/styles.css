@@ -28,6 +28,12 @@
   --shadow-lg: 0 10px 15px -3px rgba(0,0,0,0.25);
 
   --transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+
+  /* Scrollbar Theme Tokens (Default Gold/Dark Accent) */
+  --scrollbar-track: #0B1120;
+  --scrollbar-thumb: rgba(212, 175, 55, 0.35);
+  --scrollbar-thumb-hover: #D4AF37;
+  --scrollbar-thumb-active: #E5C07B;
 }
 
 /* Dark Theme (Default) */
@@ -43,6 +49,10 @@ body.theme-dark {
   --text-muted: #64748B;
   --input-bg: #0F172A;
   --table-stripe: #162032;
+  --scrollbar-track: #0B1120;
+  --scrollbar-thumb: rgba(212, 175, 55, 0.35);
+  --scrollbar-thumb-hover: #D4AF37;
+  --scrollbar-thumb-active: #E5C07B;
 }
 
 /* Force dynamic colors override */
@@ -185,6 +195,10 @@ body.theme-light {
   --text-muted: #94A3B8;
   --input-bg: #F8FAFC;
   --table-stripe: #F8FAFC;
+  --scrollbar-track: #F1F5F9;
+  --scrollbar-thumb: rgba(170, 140, 44, 0.4);
+  --scrollbar-thumb-hover: #AA8C2C;
+  --scrollbar-thumb-active: #8B7222;
 }
 
 /* Global Reset & Base */
@@ -192,6 +206,40 @@ body.theme-light {
   margin: 0;
   padding: 0;
   box-sizing: border-box;
+  scrollbar-width: thin;
+  scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
+}
+
+/* ==========================================================================
+   Global Theme-Matched Scrollbars (All Windows, Modals, Tables & Panels)
+   ========================================================================== */
+::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+
+::-webkit-scrollbar-track {
+  background: var(--scrollbar-track);
+  border-radius: 6px;
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--scrollbar-thumb);
+  border-radius: 6px;
+  border: 1px solid var(--scrollbar-track);
+  transition: background 0.2s ease, border-color 0.2s ease;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--scrollbar-thumb-hover);
+}
+
+::-webkit-scrollbar-thumb:active {
+  background: var(--scrollbar-thumb-active);
+}
+
+::-webkit-scrollbar-corner {
+  background: var(--scrollbar-track);
 }
 
 body {
@@ -332,10 +380,11 @@ body {
 }
 
 .nav-item.active {
-  background: linear-gradient(90deg, rgba(212,175,55,0.15), transparent);
-  color: var(--color-gold-400);
-  border-right: 3px solid var(--color-gold-500);
-  font-weight: 600;
+  background: linear-gradient(90deg, rgba(212,175,55,0.22) 0%, rgba(212,175,55,0.04) 100%) !important;
+  color: var(--color-gold-400) !important;
+  border-right: 4px solid var(--color-gold-500) !important;
+  font-weight: 700 !important;
+  box-shadow: inset 3px 0 10px rgba(212,175,55,0.18) !important;
 }
 
 .sidebar-footer {
@@ -545,6 +594,12 @@ body {
   border-radius: var(--radius-md);
   padding: 20px;
   box-shadow: var(--shadow-sm);
+  overflow-x: hidden !important;
+}
+
+.table-responsive, .table-container, .table-wrapper {
+  overflow-x: hidden !important;
+  width: 100%;
 }
 
 .table-header {
@@ -560,22 +615,25 @@ body {
 }
 
 .app-table {
-  width: 100%;
+  width: 100% !important;
   border-collapse: collapse;
   text-align: right;
+  table-layout: auto;
+  word-break: break-word;
 }
 
 .app-table th {
-  padding: 12px 16px;
+  padding: 10px 12px;
   background-color: var(--input-bg);
   color: var(--text-secondary);
   font-size: var(--font-size-sm);
   font-weight: 600;
   border-bottom: 1px solid var(--border-color);
+  white-space: nowrap;
 }
 
 .app-table td {
-  padding: 14px 16px;
+  padding: 10px 12px;
   font-size: var(--font-size-base);
   border-bottom: 1px solid var(--border-color);
   color: var(--text-primary);
@@ -874,24 +932,27 @@ body {
 .admin-tab-btn {
   background: transparent;
   border: none;
-  border-bottom: 2px solid transparent;
+  border-bottom: 3px solid transparent;
   padding: 10px 18px;
   color: var(--text-secondary);
   font-size: var(--font-size-base);
   font-weight: 600;
   cursor: pointer;
   transition: var(--transition);
+  border-radius: var(--radius-sm) var(--radius-sm) 0 0;
 }
 
 .admin-tab-btn:hover {
   color: var(--text-primary);
   background-color: var(--bg-card-hover);
-  border-radius: var(--radius-sm) var(--radius-sm) 0 0;
 }
 
 .admin-tab-btn.active {
-  color: var(--color-gold-500);
-  border-bottom-color: var(--color-gold-500);
+  background: linear-gradient(180deg, rgba(212, 175, 55, 0.22) 0%, rgba(212, 175, 55, 0.05) 100%) !important;
+  color: var(--color-gold-400) !important;
+  border-bottom: 3px solid var(--color-gold-500) !important;
+  font-weight: 700 !important;
+  box-shadow: inset 0 2px 6px rgba(212, 175, 55, 0.15) !important;
 }
 
 /* ==========================================================================
@@ -1208,8 +1269,12 @@ body {
 }
 
 .reports-tab-btn.active {
-  color: var(--color-gold-500);
-  border-bottom-color: var(--color-gold-500);
+  background: linear-gradient(180deg, rgba(212, 175, 55, 0.22) 0%, rgba(212, 175, 55, 0.05) 100%) !important;
+  color: var(--color-gold-400) !important;
+  border-bottom: 3px solid var(--color-gold-500) !important;
+  font-weight: 700 !important;
+  border-radius: var(--radius-sm) var(--radius-sm) 0 0;
+  box-shadow: inset 0 2px 6px rgba(212, 175, 55, 0.15) !important;
 }
 
 .reports-filter-bar {
@@ -1786,6 +1851,104 @@ body {
   color: var(--color-danger);
   background: rgba(239, 68, 68, 0.1);
 }
+
+/* --- Task Cards & Week Calendar Enhancements --- */
+.btn-cal-day {
+  transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+  user-select: none;
+}
+
+.btn-cal-day:hover {
+  border-color: var(--color-gold-400) !important;
+  background: rgba(212, 175, 55, 0.12) !important;
+  transform: translateY(-1px);
+}
+
+.btn-cal-day.active-cal-day {
+  border-color: #10B981 !important;
+  background: rgba(16, 185, 129, 0.2) !important;
+  box-shadow: 0 0 10px rgba(16, 185, 129, 0.25);
+}
+
+.task-card-horizontal {
+  transition: all 0.18s ease-in-out;
+}
+
+.task-card-horizontal:hover {
+  border-color: rgba(212, 175, 55, 0.4) !important;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.22) !important;
+}
+
+/* Sidebar App Mode Switcher (Rental vs Sale) */
+.nav-mode-switcher-container {
+  padding: 6px 10px;
+  margin: 4px 0 6px 0;
+}
+
+.mode-toggle-pill {
+  display: flex;
+  background: rgba(15, 23, 42, 0.65);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 8px;
+  padding: 3px;
+  gap: 3px;
+}
+
+.btn-mode-toggle {
+  flex: 1;
+  padding: 6px 4px;
+  font-size: 0.8rem;
+  font-weight: 700;
+  border: none;
+  border-radius: 6px;
+  cursor: pointer;
+  background: transparent;
+  color: var(--text-secondary);
+  transition: all 0.22s ease;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+}
+
+.btn-mode-toggle:hover {
+  color: var(--text-primary);
+  background: rgba(255, 255, 255, 0.05);
+}
+
+.btn-mode-toggle.active {
+  background: linear-gradient(135deg, var(--color-gold-500), var(--color-gold-600));
+  color: #0f172a;
+  box-shadow: 0 2px 6px rgba(212, 175, 55, 0.35);
+}
+
+.btn-mode-toggle.active.sale-active {
+  background: linear-gradient(135deg, #10b981, #059669);
+  color: #ffffff;
+  box-shadow: 0 2px 6px rgba(16, 185, 129, 0.35);
+}
+
+.badge-mode-rental {
+  background: rgba(212, 175, 55, 0.15);
+  color: var(--color-gold-400);
+  border: 1px solid rgba(212, 175, 55, 0.3);
+  font-size: 11px;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 4px;
+}
+
+.badge-mode-sale {
+  background: rgba(16, 185, 129, 0.15);
+  color: #10b981;
+  border: 1px solid rgba(16, 185, 129, 0.3);
+  font-size: 11px;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 4px;
+}
+
+
 
 
 

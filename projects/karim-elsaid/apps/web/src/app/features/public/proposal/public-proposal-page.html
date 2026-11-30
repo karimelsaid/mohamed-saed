@@ -1,0 +1,114 @@
+<div class="proposal-page">
+  <header class="proposal-page__top no-print">
+    <a class="proposal-page__brand" routerLink="/">
+      <span class="proposal-page__mark" aria-hidden="true">KE</span>
+      <span class="proposal-page__brand-text">
+        <strong>{{ 'common.brand' | transloco }}</strong>
+        <small>{{ 'common.brandTagline' | transloco }}</small>
+      </span>
+    </a>
+
+    <div class="proposal-page__tools">
+      <app-language-switch />
+
+      <button type="button" class="btn btn--ghost btn--sm" (click)="print()">
+        {{ 'proposalPage.print' | transloco }}
+      </button>
+    </div>
+  </header>
+
+  <main class="proposal-page__main">
+    @if (state() === 'loading') {
+    <section class="state-card">
+      <p class="state-card__loading">{{ 'proposalPage.loading' | transloco }}</p>
+    </section>
+    } @if (state() === 'invalid') {
+    <section class="state-card no-print">
+      <span class="state-card__icon" aria-hidden="true">!</span>
+      <h1>{{ 'proposalPage.invalidTitle' | transloco }}</h1>
+      <p>{{ 'proposalPage.invalidBody' | transloco }}</p>
+      <a class="btn btn--primary" routerLink="/">{{ 'proposalPage.backHome' | transloco }}</a>
+    </section>
+    } @if (state() === 'gone') {
+    <section class="state-card no-print">
+      <span class="state-card__icon" aria-hidden="true">⏳</span>
+      <h1>{{ 'proposalPage.expiredTitle' | transloco }}</h1>
+      <p>{{ 'proposalPage.expiredBody' | transloco }}</p>
+      <a class="btn btn--primary" routerLink="/">{{ 'proposalPage.backHome' | transloco }}</a>
+    </section>
+    } @if (state() === 'error') {
+    <section class="state-card no-print">
+      <span class="state-card__icon" aria-hidden="true">!</span>
+      <h1>{{ 'proposalPage.errorTitle' | transloco }}</h1>
+      <p>{{ 'proposalPage.errorBody' | transloco }}</p>
+      <div class="form-actions state-card__actions">
+        <button type="button" class="btn btn--primary" (click)="load()">
+          {{ 'common.retry' | transloco }}
+        </button>
+        <a class="btn btn--ghost" routerLink="/">{{ 'proposalPage.backHome' | transloco }}</a>
+      </div>
+    </section>
+    } @if (state() === 'accepted') {
+    <section class="accepted-banner no-print">
+      <span class="accepted-banner__icon" aria-hidden="true">✓</span>
+      <div>
+        <h2>{{ 'proposalPage.acceptedTitle' | transloco }}</h2>
+        <p>{{ 'proposalPage.acceptedBody' | transloco }}</p>
+        @if (proposal(); as accepted) {
+        <dl>
+          @if (accepted.acceptedByName) {
+          <div>
+            <dt>{{ 'proposalPage.acceptedBy' | transloco }}</dt>
+            <dd>{{ accepted.acceptedByName }}</dd>
+          </div>
+          } @if (accepted.acceptedAt) {
+          <div>
+            <dt>{{ 'proposalPage.acceptedOn' | transloco }}</dt>
+            <dd>{{ formatDate(accepted.acceptedAt) }}</dd>
+          </div>
+          }
+        </dl>
+        }
+      </div>
+    </section>
+    } @if (proposal(); as p) {
+    <app-proposal-document [proposal]="p" [site]="site()" />
+
+    @if (state() === 'ready') {
+    <section class="accept-card no-print">
+      <div class="accept-card__head">
+        <h2>{{ 'proposalPage.acceptTitle' | transloco }}</h2>
+        <p>{{ 'proposalPage.acceptHint' | transloco }}</p>
+      </div>
+
+      <label class="field accept-card__field">
+        <span>{{ 'proposalPage.name' | transloco }}</span>
+        <input
+          type="text"
+          [formControl]="acceptForm"
+          autocomplete="name"
+          [placeholder]="'proposalPage.namePlaceholder' | transloco"
+        />
+        @if (acceptForm.touched && acceptForm.invalid) {
+        <span class="field__error">{{ 'proposalPage.nameError' | transloco }}</span>
+        }
+      </label>
+
+      @if (acceptError()) {
+      <p class="error-banner" role="alert">{{ 'proposalPage.acceptError' | transloco }}</p>
+      }
+
+      <div class="form-actions">
+        <button type="button" class="btn btn--primary" [disabled]="accepting()" (click)="accept()">
+          {{ (accepting() ? 'proposalPage.accepting' : 'proposalPage.accept') | transloco }}
+        </button>
+      </div>
+    </section>
+    } }
+  </main>
+
+  <footer class="proposal-page__footer no-print">
+    <span>{{ 'common.brand' | transloco }}</span>
+    <a routerLink="/">{{ 'proposalPage.backHome' | transloco }}</a>
+  </footer>
+</div>

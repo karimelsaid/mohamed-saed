@@ -1,0 +1,453 @@
+@if (error() === 'load') {
+<p class="error-banner" role="alert">{{ 'admin.blog.loadError' | transloco }}</p>
+} @if (error() === 'save') {
+<p class="error-banner" role="alert">{{ 'admin.blog.editor.saveError' | transloco }}</p>
+} @if (error() === 'action') {
+<p class="error-banner" role="alert">{{ 'admin.blog.actionError' | transloco }}</p>
+} @if (notice(); as noticeKey) {
+<p class="notice-banner" role="status">{{ noticeKey | transloco }}</p>
+}
+
+<div class="admin-page-head">
+  <div>
+    <a class="editor-back" routerLink="/admin/blog">← {{ 'admin.blog.editor.back' | transloco }}</a>
+    <h1>
+      {{ (isCreate ? 'admin.blog.editor.createTitle' : 'admin.blog.editor.editTitle') | transloco }}
+    </h1>
+    @if (!isCreate) {
+    <p class="editor-status">
+      <span [class]="'badge badge--' + status().toLowerCase()">{{ statusKey() | transloco }}</span>
+      @if (article()?.slug) {
+      <span>/{{ article()?.slug }}</span>
+      }
+    </p>
+    }
+  </div>
+
+  <div class="admin-actions">
+    @if (!isCreate) {
+    <a class="btn btn--ghost btn--sm" [routerLink]="['/blog', article()?.slug]" target="_blank">
+      {{ 'admin.blog.actions.view' | transloco }}
+    </a>
+    } @if (canWrite()) {
+    <button type="button" class="btn btn--primary btn--sm" (click)="save()" [disabled]="saving()">
+      {{ (saving() ? 'admin.blog.editor.saving' : 'admin.blog.editor.save') | transloco }}
+    </button>
+    }
+  </div>
+</div>
+
+<form [formGroup]="form" class="editor-layout">
+  <section class="admin-panel editor-main">
+    <div class="editor-tabs" role="tablist">
+      <button
+        type="button"
+        role="tab"
+        class="editor-tab"
+        [class.editor-tab--active]="tab() === 'ar'"
+        [attr.aria-selected]="tab() === 'ar'"
+        (click)="setTab('ar')"
+      >
+        {{ 'admin.blog.editor.tabAr' | transloco }}
+      </button>
+      <button
+        type="button"
+        role="tab"
+        class="editor-tab"
+        [class.editor-tab--active]="tab() === 'en'"
+        [attr.aria-selected]="tab() === 'en'"
+        (click)="setTab('en')"
+      >
+        {{ 'admin.blog.editor.tabEn' | transloco }}
+      </button>
+    </div>
+
+    <div class="editor-form">
+      <div class="field">
+        <label for="title-ar">
+          {{ (tab() === 'ar' ? 'admin.blog.editor.titleAr' : 'admin.blog.editor.titleEn') |
+          transloco }}
+        </label>
+        <input
+          id="title-ar"
+          type="text"
+          [formControl]="tab() === 'ar' ? form.controls.titleAr : form.controls.titleEn"
+          [dir]="tab() === 'ar' ? 'rtl' : 'ltr'"
+          maxlength="200"
+        />
+        @if (form.controls.titleAr.invalid && form.controls.titleAr.touched ||
+        form.controls.titleEn.invalid && form.controls.titleEn.touched) {
+        <p class="field__error">{{ 'admin.blog.editor.missingTitle' | transloco }}</p>
+        }
+      </div>
+
+      <div class="field">
+        <label for="excerpt">
+          {{ (tab() === 'ar' ? 'admin.blog.editor.excerptAr' : 'admin.blog.editor.excerptEn') |
+          transloco }}
+        </label>
+        <textarea
+          id="excerpt"
+          rows="3"
+          maxlength="1000"
+          [formControl]="tab() === 'ar' ? form.controls.excerptAr : form.controls.excerptEn"
+          [dir]="tab() === 'ar' ? 'rtl' : 'ltr'"
+        ></textarea>
+      </div>
+
+      <div class="field">
+        <label for="content">
+          {{ (tab() === 'ar' ? 'admin.blog.editor.contentAr' : 'admin.blog.editor.contentEn') |
+          transloco }}
+        </label>
+        <textarea
+          id="content"
+          class="editor-content"
+          rows="18"
+          maxlength="120000"
+          [formControl]="tab() === 'ar' ? form.controls.contentAr : form.controls.contentEn"
+          [dir]="tab() === 'ar' ? 'rtl' : 'ltr'"
+        ></textarea>
+        <p class="field__hint">{{ 'admin.blog.editor.contentHint' | transloco }}</p>
+      </div>
+    </div>
+
+    <div class="editor-preview">
+      <div class="editor-preview__head">
+        <h2>{{ 'admin.blog.editor.preview' | transloco }}</h2>
+        <button
+          type="button"
+          class="btn btn--ghost btn--sm"
+          (click)="generatePreview()"
+          [disabled]="previewLoading()"
+        >
+          {{ 'admin.blog.editor.preview' | transloco }}
+        </button>
+      </div>
+
+      @if (previewError()) {
+      <p class="error-banner" role="alert">{{ 'admin.blog.editor.previewError' | transloco }}</p>
+      } @if (previewLoading()) {
+      <p class="editor-preview__empty">{{ 'common.loading' | transloco }}</p>
+      } @else if (previewHtml(); as html) {
+      <article
+        class="prose editor-preview__body"
+        [dir]="tab() === 'ar' ? 'rtl' : 'ltr'"
+        [innerHTML]="html"
+      ></article>
+      } @else {
+      <p class="editor-preview__empty">{{ 'admin.blog.editor.previewEmpty' | transloco }}</p>
+      }
+    </div>
+  </section>
+
+  <aside class="editor-side">
+    <section class="admin-panel">
+      <div class="admin-panel__head">
+        <h2>{{ 'admin.blog.editor.settings' | transloco }}</h2>
+      </div>
+
+      <div class="field">
+        <label for="slug">{{ 'admin.blog.editor.slug' | transloco }}</label>
+        <input id="slug" type="text" formControlName="slug" dir="ltr" maxlength="160" />
+        <p class="field__hint">{{ 'admin.blog.editor.slugHint' | transloco }}</p>
+        @if (form.controls.slug.invalid && form.controls.slug.touched) {
+        <p class="field__error">{{ 'admin.blog.taxonomy.duplicateError' | transloco }}</p>
+        }
+      </div>
+
+      <div class="field">
+        <label for="category">{{ 'admin.blog.editor.categoryLabel' | transloco }}</label>
+        <select id="category" formControlName="categoryId">
+          <option value="">{{ 'admin.blog.editor.noCategory' | transloco }}</option>
+          @for (category of categories(); track category.id) {
+          <option [value]="category.id">
+            {{ language.current() === 'ar' ? category.nameAr : category.nameEn }}
+          </option>
+          }
+        </select>
+      </div>
+
+      <label class="checkbox checkbox--inline">
+        <input type="checkbox" formControlName="featured" />
+        <span>{{ 'admin.blog.editor.featured' | transloco }}</span>
+      </label>
+
+      <div class="field">
+        <span>{{ 'admin.blog.editor.tagsLabel' | transloco }}</span>
+        @if (tags().length) {
+        <div class="tag-picker">
+          @for (tag of tags(); track tag.id) {
+          <button
+            type="button"
+            class="blog-chip"
+            [class.blog-chip--active]="isTagSelected(tag.id)"
+            [attr.aria-pressed]="isTagSelected(tag.id)"
+            (click)="toggleTag(tag.id)"
+          >
+            #{{ language.current() === 'ar' ? tag.nameAr : tag.nameEn }}
+          </button>
+          }
+        </div>
+        } @else {
+        <p class="field__hint">{{ 'admin.blog.editor.noTags' | transloco }}</p>
+        }
+      </div>
+
+      <div class="field">
+        <span>{{ 'admin.blog.editor.coverLabel' | transloco }}</span>
+        @if (coverUrl(); as url) {
+        <div class="editor-cover">
+          <img [src]="url" [alt]="'admin.blog.editor.coverLabel' | transloco" />
+          <div class="editor-cover__actions">
+            <button type="button" class="btn btn--ghost btn--xs" (click)="openPicker()">
+              {{ 'admin.blog.editor.chooseCover' | transloco }}
+            </button>
+            <button type="button" class="btn btn--ghost btn--xs" (click)="removeCover()">
+              {{ 'admin.blog.editor.removeCover' | transloco }}
+            </button>
+          </div>
+        </div>
+        } @else {
+        <button type="button" class="btn btn--ghost btn--sm" (click)="openPicker()">
+          {{ 'admin.blog.editor.chooseCover' | transloco }}
+        </button>
+        }
+      </div>
+    </section>
+
+    @if (!isCreate && canWrite()) {
+    <section class="admin-panel">
+      <div class="admin-panel__head">
+        <h2>{{ 'admin.blog.columns.status' | transloco }}</h2>
+      </div>
+
+      <div class="editor-actions">
+        @if (status() === 'PUBLISHED') {
+        <button
+          type="button"
+          class="btn btn--secondary btn--sm"
+          (click)="unpublish()"
+          [disabled]="actionBusy()"
+        >
+          {{ 'admin.blog.editor.unpublish' | transloco }}
+        </button>
+        } @else if (status() !== 'ARCHIVED') {
+        <button
+          type="button"
+          class="btn btn--primary btn--sm"
+          (click)="publish()"
+          [disabled]="actionBusy()"
+        >
+          {{ 'admin.blog.editor.publish' | transloco }}
+        </button>
+        } @if (status() === 'SCHEDULED') {
+        <button
+          type="button"
+          class="btn btn--secondary btn--sm"
+          (click)="unpublish()"
+          [disabled]="actionBusy()"
+        >
+          {{ 'admin.blog.editor.cancelSchedule' | transloco }}
+        </button>
+        } @if (status() !== 'ARCHIVED') {
+        <button type="button" class="btn btn--ghost btn--sm" (click)="toggleSchedule()">
+          {{ 'admin.blog.editor.schedule' | transloco }}
+        </button>
+        <button
+          type="button"
+          class="btn btn--ghost btn--sm"
+          (click)="archive()"
+          [disabled]="actionBusy()"
+        >
+          {{ 'admin.blog.editor.archive' | transloco }}
+        </button>
+        }
+      </div>
+
+      @if (scheduleOpen()) {
+      <div class="field editor-schedule">
+        <label for="scheduled-for">{{ 'admin.blog.editor.scheduleLabel' | transloco }}</label>
+        <input id="scheduled-for" type="datetime-local" formControlName="scheduledFor" />
+        <p class="field__hint">{{ 'admin.blog.editor.scheduleHint' | transloco }}</p>
+        <button
+          type="button"
+          class="btn btn--primary btn--sm"
+          (click)="submitSchedule()"
+          [disabled]="actionBusy()"
+        >
+          {{ 'admin.blog.editor.schedule' | transloco }}
+        </button>
+      </div>
+      } @if (scheduledLabel(); as label) {
+      <p class="meta-hint">{{ label }}</p>
+      }
+    </section>
+
+    <section class="admin-panel">
+      <div class="admin-panel__head">
+        <h2>{{ 'admin.blog.editor.previewLinkTitle' | transloco }}</h2>
+      </div>
+      <p class="field__hint">{{ 'admin.blog.editor.previewLinkHint' | transloco }}</p>
+      <button
+        type="button"
+        class="btn btn--secondary btn--sm"
+        (click)="createPreviewLink()"
+        [disabled]="actionBusy()"
+      >
+        {{ 'admin.blog.editor.createPreviewLink' | transloco }}
+      </button>
+      @if (previewToken(); as link) {
+      <div class="preview-link">
+        <input type="text" readonly [value]="link" dir="ltr" />
+        <button type="button" class="btn btn--ghost btn--sm" (click)="copyPreviewLink()">
+          {{ 'admin.blog.editor.copy' | transloco }}
+        </button>
+      </div>
+      }
+    </section>
+    }
+
+    <section class="admin-panel">
+      <div class="admin-panel__head">
+        <h2>{{ 'admin.blog.editor.seoTitle' | transloco }}</h2>
+      </div>
+
+      <div class="field">
+        <label for="seo-title-ar">{{ 'admin.blog.editor.seoTitleAr' | transloco }}</label>
+        <input
+          id="seo-title-ar"
+          type="text"
+          formControlName="seoTitleAr"
+          dir="rtl"
+          maxlength="200"
+        />
+      </div>
+      <div class="field">
+        <label for="seo-title-en">{{ 'admin.blog.editor.seoTitleEn' | transloco }}</label>
+        <input
+          id="seo-title-en"
+          type="text"
+          formControlName="seoTitleEn"
+          dir="ltr"
+          maxlength="200"
+        />
+      </div>
+      <div class="field">
+        <label for="seo-desc-ar">{{ 'admin.blog.editor.seoDescriptionAr' | transloco }}</label>
+        <textarea
+          id="seo-desc-ar"
+          rows="2"
+          formControlName="seoDescriptionAr"
+          dir="rtl"
+          maxlength="320"
+        ></textarea>
+      </div>
+      <div class="field">
+        <label for="seo-desc-en">{{ 'admin.blog.editor.seoDescriptionEn' | transloco }}</label>
+        <textarea
+          id="seo-desc-en"
+          rows="2"
+          formControlName="seoDescriptionEn"
+          dir="ltr"
+          maxlength="320"
+        ></textarea>
+      </div>
+    </section>
+
+    @if (!isCreate) {
+    <section class="admin-panel">
+      <div class="admin-panel__head">
+        <h2>{{ 'admin.blog.editor.revisionsTitle' | transloco }}</h2>
+      </div>
+      @if (revisions().length) {
+      <ul class="revision-list">
+        @for (revision of revisions(); track revision.id) {
+        <li>
+          <div>
+            <strong>{{ revisionLabel(revision) }}</strong>
+            <small>{{ 'admin.blog.statuses.' + revision.status | transloco }}</small>
+          </div>
+          @if (canWrite()) {
+          <button
+            type="button"
+            class="btn btn--ghost btn--xs"
+            (click)="restoreRevision(revision)"
+            [disabled]="actionBusy()"
+          >
+            {{ 'admin.blog.editor.restore' | transloco }}
+          </button>
+          }
+        </li>
+        }
+      </ul>
+      } @else {
+      <p class="field__hint">{{ 'admin.blog.editor.revisionsEmpty' | transloco }}</p>
+      }
+    </section>
+
+    @if (canDelete()) {
+    <section class="admin-panel">
+      @if (confirmDelete()) {
+      <p>{{ 'admin.blog.editor.confirmDelete' | transloco }}</p>
+      <div class="editor-actions">
+        <button type="button" class="btn btn--danger btn--sm" (click)="deleteArticle()">
+          {{ 'admin.blog.editor.delete' | transloco }}
+        </button>
+        <button type="button" class="btn btn--ghost btn--sm" (click)="confirmDelete.set(false)">
+          {{ 'admin.blog.taxonomy.cancel' | transloco }}
+        </button>
+      </div>
+      } @else {
+      <button type="button" class="btn btn--ghost btn--sm" (click)="confirmDelete.set(true)">
+        {{ 'admin.blog.editor.delete' | transloco }}
+      </button>
+      }
+    </section>
+    } }
+  </aside>
+</form>
+
+@if (pickerOpen()) {
+<button
+  type="button"
+  class="drawer-backdrop"
+  [attr.aria-label]="'admin.blog.editor.close' | transloco"
+  (click)="closePicker()"
+></button>
+<div
+  class="media-picker"
+  role="dialog"
+  aria-modal="true"
+  [attr.aria-label]="'admin.blog.editor.pickerTitle' | transloco"
+>
+  <div class="media-picker__head">
+    <h2>{{ 'admin.blog.editor.pickerTitle' | transloco }}</h2>
+    <button type="button" class="btn btn--ghost btn--sm" (click)="closePicker()">
+      {{ 'admin.blog.editor.close' | transloco }}
+    </button>
+  </div>
+
+  <label class="btn btn--secondary btn--sm media-picker__upload">
+    {{ (uploading() ? 'admin.media.uploading' : 'admin.media.upload') | transloco }}
+    <input
+      type="file"
+      accept="image/jpeg,image/png,image/webp,image/avif"
+      (change)="uploadCover($event)"
+      hidden
+    />
+  </label>
+
+  @if (media().length) {
+  <div class="media-picker__grid">
+    @for (item of media(); track item.id) {
+    <button type="button" class="media-picker__item" (click)="selectCover(item)">
+      <img [src]="item.url" [alt]="mediaLabel(item)" loading="lazy" />
+    </button>
+    }
+  </div>
+  } @else {
+  <p class="field__hint">{{ 'admin.blog.editor.pickerEmpty' | transloco }}</p>
+  }
+</div>
+}

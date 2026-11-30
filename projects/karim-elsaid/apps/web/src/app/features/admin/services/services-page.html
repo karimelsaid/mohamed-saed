@@ -1,0 +1,434 @@
+<div class="admin-page-head">
+  <div>
+    <p>{{ 'admin.servicesPage.subtitle' | transloco }}</p>
+  </div>
+
+  <button type="button" class="btn btn--secondary btn--sm" (click)="load()">
+    {{ 'admin.servicesPage.refresh' | transloco }}
+  </button>
+</div>
+
+@if (error() === 'load') {
+<p class="error-banner" role="alert">{{ 'admin.servicesPage.loadError' | transloco }}</p>
+} @if (error() === 'save') {
+<p class="error-banner" role="alert">{{ 'admin.servicesPage.saveError' | transloco }}</p>
+} @if (error() === 'price') {
+<p class="error-banner" role="alert">{{ 'admin.proposals.builder.invalidAmount' | transloco }}</p>
+} @if (notice(); as noticeKey) {
+<p class="notice-banner" role="status">{{ noticeKey | transloco }}</p>
+}
+
+<div class="admin-grid admin-grid--equal">
+  <section class="admin-panel">
+    <div class="admin-panel__head">
+      <div>
+        <h2>{{ 'admin.servicesPage.servicesTitle' | transloco }}</h2>
+        <p>{{ services().length }}</p>
+      </div>
+
+      <button
+        type="button"
+        class="btn btn--secondary btn--sm"
+        [disabled]="!canWrite()"
+        (click)="newService()"
+      >
+        {{ 'admin.servicesPage.newService' | transloco }}
+      </button>
+    </div>
+
+    <div class="table-scroll">
+      <table class="catalogue-table" [attr.aria-busy]="loading()">
+        <thead>
+          <tr>
+            <th scope="col">{{ 'admin.servicesPage.fields.titleAr' | transloco }}</th>
+            <th scope="col">{{ 'admin.servicesPage.fields.slug' | transloco }}</th>
+            <th scope="col">{{ 'admin.servicesPage.fields.isPublished' | transloco }}</th>
+            <th scope="col">{{ 'admin.servicesPage.fields.sortOrder' | transloco }}</th>
+            <th scope="col">
+              <span class="visually-hidden">{{ 'common.edit' | transloco }}</span>
+            </th>
+          </tr>
+        </thead>
+
+        <tbody>
+          @for (service of services(); track service.id) {
+          <tr>
+            <td>
+              <span class="cell-identity">
+                <strong>{{ service.titleAr }}</strong>
+                <small>{{ service.titleEn }}</small>
+              </span>
+            </td>
+            <td><code>{{ service.slug }}</code></td>
+            <td>
+              <span
+                class="badge"
+                [class.badge--active]="service.isPublished"
+                [class.badge--draft]="!service.isPublished"
+              >
+                {{ (service.isPublished ? 'admin.servicesPage.published' :
+                'admin.servicesPage.draft') | transloco }}
+              </span>
+            </td>
+            <td class="numeric">{{ service.sortOrder }}</td>
+            <td>
+              <div class="admin-actions">
+                <button
+                  type="button"
+                  class="btn btn--ghost btn--sm"
+                  [disabled]="!canWrite()"
+                  (click)="editService(service)"
+                >
+                  {{ 'common.edit' | transloco }}
+                </button>
+
+                @if (removeServiceId() === service.id) {
+                <button
+                  type="button"
+                  class="btn btn--danger btn--sm"
+                  (click)="removeService(service.id)"
+                >
+                  {{ 'common.delete' | transloco }}
+                </button>
+                <button
+                  type="button"
+                  class="btn btn--ghost btn--sm"
+                  (click)="confirmRemoveService(service.id)"
+                >
+                  {{ 'common.cancel' | transloco }}
+                </button>
+                } @else if (canAdmin()) {
+                <button
+                  type="button"
+                  class="btn btn--ghost btn--sm"
+                  (click)="confirmRemoveService(service.id)"
+                >
+                  {{ 'common.delete' | transloco }}
+                </button>
+                }
+              </div>
+            </td>
+          </tr>
+          } @empty {
+          <tr>
+            <td colspan="5" class="table-empty">
+              {{ 'admin.servicesPage.emptyServices' | transloco }}
+            </td>
+          </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+
+    <form class="admin-form" [formGroup]="serviceForm" (ngSubmit)="saveService()" novalidate>
+      <h3>
+        {{ (editingServiceId() ? 'admin.servicesPage.editService' : 'admin.servicesPage.newService'
+        ) | transloco }}
+      </h3>
+
+      <div class="field-grid">
+        <label class="field">
+          <span>{{ 'admin.servicesPage.fields.slug' | transloco }}</span>
+          <input type="text" formControlName="slug" autocomplete="off" />
+          @if (serviceForm.controls.slug.touched && serviceForm.controls.slug.invalid) {
+          <span class="field__error">{{ 'form.errors.required' | transloco }}</span>
+          }
+        </label>
+
+        <label class="field">
+          <span>{{ 'admin.servicesPage.fields.icon' | transloco }}</span>
+          <input type="text" formControlName="icon" autocomplete="off" />
+        </label>
+
+        <label class="field">
+          <span>{{ 'admin.servicesPage.fields.titleAr' | transloco }}</span>
+          <input type="text" formControlName="titleAr" dir="rtl" />
+          @if (serviceForm.controls.titleAr.touched && serviceForm.controls.titleAr.invalid) {
+          <span class="field__error">{{ 'form.errors.required' | transloco }}</span>
+          }
+        </label>
+
+        <label class="field">
+          <span>{{ 'admin.servicesPage.fields.titleEn' | transloco }}</span>
+          <input type="text" formControlName="titleEn" dir="ltr" />
+          @if (serviceForm.controls.titleEn.touched && serviceForm.controls.titleEn.invalid) {
+          <span class="field__error">{{ 'form.errors.required' | transloco }}</span>
+          }
+        </label>
+
+        <label class="field">
+          <span>{{ 'admin.servicesPage.fields.descriptionAr' | transloco }}</span>
+          <textarea formControlName="descriptionAr" dir="rtl" rows="2"></textarea>
+          @if (serviceForm.controls.descriptionAr.touched &&
+          serviceForm.controls.descriptionAr.invalid) {
+          <span class="field__error">{{ 'form.errors.required' | transloco }}</span>
+          }
+        </label>
+
+        <label class="field">
+          <span>{{ 'admin.servicesPage.fields.descriptionEn' | transloco }}</span>
+          <textarea formControlName="descriptionEn" dir="ltr" rows="2"></textarea>
+          @if (serviceForm.controls.descriptionEn.touched &&
+          serviceForm.controls.descriptionEn.invalid) {
+          <span class="field__error">{{ 'form.errors.required' | transloco }}</span>
+          }
+        </label>
+
+        <label class="field">
+          <span>{{ 'admin.servicesPage.fields.detailsAr' | transloco }}</span>
+          <textarea formControlName="detailsAr" dir="rtl" rows="3"></textarea>
+        </label>
+
+        <label class="field">
+          <span>{{ 'admin.servicesPage.fields.detailsEn' | transloco }}</span>
+          <textarea formControlName="detailsEn" dir="ltr" rows="3"></textarea>
+        </label>
+
+        <label class="field">
+          <span>{{ 'admin.servicesPage.fields.sortOrder' | transloco }}</span>
+          <input type="number" formControlName="sortOrder" min="0" step="1" />
+        </label>
+      </div>
+
+      <label class="checkbox checkbox--inline">
+        <input type="checkbox" formControlName="isPublished" />
+        {{ 'admin.servicesPage.fields.isPublished' | transloco }}
+      </label>
+
+      <div class="form-actions">
+        <button
+          type="submit"
+          class="btn btn--primary btn--sm"
+          [disabled]="!canWrite() || savingService()"
+        >
+          {{ (savingService() ? 'admin.servicesPage.actions.saving' :
+          'admin.servicesPage.actions.save') | transloco }}
+        </button>
+        <button type="button" class="btn btn--ghost btn--sm" (click)="newService()">
+          {{ 'common.cancel' | transloco }}
+        </button>
+      </div>
+    </form>
+  </section>
+
+  <section class="admin-panel">
+    <div class="admin-panel__head">
+      <div>
+        <h2>{{ 'admin.servicesPage.pricingTitle' | transloco }}</h2>
+        <p>{{ plans().length }}</p>
+      </div>
+
+      <button
+        type="button"
+        class="btn btn--secondary btn--sm"
+        [disabled]="!canWrite()"
+        (click)="newPlan()"
+      >
+        {{ 'admin.servicesPage.newPlan' | transloco }}
+      </button>
+    </div>
+
+    <div class="table-scroll">
+      <table class="catalogue-table">
+        <thead>
+          <tr>
+            <th scope="col">{{ 'admin.servicesPage.fields.nameAr' | transloco }}</th>
+            <th scope="col">{{ 'admin.servicesPage.fields.price' | transloco }}</th>
+            <th scope="col">{{ 'admin.servicesPage.fields.isPublished' | transloco }}</th>
+            <th scope="col">
+              <span class="visually-hidden">{{ 'common.edit' | transloco }}</span>
+            </th>
+          </tr>
+        </thead>
+
+        <tbody>
+          @for (plan of plans(); track plan.id) {
+          <tr>
+            <td>
+              <span class="cell-identity">
+                <strong>{{ plan.nameAr }}</strong>
+                <small>{{ plan.nameEn }}</small>
+              </span>
+            </td>
+            <td class="numeric">{{ priceLabel(plan) }}</td>
+            <td>
+              <span
+                class="badge"
+                [class.badge--active]="plan.isPublished"
+                [class.badge--draft]="!plan.isPublished"
+              >
+                {{ (plan.isPublished ? 'admin.servicesPage.published' : 'admin.servicesPage.draft')
+                | transloco }}
+              </span>
+            </td>
+            <td>
+              <div class="admin-actions">
+                <button
+                  type="button"
+                  class="btn btn--ghost btn--sm"
+                  [disabled]="!canWrite()"
+                  (click)="editPlan(plan)"
+                >
+                  {{ 'common.edit' | transloco }}
+                </button>
+
+                @if (removePlanId() === plan.id) {
+                <button type="button" class="btn btn--danger btn--sm" (click)="removePlan(plan.id)">
+                  {{ 'common.delete' | transloco }}
+                </button>
+                <button
+                  type="button"
+                  class="btn btn--ghost btn--sm"
+                  (click)="confirmRemovePlan(plan.id)"
+                >
+                  {{ 'common.cancel' | transloco }}
+                </button>
+                } @else if (canAdmin()) {
+                <button
+                  type="button"
+                  class="btn btn--ghost btn--sm"
+                  (click)="confirmRemovePlan(plan.id)"
+                >
+                  {{ 'common.delete' | transloco }}
+                </button>
+                }
+              </div>
+            </td>
+          </tr>
+          } @empty {
+          <tr>
+            <td colspan="4" class="table-empty">
+              {{ 'admin.servicesPage.emptyPricing' | transloco }}
+            </td>
+          </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+
+    <form class="admin-form" [formGroup]="pricingForm" (ngSubmit)="savePlan()" novalidate>
+      <h3>
+        {{ (editingPlanId() ? 'admin.servicesPage.editPlan' : 'admin.servicesPage.newPlan') |
+        transloco }}
+      </h3>
+
+      <div class="field-grid">
+        <label class="field">
+          <span>{{ 'admin.servicesPage.fields.slug' | transloco }}</span>
+          <input type="text" formControlName="slug" autocomplete="off" />
+          @if (pricingForm.controls.slug.touched && pricingForm.controls.slug.invalid) {
+          <span class="field__error">{{ 'form.errors.required' | transloco }}</span>
+          }
+        </label>
+
+        <label class="field">
+          <span>{{ 'admin.servicesPage.fields.sortOrder' | transloco }}</span>
+          <input type="number" formControlName="sortOrder" min="0" step="1" />
+        </label>
+
+        <label class="field">
+          <span>{{ 'admin.servicesPage.fields.nameAr' | transloco }}</span>
+          <input type="text" formControlName="nameAr" dir="rtl" />
+          @if (pricingForm.controls.nameAr.touched && pricingForm.controls.nameAr.invalid) {
+          <span class="field__error">{{ 'form.errors.required' | transloco }}</span>
+          }
+        </label>
+
+        <label class="field">
+          <span>{{ 'admin.servicesPage.fields.nameEn' | transloco }}</span>
+          <input type="text" formControlName="nameEn" dir="ltr" />
+          @if (pricingForm.controls.nameEn.touched && pricingForm.controls.nameEn.invalid) {
+          <span class="field__error">{{ 'form.errors.required' | transloco }}</span>
+          }
+        </label>
+
+        <label class="field">
+          <span>{{ 'admin.servicesPage.fields.descriptionAr' | transloco }}</span>
+          <textarea formControlName="descriptionAr" dir="rtl" rows="2"></textarea>
+          @if (pricingForm.controls.descriptionAr.touched &&
+          pricingForm.controls.descriptionAr.invalid) {
+          <span class="field__error">{{ 'form.errors.required' | transloco }}</span>
+          }
+        </label>
+
+        <label class="field">
+          <span>{{ 'admin.servicesPage.fields.descriptionEn' | transloco }}</span>
+          <textarea formControlName="descriptionEn" dir="ltr" rows="2"></textarea>
+          @if (pricingForm.controls.descriptionEn.touched &&
+          pricingForm.controls.descriptionEn.invalid) {
+          <span class="field__error">{{ 'form.errors.required' | transloco }}</span>
+          }
+        </label>
+
+        <label class="field">
+          <span>{{ 'admin.servicesPage.fields.price' | transloco }}</span>
+          <input type="text" inputmode="decimal" formControlName="price" />
+          <span class="field__hint">{{ 'admin.servicesPage.fields.priceHint' | transloco }}</span>
+        </label>
+
+        <label class="field">
+          <span>{{ 'admin.servicesPage.fields.billingPeriod' | transloco }}</span>
+          <select formControlName="billingPeriod">
+            @for (period of periods; track period) {
+            <option [value]="period">{{ periodKey(period) | transloco }}</option>
+            }
+          </select>
+        </label>
+      </div>
+
+      <div class="form-toggles">
+        <label class="checkbox checkbox--inline">
+          <input type="checkbox" formControlName="isPublished" />
+          {{ 'admin.servicesPage.fields.isPublished' | transloco }}
+        </label>
+        <label class="checkbox checkbox--inline">
+          <input type="checkbox" formControlName="isFeatured" />
+          {{ 'admin.servicesPage.fields.featured' | transloco }}
+        </label>
+      </div>
+
+      <div class="feature-block" formArrayName="features">
+        <div class="admin-panel__head">
+          <h3>{{ 'admin.servicesPage.fields.features' | transloco }}</h3>
+          <button type="button" class="btn btn--secondary btn--sm" (click)="addFeature()">
+            {{ 'admin.servicesPage.actions.addFeature' | transloco }}
+          </button>
+        </div>
+
+        @for (feature of featureRows.controls; track feature; let index = $index) {
+        <div class="feature-row" [formGroupName]="index">
+          <label class="field">
+            <span>{{ 'admin.servicesPage.fields.featureAr' | transloco }}</span>
+            <input type="text" formControlName="labelAr" dir="rtl" />
+          </label>
+          <label class="field">
+            <span>{{ 'admin.servicesPage.fields.featureEn' | transloco }}</span>
+            <input type="text" formControlName="labelEn" dir="ltr" />
+          </label>
+          <label class="checkbox checkbox--inline">
+            <input type="checkbox" formControlName="isIncluded" />
+            {{ 'admin.servicesPage.fields.included' | transloco }}
+          </label>
+          <button type="button" class="btn btn--ghost btn--sm" (click)="removeFeature(index)">
+            {{ 'admin.servicesPage.actions.removeFeature' | transloco }}
+          </button>
+        </div>
+        }
+      </div>
+
+      <div class="form-actions">
+        <button
+          type="submit"
+          class="btn btn--primary btn--sm"
+          [disabled]="!canWrite() || savingPlan()"
+        >
+          {{ (savingPlan() ? 'admin.servicesPage.actions.saving' :
+          'admin.servicesPage.actions.save') | transloco }}
+        </button>
+        <button type="button" class="btn btn--ghost btn--sm" (click)="newPlan()">
+          {{ 'common.cancel' | transloco }}
+        </button>
+      </div>
+    </form>
+  </section>
+</div>

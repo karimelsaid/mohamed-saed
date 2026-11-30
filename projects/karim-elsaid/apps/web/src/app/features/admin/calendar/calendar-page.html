@@ -1,0 +1,295 @@
+<div class="admin-page-head">
+  <div>
+    <h1>{{ 'admin.calendar.title' | transloco }}</h1>
+    <p>{{ 'admin.calendar.subtitle' | transloco }}</p>
+  </div>
+
+  <div class="admin-actions">
+    <a class="btn btn--ghost btn--sm" routerLink="/admin/tasks">
+      {{ 'admin.calendar.openTasks' | transloco }}
+    </a>
+    <button type="button" class="btn btn--secondary btn--sm" (click)="load()">
+      {{ 'admin.calendar.refresh' | transloco }}
+    </button>
+    @if (canWrite()) {
+    <button type="button" class="btn btn--primary btn--sm" (click)="openCreate()">
+      {{ 'admin.calendar.newEvent' | transloco }}
+    </button>
+    }
+  </div>
+</div>
+
+@if (error() === 'load') {
+<p class="error-banner" role="alert">{{ 'admin.calendar.loadError' | transloco }}</p>
+} @if (error() === 'save') {
+<p class="error-banner" role="alert">{{ 'admin.calendar.saveError' | transloco }}</p>
+} @if (notice(); as noticeKey) {
+<p class="notice-banner" role="status">{{ noticeKey | transloco }}</p>
+}
+
+<section class="calendar-panel" [attr.aria-busy]="loading()">
+  <header class="calendar-toolbar">
+    <div class="calendar-nav">
+      <button
+        type="button"
+        class="btn btn--ghost btn--sm"
+        [attr.aria-label]="'admin.calendar.previous' | transloco"
+        (click)="previousMonth()"
+      >
+        ‹
+      </button>
+      <h2>{{ monthLabel() }}</h2>
+      <button
+        type="button"
+        class="btn btn--ghost btn--sm"
+        [attr.aria-label]="'admin.calendar.next' | transloco"
+        (click)="nextMonth()"
+      >
+        ›
+      </button>
+      <button type="button" class="btn btn--secondary btn--sm" (click)="goToday()">
+        {{ 'admin.calendar.today' | transloco }}
+      </button>
+    </div>
+
+    <div class="calendar-legend" aria-hidden="true">
+      <span class="legend-dot legend-dot--meeting"></span>
+      <span>{{ 'admin.calendar.types.MEETING' | transloco }}</span>
+      <span class="legend-dot legend-dot--deadline"></span>
+      <span>{{ 'admin.calendar.types.DEADLINE' | transloco }}</span>
+      <span class="legend-dot legend-dot--task"></span>
+      <span>{{ 'admin.calendar.taskBadge' | transloco }}</span>
+    </div>
+  </header>
+
+  <div class="calendar-weekdays">
+    @for (weekday of weekdays(); track $index) {
+    <span>{{ weekday }}</span>
+    }
+  </div>
+
+  <div class="calendar-grid">
+    @for (day of days(); track day.key) {
+    <div
+      class="cal-day"
+      [class.cal-day--muted]="!day.inMonth"
+      [class.cal-day--today]="day.isToday"
+      [class.cal-day--selected]="selectedKey() === day.key"
+      tabindex="0"
+      role="button"
+      (click)="selectDay(day)"
+      (keydown.enter)="selectDay(day)"
+    >
+      <span class="cal-day__number">{{ day.dayNumber }}</span>
+
+      <div class="cal-day__items">
+        @for (item of day.items; track item.kind + item.id) {
+        <button
+          type="button"
+          [class]="
+            'cal-item cal-item--' +
+            item.type.toLowerCase() +
+            (item.kind === 'task' ? ' cal-item--task' : '') +
+            (item.overdue ? ' cal-item--overdue' : '')
+          "
+          (click)="$event.stopPropagation(); openItem(item)"
+        >
+          @if (itemTime(item); as time) {
+          <span class="cal-item__time">{{ time }}</span>
+          }
+          <span class="cal-item__title">{{ itemTitle(item) }}</span>
+        </button>
+        } @if (day.extra) {
+        <span class="cal-day__more">+{{ day.extra }}</span>
+        }
+      </div>
+    </div>
+    }
+  </div>
+</section>
+
+<section class="admin-panel day-panel">
+  <header class="day-panel__head">
+    <div>
+      <h2>{{ selectedLabel() }}</h2>
+      <p>{{ 'admin.calendar.dayItems' | transloco }}</p>
+    </div>
+    @if (canWrite()) {
+    <button type="button" class="btn btn--secondary btn--sm" (click)="openCreate()">
+      {{ 'admin.calendar.newEvent' | transloco }}
+    </button>
+    }
+  </header>
+
+  @if (loading()) {
+  <p class="admin-panel__note">{{ 'common.loading' | transloco }}</p>
+  } @else if (selectedItems().length === 0) {
+  <p class="admin-panel__note">{{ 'admin.calendar.emptyDay' | transloco }}</p>
+  } @else {
+  <ul class="day-list">
+    @for (item of selectedItems(); track item.kind + item.id) {
+    <li>
+      <button
+        type="button"
+        [class]="'day-item' + (item.overdue ? ' day-item--overdue' : '')"
+        (click)="openItem(item)"
+      >
+        <span
+          [class]="
+            'day-item__type day-item__type--' + item.type.toLowerCase()
+          "
+        >
+          {{ itemTypeKey(item) | transloco }}
+        </span>
+
+        <span class="day-item__body">
+          <strong>{{ itemTitle(item) }}</strong>
+          <small>
+            @if (itemTime(item); as time) { {{ time }} · } @if (item.event?.client; as client) { {{
+            clientName(client) }} · } @if (item.event?.project; as project) { {{
+            projectName(project) }} · } @if (item.task?.client; as client) { {{ clientName(client)
+            }} · } @if (item.task?.project; as project) { {{ projectName(project) }} }
+          </small>
+        </span>
+
+        <span class="day-item__edit">
+          {{ (item.kind === 'event' ? 'common.edit' : 'admin.calendar.openTask') | transloco }}
+        </span>
+      </button>
+    </li>
+    }
+  </ul>
+  }
+</section>
+
+@if (editorOpen()) {
+<div class="drawer-backdrop" (click)="closeEditor()" aria-hidden="true"></div>
+
+<aside
+  class="calendar-drawer"
+  role="dialog"
+  aria-modal="true"
+  [attr.aria-label]="(editingId() ? 'admin.calendar.editEvent' : 'admin.calendar.newEvent') | transloco"
+>
+  <header class="calendar-drawer__head">
+    <div>
+      <h2>
+        {{ (editingId() ? 'admin.calendar.editEvent' : 'admin.calendar.newEvent') | transloco }}
+      </h2>
+    </div>
+
+    <button type="button" class="btn btn--ghost btn--sm" (click)="closeEditor()">
+      {{ 'common.close' | transloco }}
+    </button>
+  </header>
+
+  <form class="calendar-form" [formGroup]="form" (ngSubmit)="save()" novalidate>
+    <div class="field-grid">
+      <label class="field">
+        <span>{{ 'admin.calendar.form.titleAr' | transloco }}</span>
+        <input type="text" formControlName="titleAr" dir="rtl" />
+        @if (form.controls.titleAr.touched && form.controls.titleAr.invalid) {
+        <span class="field__error">{{ 'form.errors.required' | transloco }}</span>
+        }
+      </label>
+
+      <label class="field">
+        <span>{{ 'admin.calendar.form.titleEn' | transloco }}</span>
+        <input type="text" formControlName="titleEn" dir="ltr" />
+        @if (form.controls.titleEn.touched && form.controls.titleEn.invalid) {
+        <span class="field__error">{{ 'form.errors.required' | transloco }}</span>
+        }
+      </label>
+    </div>
+
+    <label class="field">
+      <span>{{ 'admin.calendar.form.type' | transloco }}</span>
+      <select formControlName="type">
+        @for (type of eventTypes; track type) {
+        <option [value]="type">{{ typeKey(type) | transloco }}</option>
+        }
+      </select>
+    </label>
+
+    <div class="field-grid">
+      <label class="field">
+        <span>{{ 'admin.calendar.form.startsAt' | transloco }}</span>
+        <input type="datetime-local" formControlName="startsAt" />
+        @if (form.controls.startsAt.touched && form.controls.startsAt.invalid) {
+        <span class="field__error">{{ 'form.errors.required' | transloco }}</span>
+        }
+      </label>
+
+      <label class="field">
+        <span>{{ 'admin.calendar.form.endsAt' | transloco }}</span>
+        <input type="datetime-local" formControlName="endsAt" />
+      </label>
+    </div>
+
+    <label class="check-field">
+      <input type="checkbox" formControlName="allDay" />
+      <span>{{ 'admin.calendar.form.allDay' | transloco }}</span>
+    </label>
+
+    <label class="field">
+      <span>{{ 'admin.calendar.form.location' | transloco }}</span>
+      <input type="text" formControlName="location" />
+    </label>
+
+    <label class="field">
+      <span>{{ 'admin.calendar.form.client' | transloco }}</span>
+      <select formControlName="clientId">
+        <option value="">{{ 'admin.calendar.form.none' | transloco }}</option>
+        @for (client of clients(); track client.id) {
+        <option [value]="client.id">
+          {{ client.name }}{{ client.company ? ' — ' + client.company : '' }}
+        </option>
+        }
+      </select>
+    </label>
+
+    <label class="field">
+      <span>{{ 'admin.calendar.form.project' | transloco }}</span>
+      <select formControlName="projectId">
+        <option value="">{{ 'admin.calendar.form.none' | transloco }}</option>
+        @for (project of projects(); track project.id) {
+        <option [value]="project.id">{{ project.code }} — {{ projectName(project) }}</option>
+        }
+      </select>
+    </label>
+
+    <label class="field">
+      <span>{{ 'admin.calendar.form.descriptionAr' | transloco }}</span>
+      <textarea formControlName="descriptionAr" rows="2" dir="rtl"></textarea>
+    </label>
+
+    <label class="field">
+      <span>{{ 'admin.calendar.form.descriptionEn' | transloco }}</span>
+      <textarea formControlName="descriptionEn" rows="2" dir="ltr"></textarea>
+    </label>
+
+    <div class="calendar-form__actions">
+      <button type="submit" class="btn btn--primary btn--sm" [disabled]="saving() || !canWrite()">
+        {{ (saving() ? 'admin.calendar.form.saving' : 'admin.calendar.form.save') | transloco }}
+      </button>
+      <button type="button" class="btn btn--ghost btn--sm" (click)="closeEditor()">
+        {{ 'common.cancel' | transloco }}
+      </button>
+
+      @if (editingId()) { @if (canDelete()) { @if (confirmDeleteId() === editingId()) {
+      <button type="button" class="btn btn--danger btn--sm" (click)="deleteEvent()">
+        {{ 'admin.calendar.form.confirmDelete' | transloco }}
+      </button>
+      } @else {
+      <button
+        type="button"
+        class="btn btn--ghost btn--sm"
+        (click)="confirmDeleteId.set(editingId())"
+      >
+        {{ 'common.delete' | transloco }}
+      </button>
+      } } }
+    </div>
+  </form>
+</aside>
+}

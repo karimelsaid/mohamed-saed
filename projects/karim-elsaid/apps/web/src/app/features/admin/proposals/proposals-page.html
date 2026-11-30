@@ -1,0 +1,124 @@
+<div class="admin-page-head">
+  <p>{{ 'admin.proposals.subtitle' | transloco }}</p>
+
+  <div class="admin-actions">
+    <button type="button" class="btn btn--secondary btn--sm" (click)="load()">
+      {{ 'admin.proposals.refresh' | transloco }}
+    </button>
+    <a class="btn btn--primary btn--sm" routerLink="/admin/proposals/new">
+      {{ 'admin.proposals.newProposal' | transloco }}
+    </a>
+  </div>
+</div>
+
+@if (error()) {
+<p class="error-banner" role="alert">{{ 'admin.proposals.loadError' | transloco }}</p>
+}
+
+<div class="admin-toolbar">
+  <input
+    type="search"
+    [formControl]="search"
+    [attr.aria-label]="'admin.proposals.searchPlaceholder' | transloco"
+    [placeholder]="'admin.proposals.searchPlaceholder' | transloco"
+  />
+
+  <select
+    [formControl]="statusFilter"
+    [attr.aria-label]="'admin.proposals.statusLabel' | transloco"
+  >
+    <option value="">{{ 'admin.proposals.filterAll' | transloco }}</option>
+    @for (status of statuses; track status) {
+    <option [value]="status">{{ statusKey(status) | transloco }}</option>
+    }
+  </select>
+
+  @if (hasFilters()) {
+  <button type="button" class="btn btn--ghost btn--sm" (click)="clearFilters()">
+    {{ 'admin.leads.filters.clear' | transloco }}
+  </button>
+  }
+</div>
+
+<div class="table-panel" [attr.aria-busy]="loading()">
+  <div class="table-scroll">
+    <table>
+      <thead>
+        <tr>
+          <th scope="col">{{ 'admin.proposals.table.number' | transloco }}</th>
+          <th scope="col">{{ 'admin.proposals.table.client' | transloco }}</th>
+          <th scope="col">{{ 'admin.proposals.table.title' | transloco }}</th>
+          <th scope="col">{{ 'admin.proposals.table.status' | transloco }}</th>
+          <th scope="col">{{ 'admin.proposals.table.total' | transloco }}</th>
+          <th scope="col">{{ 'admin.proposals.table.validUntil' | transloco }}</th>
+          <th scope="col">{{ 'admin.proposals.table.project' | transloco }}</th>
+        </tr>
+      </thead>
+
+      <tbody>
+        @for (proposal of proposals(); track proposal.id) {
+        <tr tabindex="0" (click)="open(proposal)" (keydown.enter)="open(proposal)">
+          <td class="proposal-number">{{ proposal.number }}</td>
+          <td>
+            <span class="cell-identity">
+              <strong>{{ proposal.client.name }}</strong>
+              @if (proposal.client.company) {
+              <small>{{ proposal.client.company }}</small>
+              }
+            </span>
+          </td>
+          <td>
+            <span class="cell-identity">
+              <strong>{{ proposal.titleAr }}</strong>
+              <small>{{ proposal.titleEn }}</small>
+            </span>
+          </td>
+          <td>
+            <span [class]="'badge badge--' + statusClass(proposal.status)">
+              {{ statusKey(proposal.status) | transloco }}
+            </span>
+          </td>
+          <td class="cell-nowrap">{{ totalLabel(proposal) }}</td>
+          <td class="cell-nowrap">{{ formatDate(proposal.validUntil) }}</td>
+          <td class="cell-nowrap">
+            @if (proposal.project) {
+            <code>{{ proposal.project.code }}</code>
+            } @else {
+            <span class="text-muted">—</span>
+            }
+          </td>
+        </tr>
+        } @empty {
+        <tr>
+          <td colspan="7" class="table-empty">{{ 'admin.proposals.empty' | transloco }}</td>
+        </tr>
+        }
+      </tbody>
+    </table>
+  </div>
+
+  <div class="pagination">
+    <button
+      type="button"
+      class="btn btn--secondary btn--sm"
+      [disabled]="page() <= 1"
+      (click)="goToPage(page() - 1)"
+    >
+      {{ 'admin.leads.previous' | transloco }}
+    </button>
+
+    <span>
+      {{ 'admin.leads.page' | transloco }} {{ page() }} {{ 'admin.leads.of' | transloco }} {{
+      totalPages() }} — {{ total() }}
+    </span>
+
+    <button
+      type="button"
+      class="btn btn--secondary btn--sm"
+      [disabled]="page() >= totalPages()"
+      (click)="goToPage(page() + 1)"
+    >
+      {{ 'admin.leads.next' | transloco }}
+    </button>
+  </div>
+</div>

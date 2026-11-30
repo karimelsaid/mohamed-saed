@@ -1,0 +1,205 @@
+<div class="admin-page-head">
+  <div>
+    <h1>{{ 'admin.media.title' | transloco }}</h1>
+    <p>{{ 'admin.media.subtitle' | transloco }}</p>
+  </div>
+
+  <div class="admin-actions">
+    <button type="button" class="btn btn--ghost btn--sm" (click)="reload()">
+      {{ 'admin.blog.refresh' | transloco }}
+    </button>
+    @if (canWrite()) {
+    <label class="btn btn--primary btn--sm media-upload">
+      {{ (uploading() ? 'admin.media.uploading' : 'admin.media.upload') | transloco }}
+      <input
+        type="file"
+        accept="image/jpeg,image/png,image/webp,image/avif"
+        multiple
+        hidden
+        [disabled]="uploading()"
+        (change)="upload($event)"
+      />
+    </label>
+    }
+  </div>
+</div>
+
+@if (error() === 'load') {
+<p class="error-banner" role="alert">{{ 'admin.media.loadError' | transloco }}</p>
+} @if (error() === 'upload') {
+<p class="error-banner" role="alert">{{ 'admin.media.uploadError' | transloco }}</p>
+} @if (error() === 'save') {
+<p class="error-banner" role="alert">{{ 'admin.media.saveError' | transloco }}</p>
+} @if (notice(); as noticeKey) {
+<p class="notice-banner" role="status">{{ noticeKey | transloco }}</p>
+}
+
+<div class="admin-toolbar">
+  <input
+    type="search"
+    [formControl]="search"
+    [attr.aria-label]="'admin.media.searchPlaceholder' | transloco"
+    [placeholder]="'admin.media.searchPlaceholder' | transloco"
+  />
+
+  @if (search.value) {
+  <button type="button" class="btn btn--ghost btn--sm" (click)="search.setValue('')">
+    {{ 'blog.clear' | transloco }}
+  </button>
+  }
+
+  <span class="admin-toolbar__count">{{ total() }}</span>
+</div>
+
+@if (loading() && !items().length) {
+<p class="media-empty">{{ 'common.loading' | transloco }}</p>
+} @else if (!items().length) {
+<p class="media-empty">{{ 'admin.media.empty' | transloco }}</p>
+} @else {
+<div class="media-grid">
+  @for (item of items(); track item.id) {
+  <article class="media-card" [class.is-busy]="deletingId() === item.id">
+    <div class="media-card__thumb">
+      <img [src]="item.url" [alt]="label(item)" loading="lazy" />
+    </div>
+
+    <div class="media-card__body">
+      <strong class="media-card__name" [title]="item.originalName">{{ item.originalName }}</strong>
+
+      <div class="media-card__meta">
+        @if (dimensions(item)) {
+        <span
+          >{{ 'admin.media.dimensions' | transloco: { width: item.width, height: item.height }
+          }}</span
+        >
+        }
+        <span>{{ 'admin.media.sizeKb' | transloco: { size: sizeKb(item) } }}</span>
+        <span>{{ createdLabel(item) }}</span>
+      </div>
+
+      <p class="media-card__usage" [class.media-card__usage--used]="item.usageCount">
+        @if (item.usageCount) { {{ 'admin.media.usage' | transloco: { count: item.usageCount } }} }
+        @else { {{ 'admin.media.usageNone' | transloco }} }
+      </p>
+
+      @if (editingId() === item.id) {
+      <form
+        class="media-card__form"
+        [formGroup]="editForm"
+        (submit)="$event.preventDefault(); saveEdit(item)"
+      >
+        <div class="field">
+          <label for="media-alt-ar-{{ item.id }}">{{ 'admin.media.altAr' | transloco }}</label>
+          <input
+            id="media-alt-ar-{{ item.id }}"
+            type="text"
+            formControlName="altAr"
+            dir="rtl"
+            maxlength="300"
+          />
+        </div>
+        <div class="field">
+          <label for="media-alt-en-{{ item.id }}">{{ 'admin.media.altEn' | transloco }}</label>
+          <input
+            id="media-alt-en-{{ item.id }}"
+            type="text"
+            formControlName="altEn"
+            dir="ltr"
+            maxlength="300"
+          />
+        </div>
+        <div class="field">
+          <label for="media-caption-ar-{{ item.id }}"
+            >{{ 'admin.media.captionAr' | transloco }}</label
+          >
+          <textarea
+            id="media-caption-ar-{{ item.id }}"
+            rows="2"
+            formControlName="captionAr"
+            dir="rtl"
+            maxlength="600"
+          ></textarea>
+        </div>
+        <div class="field">
+          <label for="media-caption-en-{{ item.id }}"
+            >{{ 'admin.media.captionEn' | transloco }}</label
+          >
+          <textarea
+            id="media-caption-en-{{ item.id }}"
+            rows="2"
+            formControlName="captionEn"
+            dir="ltr"
+            maxlength="600"
+          ></textarea>
+        </div>
+
+        <div class="media-card__actions">
+          <button
+            type="submit"
+            class="btn btn--primary btn--xs"
+            [disabled]="savingId() === item.id"
+          >
+            {{ 'admin.media.save' | transloco }}
+          </button>
+          <button type="button" class="btn btn--ghost btn--xs" (click)="cancelEdit()">
+            {{ 'admin.media.cancel' | transloco }}
+          </button>
+        </div>
+      </form>
+      } @else { @if (label(item) !== item.originalName) {
+      <p class="media-card__alt">{{ label(item) }}</p>
+      }
+
+      <div class="media-card__actions">
+        @if (canWrite()) {
+        <button type="button" class="btn btn--ghost btn--xs" (click)="startEdit(item)">
+          {{ 'admin.media.edit' | transloco }}
+        </button>
+        }
+        <button type="button" class="btn btn--ghost btn--xs" (click)="copyUrl(item)">
+          {{ 'admin.media.copyUrl' | transloco }}
+        </button>
+        @if (canDelete()) { @if (confirmId() === item.id) {
+        <button
+          type="button"
+          class="btn btn--danger btn--xs"
+          [disabled]="deletingId() === item.id"
+          (click)="remove(item)"
+        >
+          {{ 'admin.media.confirmDelete' | transloco }}
+        </button>
+        <button type="button" class="btn btn--ghost btn--xs" (click)="cancelDelete()">
+          {{ 'admin.media.cancel' | transloco }}
+        </button>
+        } @else {
+        <button type="button" class="btn btn--ghost btn--xs" (click)="askDelete(item)">
+          {{ 'admin.media.delete' | transloco }}
+        </button>
+        } }
+      </div>
+      }
+    </div>
+  </article>
+  }
+</div>
+} @if (totalPages() > 1) {
+<div class="pagination">
+  <button
+    type="button"
+    class="btn btn--ghost btn--sm"
+    [disabled]="page() <= 1"
+    (click)="goToPage(page() - 1)"
+  >
+    {{ 'blog.previous' | transloco }}
+  </button>
+  <span>{{ 'blog.page' | transloco: { page: page(), total: totalPages() } }}</span>
+  <button
+    type="button"
+    class="btn btn--ghost btn--sm"
+    [disabled]="page() >= totalPages()"
+    (click)="goToPage(page() + 1)"
+  >
+    {{ 'blog.next' | transloco }}
+  </button>
+</div>
+}

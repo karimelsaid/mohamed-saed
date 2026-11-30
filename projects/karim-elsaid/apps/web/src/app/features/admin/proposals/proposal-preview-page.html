@@ -1,0 +1,25 @@
+<div class="preview">
+  <header class="preview__bar no-print">
+    <a class="btn btn--ghost btn--sm" [routerLink]="['/admin/proposals', id]">
+      {{ 'common.back' | transloco }}
+    </a>
+
+    <div class="preview__actions">
+      <app-language-switch />
+
+      <button type="button" class="btn btn--primary btn--sm" (click)="print()">
+        {{ 'proposalPage.print' | transloco }}
+      </button>
+    </div>
+  </header>
+
+  @if (loading()) {
+  <p class="preview__note no-print">{{ 'common.loading' | transloco }}</p>
+  } @if (error()) {
+  <p class="preview__error no-print" role="alert">
+    {{ 'admin.proposals.detail.loadError' | transloco }}
+  </p>
+  } @if (proposal(); as proposal) {
+  <app-proposal-document [proposal]="proposal" [site]="site()" />
+  }
+</div>

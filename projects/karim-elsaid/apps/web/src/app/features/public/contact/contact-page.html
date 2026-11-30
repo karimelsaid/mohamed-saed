@@ -1,0 +1,229 @@
+<section class="page-hero">
+  <div class="container page-hero__inner">
+    <div>
+      <span class="eyebrow">{{ 'contact.eyebrow' | transloco }}</span>
+      <h1>{{ 'contact.title' | transloco }}</h1>
+      <p class="page-hero__lead">{{ 'contact.description' | transloco }}</p>
+    </div>
+
+    @if (site; as profile) {
+    <aside class="page-hero__aside">
+      <dl>
+        <div>
+          <dt>{{ 'common.email' | transloco }}</dt>
+          <dd>{{ profile.email }}</dd>
+        </div>
+        @if (profile.phone) {
+        <div>
+          <dt>{{ 'common.phone' | transloco }}</dt>
+          <dd>{{ profile.phone }}</dd>
+        </div>
+        }
+        <div>
+          <dt>{{ 'common.location' | transloco }}</dt>
+          <dd>{{ text(profile.locationAr, profile.locationEn) }}</dd>
+        </div>
+        <div>
+          <dt>{{ 'common.available' | transloco }}</dt>
+          <dd>{{ text(profile.availabilityAr, profile.availabilityEn) }}</dd>
+        </div>
+      </dl>
+    </aside>
+    }
+  </div>
+</section>
+
+<section class="page-body">
+  <div class="container contact-layout">
+    <div class="form-panel">
+      @if (success()) {
+      <div class="success-panel" role="status">
+        <span class="success-panel__mark" aria-hidden="true">✓</span>
+        <h2>{{ 'form.successTitle' | transloco }}</h2>
+        <p>{{ 'form.successBody' | transloco }}</p>
+        <button type="button" class="btn btn--secondary" (click)="sendAnother()">
+          {{ 'form.sendAnother' | transloco }}
+        </button>
+      </div>
+      } @else {
+      <h2 class="form-panel__title">{{ 'contact.formTitle' | transloco }}</h2>
+
+      @if (data.error) {
+      <p class="error-banner" role="alert">{{ 'common.error' | transloco }}</p>
+      } @if (errorKey(); as key) {
+      <p class="error-banner" role="alert">{{ key | transloco }}</p>
+      }
+
+      <form class="form" [formGroup]="form" (ngSubmit)="submit()" novalidate>
+        <div class="form-row">
+          <div class="field">
+            <label for="contact-name">{{ 'form.name' | transloco }}</label>
+            <input
+              id="contact-name"
+              type="text"
+              formControlName="name"
+              autocomplete="name"
+              [placeholder]="'form.namePlaceholder' | transloco"
+              [attr.aria-invalid]="invalid('name')"
+              [attr.aria-describedby]="invalid('name') ? 'contact-name-error' : null"
+            />
+            @if (fieldError('name'); as key) {
+            <span id="contact-name-error" class="field__error">{{ key | transloco }}</span>
+            }
+          </div>
+
+          <div class="field">
+            <label for="contact-email">{{ 'form.email' | transloco }}</label>
+            <input
+              id="contact-email"
+              type="email"
+              formControlName="email"
+              autocomplete="email"
+              [placeholder]="'form.emailPlaceholder' | transloco"
+              [attr.aria-invalid]="invalid('email')"
+              [attr.aria-describedby]="invalid('email') ? 'contact-email-error' : null"
+            />
+            @if (fieldError('email'); as key) {
+            <span id="contact-email-error" class="field__error">{{ key | transloco }}</span>
+            }
+          </div>
+        </div>
+
+        <div class="form-row">
+          <div class="field">
+            <label for="contact-phone">{{ 'form.phoneOptional' | transloco }}</label>
+            <input
+              id="contact-phone"
+              type="tel"
+              formControlName="phone"
+              autocomplete="tel"
+              [placeholder]="'form.phonePlaceholder' | transloco"
+              [attr.aria-invalid]="invalid('phone')"
+            />
+            @if (fieldError('phone'); as key) {
+            <span class="field__error">{{ key | transloco }}</span>
+            }
+          </div>
+
+          <div class="field">
+            <label for="contact-company">{{ 'form.companyOptional' | transloco }}</label>
+            <input
+              id="contact-company"
+              type="text"
+              formControlName="company"
+              autocomplete="organization"
+              [placeholder]="'form.companyPlaceholder' | transloco"
+              [attr.aria-invalid]="invalid('company')"
+            />
+            @if (fieldError('company'); as key) {
+            <span class="field__error">{{ key | transloco }}</span>
+            }
+          </div>
+        </div>
+
+        <div class="form-row">
+          <div class="field">
+            <label for="contact-project-type">{{ 'form.projectType' | transloco }}</label>
+            <select id="contact-project-type" formControlName="projectType">
+              <option value="">{{ 'form.projectTypePlaceholder' | transloco }}</option>
+              @for (service of services(); track service.slug) {
+              <option [value]="service.slug">{{ service.title }}</option>
+              }
+              <option value="other">{{ 'form.projectTypeOther' | transloco }}</option>
+            </select>
+          </div>
+
+          <div class="field">
+            <label for="contact-budget">{{ 'form.budgetOptional' | transloco }}</label>
+            <input
+              id="contact-budget"
+              type="text"
+              inputmode="decimal"
+              formControlName="budget"
+              [placeholder]="'form.budgetPlaceholder' | transloco"
+              [attr.aria-invalid]="invalid('budget')"
+              [attr.aria-describedby]="'contact-budget-hint'"
+            />
+            <span id="contact-budget-hint" class="field__hint">
+              {{ 'form.budgetHint' | transloco }}
+            </span>
+            @if (fieldError('budget'); as key) {
+            <span class="field__error">{{ key | transloco }}</span>
+            }
+          </div>
+        </div>
+
+        <div class="field">
+          <label for="contact-message">{{ 'form.message' | transloco }}</label>
+          <textarea
+            id="contact-message"
+            formControlName="message"
+            rows="6"
+            [placeholder]="'form.messagePlaceholder' | transloco"
+            [attr.aria-invalid]="invalid('message')"
+            [attr.aria-describedby]="invalid('message') ? 'contact-message-error' : null"
+          ></textarea>
+          @if (fieldError('message'); as key) {
+          <span id="contact-message-error" class="field__error">{{ key | transloco }}</span>
+          }
+        </div>
+
+        <div class="field">
+          <label class="checkbox" for="contact-consent">
+            <input id="contact-consent" type="checkbox" formControlName="consent" />
+            <span>{{ 'form.consent' | transloco }}</span>
+          </label>
+          @if (fieldError('consent'); as key) {
+          <span class="field__error">{{ key | transloco }}</span>
+          }
+        </div>
+
+        <div class="honeypot" aria-hidden="true">
+          <label for="contact-website">{{ 'form.honeypot' | transloco }}</label>
+          <input
+            id="contact-website"
+            type="text"
+            formControlName="website"
+            tabindex="-1"
+            autocomplete="off"
+          />
+        </div>
+
+        <div class="form-actions">
+          <button type="submit" class="btn btn--primary" [disabled]="submitting()">
+            {{ (submitting() ? 'form.submitting' : 'form.submit') | transloco }}
+          </button>
+          <small>{{ 'contact.responseTime' | transloco }}</small>
+        </div>
+      </form>
+      }
+    </div>
+
+    <aside class="contact-aside">
+      <h2>{{ 'contact.details' | transloco }}</h2>
+
+      @if (site; as profile) {
+      <ul class="contact-list">
+        <li>
+          <span>{{ 'common.email' | transloco }}</span>
+          <a [href]="'mailto:' + profile.email">{{ profile.email }}</a>
+        </li>
+        @if (profile.phone) {
+        <li>
+          <span>{{ 'common.phone' | transloco }}</span>
+          <a [href]="'tel:' + profile.phone">{{ profile.phone }}</a>
+        </li>
+        }
+        <li>
+          <span>{{ 'common.location' | transloco }}</span>
+          <strong>{{ text(profile.locationAr, profile.locationEn) }}</strong>
+        </li>
+      </ul>
+      } @else {
+      <p class="text-muted">{{ 'common.error' | transloco }}</p>
+      }
+
+      <p class="contact-aside__note">{{ 'home.contact.note' | transloco }}</p>
+    </aside>
+  </div>
+</section>

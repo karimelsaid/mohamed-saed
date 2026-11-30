@@ -1,0 +1,395 @@
+@if (loading() && !project()) {
+<p class="admin-panel__note">{{ 'common.loading' | transloco }}</p>
+} @if (error() === 'load' && !project()) {
+<p class="error-banner" role="alert">{{ 'admin.delivery.detail.loadError' | transloco }}</p>
+<a class="btn btn--secondary btn--sm" routerLink="/admin/delivery">
+  {{ 'admin.delivery.title' | transloco }}
+</a>
+} @if (project(); as p) {
+<div class="admin-page-head">
+  <div>
+    <div class="detail-heading">
+      <span class="detail-number">{{ p.code }}</span>
+      <span [class]="'badge badge--' + statusClass(p.status)">
+        {{ statusKey(p.status) | transloco }}
+      </span>
+    </div>
+
+    <h1>{{ name(p.nameAr, p.nameEn) }}</h1>
+    <p>{{ p.client.company ? p.client.name + ' — ' + p.client.company : p.client.name }}</p>
+  </div>
+
+  <div class="admin-actions">
+    <a class="btn btn--ghost btn--sm" routerLink="/admin/delivery">
+      {{ 'admin.delivery.title' | transloco }}
+    </a>
+
+    @if (canAdmin()) { @if (confirmArchive()) {
+    <button
+      type="button"
+      class="btn btn--danger btn--sm"
+      [disabled]="busy() === 'archive'"
+      (click)="archive()"
+    >
+      {{ (busy() === 'archive' ? 'admin.delivery.detail.archiving' : 'admin.delivery.detail.archive'
+      ) | transloco }}
+    </button>
+    <button type="button" class="btn btn--ghost btn--sm" (click)="confirmArchive.set(false)">
+      {{ 'common.cancel' | transloco }}
+    </button>
+    } @else {
+    <button type="button" class="btn btn--ghost btn--sm" (click)="confirmArchive.set(true)">
+      {{ 'admin.delivery.detail.archive' | transloco }}
+    </button>
+    } }
+  </div>
+</div>
+
+@if (error() === 'save') {
+<p class="error-banner" role="alert">{{ 'admin.delivery.detail.saveError' | transloco }}</p>
+} @if (error() === 'action') {
+<p class="error-banner" role="alert">{{ 'admin.proposals.detail.actionsError' | transloco }}</p>
+} @if (notice()) {
+<p class="notice-banner" role="status">{{ 'admin.delivery.detail.saved' | transloco }}</p>
+} @if (confirmArchive()) {
+<p class="confirm-note">{{ 'admin.delivery.detail.confirmArchive' | transloco }}</p>
+}
+
+<div class="admin-grid">
+  <div class="detail-main">
+    <section class="admin-panel">
+      <div class="admin-panel__head">
+        <h2>{{ 'admin.proposals.detail.overview' | transloco }}</h2>
+      </div>
+
+      <form [formGroup]="projectForm" (ngSubmit)="save()" novalidate>
+        <fieldset class="form-fieldset" [disabled]="!canWrite()">
+          <div class="field-grid">
+            <label class="field">
+              <span>{{ 'admin.delivery.detail.nameAr' | transloco }}</span>
+              <input type="text" formControlName="nameAr" dir="rtl" />
+            </label>
+
+            <label class="field">
+              <span>{{ 'admin.delivery.detail.nameEn' | transloco }}</span>
+              <input type="text" formControlName="nameEn" dir="ltr" />
+            </label>
+
+            <label class="field">
+              <span>{{ 'admin.delivery.detail.status' | transloco }}</span>
+              <select formControlName="status">
+                @for (status of statuses; track status) {
+                <option [value]="status">{{ statusKey(status) | transloco }}</option>
+                }
+              </select>
+            </label>
+
+            <label class="field">
+              <span>{{ 'admin.delivery.detail.budget' | transloco }}</span>
+              <input type="text" inputmode="decimal" formControlName="budget" />
+            </label>
+
+            <label class="field">
+              <span>{{ 'admin.delivery.detail.currency' | transloco }}</span>
+              <input type="text" formControlName="currency" maxlength="3" dir="ltr" />
+            </label>
+
+            <label class="field">
+              <span>{{ 'admin.delivery.detail.startAt' | transloco }}</span>
+              <input type="date" formControlName="startAt" />
+            </label>
+
+            <label class="field">
+              <span>{{ 'admin.delivery.detail.dueAt' | transloco }}</span>
+              <input type="date" formControlName="dueAt" />
+            </label>
+          </div>
+
+          <label class="field">
+            <span>{{ 'admin.delivery.detail.descriptionAr' | transloco }}</span>
+            <textarea formControlName="descriptionAr" dir="rtl" rows="3"></textarea>
+          </label>
+
+          <label class="field">
+            <span>{{ 'admin.delivery.detail.descriptionEn' | transloco }}</span>
+            <textarea formControlName="descriptionEn" dir="ltr" rows="3"></textarea>
+          </label>
+        </fieldset>
+
+        <div class="form-actions">
+          <button
+            type="submit"
+            class="btn btn--primary btn--sm"
+            [disabled]="!canWrite() || saving()"
+          >
+            {{ (saving() ? 'admin.delivery.detail.saving' : 'admin.delivery.detail.save') |
+            transloco }}
+          </button>
+        </div>
+      </form>
+    </section>
+
+    <section class="admin-panel">
+      <div class="admin-panel__head">
+        <h2>{{ 'admin.delivery.detail.milestones' | transloco }}</h2>
+        <span class="panel-count">{{ progress().completed }} / {{ progress().total }}</span>
+      </div>
+
+      @if (p.milestones.length === 0) {
+      <p class="detail-side__text">{{ 'admin.delivery.detail.milestoneEmpty' | transloco }}</p>
+      } @else {
+      <ul class="milestone-list">
+        @for (milestone of p.milestones; track milestone.id) {
+        <li class="milestone-item">
+          <div class="milestone-item__main">
+            <strong>{{ name(milestone.titleAr, milestone.titleEn) }}</strong>
+            <small>
+              {{ 'admin.delivery.detail.milestoneDue' | transloco }}: {{ formatDate(milestone.dueAt)
+              }}
+            </small>
+          </div>
+
+          <select
+            class="milestone-item__status"
+            [value]="milestone.status"
+            [disabled]="!canWrite() || busy() === 'milestone'"
+            [attr.aria-label]="'admin.delivery.detail.milestoneStatus' | transloco"
+            (change)="changeMilestoneStatus(milestone, $any($event.target).value)"
+          >
+            @for (status of milestoneStatuses; track status) {
+            <option [value]="status">{{ milestoneStatusKey(status) | transloco }}</option>
+            }
+          </select>
+
+          @if (canAdmin()) { @if (confirmMilestoneId() === milestone.id) {
+          <button
+            type="button"
+            class="btn btn--danger btn--sm"
+            [disabled]="busy() === 'milestone'"
+            (click)="removeMilestone(milestone.id)"
+          >
+            {{ 'common.delete' | transloco }}
+          </button>
+          <button
+            type="button"
+            class="btn btn--ghost btn--sm"
+            (click)="confirmMilestoneId.set(null)"
+          >
+            {{ 'common.cancel' | transloco }}
+          </button>
+          } @else {
+          <button
+            type="button"
+            class="btn btn--ghost btn--sm"
+            (click)="confirmMilestoneId.set(milestone.id)"
+          >
+            {{ 'admin.delivery.detail.removeMilestone' | transloco }}
+          </button>
+          } }
+        </li>
+        }
+      </ul>
+      <p class="confirm-note" [hidden]="!confirmMilestoneId()">
+        {{ 'admin.delivery.detail.confirmRemoveMilestone' | transloco }}
+      </p>
+      }
+
+      <form class="inline-form" [formGroup]="milestoneForm" (ngSubmit)="addMilestone()" novalidate>
+        <label class="field">
+          <span>{{ 'admin.delivery.detail.milestoneTitleAr' | transloco }}</span>
+          <input type="text" formControlName="titleAr" dir="rtl" />
+        </label>
+
+        <label class="field">
+          <span>{{ 'admin.delivery.detail.milestoneTitleEn' | transloco }}</span>
+          <input type="text" formControlName="titleEn" dir="ltr" />
+        </label>
+
+        <label class="field">
+          <span>{{ 'admin.delivery.detail.milestoneDue' | transloco }}</span>
+          <input type="date" formControlName="dueAt" />
+        </label>
+
+        <button
+          type="submit"
+          class="btn btn--secondary btn--sm"
+          [disabled]="!canWrite() || busy() === 'milestone'"
+        >
+          {{ 'admin.delivery.detail.addMilestone' | transloco }}
+        </button>
+      </form>
+    </section>
+
+    <section class="admin-panel">
+      <div class="admin-panel__head">
+        <h2>{{ 'admin.delivery.detail.files' | transloco }}</h2>
+      </div>
+
+      @if (p.files.length === 0) {
+      <p class="detail-side__text">{{ 'admin.delivery.detail.fileEmpty' | transloco }}</p>
+      } @else {
+      <ul class="file-list">
+        @for (file of p.files; track file.id) {
+        <li class="file-item">
+          <div class="file-item__main">
+            <strong>{{ name(file.labelAr, file.labelEn) }}</strong>
+            <a [href]="file.url" target="_blank" rel="noopener noreferrer">{{ file.url }}</a>
+          </div>
+
+          <a
+            class="btn btn--ghost btn--sm"
+            [href]="file.url"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            {{ 'admin.delivery.detail.openFile' | transloco }}
+          </a>
+
+          @if (canAdmin()) { @if (confirmFileId() === file.id) {
+          <button
+            type="button"
+            class="btn btn--danger btn--sm"
+            [disabled]="busy() === 'file'"
+            (click)="removeFile(file.id)"
+          >
+            {{ 'common.delete' | transloco }}
+          </button>
+          <button type="button" class="btn btn--ghost btn--sm" (click)="confirmFileId.set(null)">
+            {{ 'common.cancel' | transloco }}
+          </button>
+          } @else {
+          <button type="button" class="btn btn--ghost btn--sm" (click)="confirmFileId.set(file.id)">
+            {{ 'admin.delivery.detail.removeFile' | transloco }}
+          </button>
+          } }
+        </li>
+        }
+      </ul>
+      <p class="confirm-note" [hidden]="!confirmFileId()">
+        {{ 'admin.delivery.detail.confirmRemoveFile' | transloco }}
+      </p>
+      }
+
+      <form class="inline-form" [formGroup]="fileForm" (ngSubmit)="addFile()" novalidate>
+        <label class="field">
+          <span>{{ 'admin.delivery.detail.fileLabelAr' | transloco }}</span>
+          <input type="text" formControlName="labelAr" dir="rtl" />
+        </label>
+
+        <label class="field">
+          <span>{{ 'admin.delivery.detail.fileLabelEn' | transloco }}</span>
+          <input type="text" formControlName="labelEn" dir="ltr" />
+        </label>
+
+        <label class="field">
+          <span>{{ 'admin.delivery.detail.fileUrl' | transloco }}</span>
+          <input type="url" formControlName="url" dir="ltr" placeholder="https://" />
+        </label>
+
+        <button
+          type="submit"
+          class="btn btn--secondary btn--sm"
+          [disabled]="!canWrite() || busy() === 'file'"
+        >
+          {{ 'admin.delivery.detail.addFile' | transloco }}
+        </button>
+      </form>
+    </section>
+  </div>
+
+  <aside class="detail-side">
+    <section class="admin-panel">
+      <div class="admin-panel__head">
+        <h2>{{ 'admin.delivery.detail.progress' | transloco }}</h2>
+      </div>
+
+      <div class="progress">
+        <div
+          class="progress__bar"
+          role="progressbar"
+          [attr.aria-valuenow]="progress().percent"
+          aria-valuemin="0"
+          aria-valuemax="100"
+        >
+          <span [style.inline-size.%]="progress().percent"></span>
+        </div>
+        <p class="progress__label">{{ progress().percent }}%</p>
+      </div>
+    </section>
+
+    <section class="admin-panel">
+      <div class="admin-panel__head">
+        <h2>{{ 'admin.delivery.detail.client' | transloco }}</h2>
+      </div>
+
+      <dl class="meta-list">
+        <div>
+          <dt>{{ 'admin.delivery.detail.client' | transloco }}</dt>
+          <dd>{{ p.client.name }}</dd>
+        </div>
+        @if (p.client.company) {
+        <div>
+          <dt>{{ 'admin.proposals.table.client' | transloco }}</dt>
+          <dd>{{ p.client.company }}</dd>
+        </div>
+        }
+
+        <div>
+          <dt>{{ 'admin.delivery.detail.budget' | transloco }}</dt>
+          <dd>{{ money(p.budgetMinor, p.currency) }}</dd>
+        </div>
+
+        <div>
+          <dt>{{ 'admin.delivery.detail.startAt' | transloco }}</dt>
+          <dd>{{ formatDate(p.startAt) }}</dd>
+        </div>
+
+        <div>
+          <dt>{{ 'admin.delivery.detail.dueAt' | transloco }}</dt>
+          <dd>{{ formatDate(p.dueAt) }}</dd>
+        </div>
+
+        @if (p.completedAt) {
+        <div>
+          <dt>{{ 'admin.delivery.detail.completedAt' | transloco }}</dt>
+          <dd>{{ formatDate(p.completedAt) }}</dd>
+        </div>
+        } @if (p.proposal) {
+        <div>
+          <dt>{{ 'admin.delivery.detail.proposal' | transloco }}</dt>
+          <dd>
+            <a class="meta-link" [routerLink]="['/admin/proposals', p.proposal.id]">
+              {{ p.proposal.number }}
+            </a>
+          </dd>
+        </div>
+        }
+      </dl>
+    </section>
+
+    <section class="admin-panel">
+      <div class="admin-panel__head">
+        <h2>{{ 'admin.delivery.detail.timeline' | transloco }}</h2>
+      </div>
+
+      @if (p.timeline.length === 0) {
+      <p class="detail-side__text">{{ 'admin.delivery.detail.timelineEmpty' | transloco }}</p>
+      } @else {
+      <ol class="timeline">
+        @for (entry of p.timeline; track entry.id) {
+        <li>
+          <div class="timeline__head">
+            <strong>{{ timelineKey(entry.action) | transloco }}</strong>
+            <time>{{ formatDateTime(entry.createdAt) }}</time>
+          </div>
+          @if (timelineActor(entry); as actor) {
+          <p class="timeline__body">{{ actor }}</p>
+          }
+        </li>
+        }
+      </ol>
+      }
+    </section>
+  </aside>
+</div>
+}

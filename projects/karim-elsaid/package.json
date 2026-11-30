@@ -1,0 +1,35 @@
+{
+  "name": "karim-platform",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Karim Elsaid personal business platform: public brand site, CRM, and business management.",
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "dev": "concurrently -k -n web,api -c cyan,green \"npm:dev:web\" \"npm:dev:api\"",
+    "dev:web": "npm run start -w @karim/web -- --port 4300",
+    "dev:api": "npm run start:dev -w @karim/api",
+    "build": "npm run build -w @karim/api && npm run build -w @karim/web",
+    "lint": "npm run lint -w @karim/web && npm run lint -w @karim/api",
+    "test": "npm run test -w @karim/api && npm run test -w @karim/web",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "db:dev": "npm run db:dev -w @karim/api",
+    "db:generate": "npm run db:generate -w @karim/api",
+    "db:migrate": "npm run db:migrate -w @karim/api",
+    "db:studio": "npm run db:studio -w @karim/api",
+    "db:seed": "npm run db:seed -w @karim/api",
+    "db:backup": "node apps/api/scripts/backup-db.mjs",
+    "db:restore": "node apps/api/scripts/restore-db.mjs",
+    "db:backup:register": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/register-backup-task.ps1"
+  },
+  "devDependencies": {
+    "concurrently": "^10.0.6",
+    "prettier": "^3.8.1"
+  },
+  "engines": {
+    "node": "^22.22.3 || ^24.15.0 || >=26.0.0"
+  }
+}

@@ -1,0 +1,381 @@
+@if (loading() && !invoice()) {
+<p class="admin-panel__note">{{ 'common.loading' | transloco }}</p>
+} @if (error() === 'load' && !invoice()) {
+<p class="error-banner" role="alert">{{ 'admin.finance.detail.loadError' | transloco }}</p>
+<a class="btn btn--secondary btn--sm" routerLink="/admin/invoices">
+  {{ 'admin.finance.invoicesTitle' | transloco }}
+</a>
+} @if (invoice(); as inv) {
+<div class="admin-page-head">
+  <div>
+    <div class="detail-heading">
+      <span class="detail-number">{{ inv.number }}</span>
+      <span [class]="'badge badge--' + statusClass(inv.status)">
+        {{ statusKey(inv.status) | transloco }}
+      </span>
+    </div>
+
+    <h1>{{ title(inv) }}</h1>
+    <p>{{ inv.client.company ? inv.client.name + ' — ' + inv.client.company : inv.client.name }}</p>
+  </div>
+
+  <div class="admin-actions">
+    @if (canWrite() && inv.status === 'DRAFT') {
+    <a class="btn btn--primary btn--sm" [routerLink]="['/admin/invoices', inv.id, 'edit']">
+      {{ 'admin.finance.detail.edit' | transloco }}
+    </a>
+    } @if (canWrite() && inv.status === 'DRAFT') {
+    <button
+      type="button"
+      class="btn btn--primary btn--sm"
+      [disabled]="busy() === 'issue'"
+      (click)="issue()"
+    >
+      {{ (busy() === 'issue' ? 'admin.finance.detail.issuing' : 'admin.finance.detail.issue') |
+      transloco }}
+    </button>
+    } @if (canWrite() && inv.status !== 'VOID' && inv.status !== 'DRAFT') { @if (confirmVoid()) {
+    <button
+      type="button"
+      class="btn btn--danger btn--sm"
+      [disabled]="busy() === 'void'"
+      (click)="voidInvoice()"
+    >
+      {{ (busy() === 'void' ? 'admin.finance.detail.voiding' : 'admin.finance.detail.void') |
+      transloco }}
+    </button>
+    <button type="button" class="btn btn--ghost btn--sm" (click)="confirmVoid.set(false)">
+      {{ 'common.cancel' | transloco }}
+    </button>
+    } @else {
+    <button type="button" class="btn btn--secondary btn--sm" (click)="confirmVoid.set(true)">
+      {{ 'admin.finance.detail.void' | transloco }}
+    </button>
+    } } @if (canWrite() && inv.status !== 'DRAFT' && inv.status !== 'VOID') {
+    <button type="button" class="btn btn--primary btn--sm" (click)="togglePaymentPanel()">
+      {{ 'admin.finance.detail.recordTransaction' | transloco }}
+    </button>
+    } @if (canDelete() && inv.status === 'DRAFT') { @if (confirmDelete()) {
+    <button
+      type="button"
+      class="btn btn--danger btn--sm"
+      [disabled]="busy() === 'delete'"
+      (click)="remove()"
+    >
+      {{ (busy() === 'delete' ? 'admin.finance.detail.deleting' : 'admin.finance.detail.delete') |
+      transloco }}
+    </button>
+    <button type="button" class="btn btn--ghost btn--sm" (click)="confirmDelete.set(false)">
+      {{ 'common.cancel' | transloco }}
+    </button>
+    } @else {
+    <button type="button" class="btn btn--ghost btn--sm" (click)="confirmDelete.set(true)">
+      {{ 'admin.finance.detail.delete' | transloco }}
+    </button>
+    } }
+  </div>
+</div>
+
+@if (error() === 'action') {
+<p class="error-banner" role="alert">{{ 'admin.finance.detail.actionError' | transloco }}</p>
+} @if (error() === 'amount') {
+<p class="error-banner" role="alert">{{ 'admin.finance.detail.invalidAmount' | transloco }}</p>
+} @if (error() === 'reversal') {
+<p class="error-banner" role="alert">{{ 'admin.finance.detail.reversalRequired' | transloco }}</p>
+} @if (confirmVoid()) {
+<p class="confirm-note">{{ 'admin.finance.detail.voidConfirm' | transloco }}</p>
+} @if (confirmDelete()) {
+<p class="confirm-note">{{ 'admin.finance.detail.deleteConfirm' | transloco }}</p>
+} @if (payOpen()) {
+<section class="admin-panel pay-panel">
+  <div class="admin-panel__head">
+    <h2>{{ 'admin.finance.detail.recordTransactionTitle' | transloco }}</h2>
+  </div>
+
+  <form [formGroup]="transactionForm" (ngSubmit)="recordTransaction()" novalidate>
+    <div class="field-grid">
+      <label class="field">
+        <span>{{ 'admin.finance.detail.type' | transloco }}</span>
+        <select formControlName="type">
+          @for (type of transactionTypes; track type) {
+          <option [value]="type">{{ typeKey(type) | transloco }}</option>
+          }
+        </select>
+      </label>
+
+      @if (transactionType() === 'REVERSAL') {
+      <label class="field">
+        <span>{{ 'admin.finance.detail.reversesPayment' | transloco }}</span>
+        <select formControlName="reversesTransactionId">
+          <option value="">{{ 'admin.finance.detail.selectPayment' | transloco }}</option>
+          @for (payment of unreversedPayments(); track payment.id) {
+          <option [value]="payment.id">{{ paymentOptionLabel(payment) }}</option>
+          }
+        </select>
+        @if (unreversedPayments().length === 0) {
+        <span class="field__hint"
+          >{{ 'admin.finance.detail.noReversiblePayments' | transloco }}</span
+        >
+        }
+      </label>
+      } @else {
+      <label class="field">
+        <span>{{ 'admin.finance.detail.amount' | transloco }}</span>
+        <input type="text" inputmode="decimal" formControlName="amount" />
+      </label>
+
+      @if (transactionType() !== 'ADJUSTMENT') {
+      <label class="field">
+        <span>{{ 'admin.finance.detail.method' | transloco }}</span>
+        <select formControlName="method">
+          @for (method of paymentMethods; track method) {
+          <option [value]="method">{{ methodKey(method) | transloco }}</option>
+          }
+        </select>
+      </label>
+      } }
+
+      <label class="field">
+        <span>{{ 'admin.finance.detail.occurredAt' | transloco }}</span>
+        <input type="date" formControlName="occurredAt" />
+      </label>
+
+      <label class="field">
+        <span>{{ 'admin.finance.detail.reference' | transloco }}</span>
+        <input type="text" formControlName="reference" dir="ltr" />
+      </label>
+    </div>
+
+    <label class="field">
+      <span>{{ 'admin.finance.detail.note' | transloco }}</span>
+      <textarea formControlName="note" rows="2"></textarea>
+    </label>
+
+    <p class="admin-panel__note">{{ 'admin.finance.detail.transactionHint' | transloco }}</p>
+
+    <div class="form-actions">
+      <button type="submit" class="btn btn--primary btn--sm" [disabled]="busy() === 'transaction'">
+        {{ (busy() === 'transaction' ? 'admin.finance.detail.recording' :
+        'admin.finance.detail.record' ) | transloco }}
+      </button>
+      <button type="button" class="btn btn--ghost btn--sm" (click)="togglePaymentPanel()">
+        {{ 'common.cancel' | transloco }}
+      </button>
+    </div>
+  </form>
+</section>
+}
+
+<div class="admin-grid">
+  <div class="detail-main">
+    <section class="admin-panel">
+      <div class="admin-panel__head">
+        <h2>{{ 'admin.finance.detail.items' | transloco }}</h2>
+      </div>
+
+      <div class="table-scroll">
+        <table class="line-items">
+          <thead>
+            <tr>
+              <th scope="col">{{ 'admin.finance.detail.description' | transloco }}</th>
+              <th scope="col" class="numeric">{{ 'admin.finance.detail.quantity' | transloco }}</th>
+              <th scope="col" class="numeric">
+                {{ 'admin.finance.detail.unitPrice' | transloco }}
+              </th>
+              <th scope="col" class="numeric">
+                {{ 'admin.finance.detail.lineTotal' | transloco }}
+              </th>
+            </tr>
+          </thead>
+
+          <tbody>
+            @for (item of inv.items; track item.id) {
+            <tr>
+              <td>{{ itemDescription(item.descriptionAr, item.descriptionEn) }}</td>
+              <td class="numeric">{{ item.quantity }}</td>
+              <td class="numeric">{{ money(item.unitPriceMinor, inv.currency) }}</td>
+              <td class="numeric">{{ money(item.totalMinor, inv.currency) }}</td>
+            </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+
+      <div class="money-summary">
+        <div>
+          <span>{{ 'admin.finance.detail.subtotal' | transloco }}</span>
+          <span>{{ money(inv.subtotalMinor, inv.currency) }}</span>
+        </div>
+        <div>
+          <span>{{ 'admin.finance.detail.discount' | transloco }}</span>
+          <span
+            >{{ inv.discountMinor === '0' ? '' : '−' }}{{ money(inv.discountMinor, inv.currency)
+            }}</span
+          >
+        </div>
+        <div>
+          <span>{{ 'admin.finance.detail.tax' | transloco }} ({{ inv.taxRateBps / 100 }}%)</span>
+          <span>{{ money(inv.taxMinor, inv.currency) }}</span>
+        </div>
+        <div class="money-summary__total">
+          <span>{{ 'admin.finance.detail.total' | transloco }}</span>
+          <strong>{{ money(inv.totalMinor, inv.currency) }}</strong>
+        </div>
+      </div>
+    </section>
+
+    <section class="admin-panel">
+      <div class="admin-panel__head">
+        <h2>{{ 'admin.finance.detail.ledger' | transloco }}</h2>
+        <p>{{ inv.transactions.length }}</p>
+      </div>
+
+      @if (inv.transactions.length === 0) {
+      <p class="admin-panel__note">{{ 'admin.finance.detail.ledgerEmpty' | transloco }}</p>
+      } @else {
+      <div class="table-scroll">
+        <table class="line-items">
+          <thead>
+            <tr>
+              <th scope="col">{{ 'admin.finance.detail.occurredAt' | transloco }}</th>
+              <th scope="col">{{ 'admin.finance.detail.type' | transloco }}</th>
+              <th scope="col">{{ 'admin.finance.detail.method' | transloco }}</th>
+              <th scope="col" class="numeric">{{ 'admin.finance.detail.amount' | transloco }}</th>
+              <th scope="col">{{ 'admin.finance.detail.reference' | transloco }}</th>
+              <th scope="col">{{ 'admin.finance.detail.note' | transloco }}</th>
+            </tr>
+          </thead>
+
+          <tbody>
+            @for (transaction of inv.transactions; track transaction.id) {
+            <tr>
+              <td class="cell-nowrap">{{ formatDate(transaction.occurredAt) }}</td>
+              <td>{{ typeKey(transaction.type) | transloco }}</td>
+              <td>{{ transaction.method ? (methodKey(transaction.method) | transloco) : '—' }}</td>
+              <td
+                class="numeric transaction-amount"
+                [class.transaction-amount--negative]="transactionTone(transaction) === 'negative'"
+              >
+                {{ money(transaction.amountMinor, transaction.currency) }}
+              </td>
+              <td>{{ transaction.reference ?? '—' }}</td>
+              <td>
+                <span class="cell-identity">
+                  @if (transaction.note) {
+                  <strong>{{ transaction.note }}</strong>
+                  }
+                  <small>{{ transaction.createdBy?.name ?? '—' }}</small>
+                </span>
+              </td>
+            </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+      }
+    </section>
+
+    @if (inv.notesAr || inv.notesEn) {
+    <section class="admin-panel">
+      <div class="admin-panel__head">
+        <h2>{{ 'admin.finance.detail.notes' | transloco }}</h2>
+      </div>
+      <p class="terms-text">{{ notes(inv) }}</p>
+    </section>
+    }
+  </div>
+
+  <aside class="detail-side">
+    <section class="admin-panel">
+      <div class="admin-panel__head">
+        <h2>{{ 'admin.finance.detail.balanceTitle' | transloco }}</h2>
+      </div>
+
+      <div class="money-summary">
+        <div>
+          <span>{{ 'admin.finance.detail.paid' | transloco }}</span>
+          <span>{{ money(inv.paidMinor, inv.currency) }}</span>
+        </div>
+        <div class="money-summary__total">
+          <span>{{ 'admin.finance.detail.balance' | transloco }}</span>
+          <strong [class.balance--clear]="inv.balanceMinor === '0'">
+            {{ money(inv.balanceMinor, inv.currency) }}
+          </strong>
+        </div>
+      </div>
+    </section>
+
+    <section class="admin-panel">
+      <div class="admin-panel__head">
+        <h2>{{ 'admin.finance.detail.overview' | transloco }}</h2>
+      </div>
+
+      <dl class="meta-list">
+        <div>
+          <dt>{{ 'admin.finance.detail.client' | transloco }}</dt>
+          <dd>{{ inv.client.name }}</dd>
+        </div>
+        @if (inv.client.email) {
+        <div>
+          <dt>{{ 'common.email' | transloco }}</dt>
+          <dd><a [href]="'mailto:' + inv.client.email">{{ inv.client.email }}</a></dd>
+        </div>
+        } @if (inv.createdBy) {
+        <div>
+          <dt>{{ 'admin.finance.detail.createdBy' | transloco }}</dt>
+          <dd>{{ inv.createdBy.name }}</dd>
+        </div>
+        }
+        <div>
+          <dt>{{ 'admin.finance.detail.issueDate' | transloco }}</dt>
+          <dd>{{ formatDate(inv.issueDate) }}</dd>
+        </div>
+        <div>
+          <dt>{{ 'admin.finance.detail.dueDate' | transloco }}</dt>
+          <dd>{{ formatDate(inv.dueDate) }}</dd>
+        </div>
+        @if (inv.issuedAt) {
+        <div>
+          <dt>{{ 'admin.finance.detail.issuedAt' | transloco }}</dt>
+          <dd>{{ formatDate(inv.issuedAt) }}</dd>
+        </div>
+        } @if (inv.paidAt) {
+        <div>
+          <dt>{{ 'admin.finance.detail.paidAt' | transloco }}</dt>
+          <dd>{{ formatDate(inv.paidAt) }}</dd>
+        </div>
+        } @if (inv.voidedAt) {
+        <div>
+          <dt>{{ 'admin.finance.detail.voidedAt' | transloco }}</dt>
+          <dd>{{ formatDate(inv.voidedAt) }}</dd>
+        </div>
+        }
+      </dl>
+    </section>
+  </aside>
+</div>
+
+<section class="admin-panel">
+  <div class="admin-panel__head">
+    <h2>{{ 'admin.finance.detail.timeline' | transloco }}</h2>
+  </div>
+
+  @if (inv.timeline.length === 0) {
+  <p class="admin-panel__note">{{ 'admin.finance.detail.timelineEmpty' | transloco }}</p>
+  } @else {
+  <ol class="timeline">
+    @for (entry of inv.timeline; track entry.id) {
+    <li>
+      <div class="timeline__head">
+        <strong>{{ timelineKey(entry.action) | transloco }}</strong>
+        <time>{{ formatDateTime(entry.createdAt) }}</time>
+      </div>
+      @if (timelineMeta(entry); as meta) {
+      <p class="timeline__body">{{ meta }}</p>
+      }
+    </li>
+    }
+  </ol>
+  }
+</section>
+}

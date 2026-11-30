@@ -142,6 +142,59 @@ class DatabaseConnection {
           db.exec("ALTER TABLE product_variants ADD COLUMN sale_price REAL DEFAULT NULL;");
           logger.info('Added column sale_price to product_variants table');
         }
+
+        // 6. Ensure Sale vs Rental columns for categories, warehouses, products, bookings, sales, transactions
+        const catCols = db.prepare("PRAGMA table_info(categories)").all().map(c => c.name);
+        if (!catCols.includes('operation_type')) {
+          db.exec("ALTER TABLE categories ADD COLUMN operation_type TEXT DEFAULT 'RENTAL';");
+          logger.info('Added column operation_type to categories table');
+        }
+
+        const whCols = db.prepare("PRAGMA table_info(warehouses)").all().map(c => c.name);
+        if (!whCols.includes('operation_type')) {
+          db.exec("ALTER TABLE warehouses ADD COLUMN operation_type TEXT DEFAULT 'RENTAL';");
+          logger.info('Added column operation_type to warehouses table');
+        }
+
+        const prodCols = db.prepare("PRAGMA table_info(products)").all().map(c => c.name);
+        if (!prodCols.includes('operation_type')) {
+          db.exec("ALTER TABLE products ADD COLUMN operation_type TEXT DEFAULT 'RENTAL';");
+          logger.info('Added column operation_type to products table');
+        }
+        if (!prodCols.includes('unit_type')) {
+          db.exec("ALTER TABLE products ADD COLUMN unit_type TEXT DEFAULT 'PIECE';");
+          logger.info('Added column unit_type to products table');
+        }
+
+        const bItemCols = db.prepare("PRAGMA table_info(booking_items)").all().map(c => c.name);
+        if (!bItemCols.includes('is_sale')) {
+          db.exec("ALTER TABLE booking_items ADD COLUMN is_sale INTEGER DEFAULT 0;");
+          logger.info('Added column is_sale to booking_items table');
+        }
+        if (!bItemCols.includes('sale_price')) {
+          db.exec("ALTER TABLE booking_items ADD COLUMN sale_price REAL DEFAULT NULL;");
+          logger.info('Added column sale_price to booking_items table');
+        }
+        if (!bItemCols.includes('unit_type')) {
+          db.exec("ALTER TABLE booking_items ADD COLUMN unit_type TEXT DEFAULT 'PIECE';");
+          logger.info('Added column unit_type to booking_items table');
+        }
+
+        const sItemCols = db.prepare("PRAGMA table_info(sale_items)").all().map(c => c.name);
+        if (!sItemCols.includes('is_rental')) {
+          db.exec("ALTER TABLE sale_items ADD COLUMN is_rental INTEGER DEFAULT 0;");
+          logger.info('Added column is_rental to sale_items table');
+        }
+        if (!sItemCols.includes('booking_id')) {
+          db.exec("ALTER TABLE sale_items ADD COLUMN booking_id INTEGER DEFAULT NULL;");
+          logger.info('Added column booking_id to sale_items table');
+        }
+
+        const cashTxCols = db.prepare("PRAGMA table_info(cash_transactions)").all().map(c => c.name);
+        if (!cashTxCols.includes('operation_type')) {
+          db.exec("ALTER TABLE cash_transactions ADD COLUMN operation_type TEXT DEFAULT 'RENTAL';");
+          logger.info('Added column operation_type to cash_transactions table');
+        }
       } catch (alterErr) {
         logger.warn(`Non-fatal error updating schema: ${alterErr.message}`);
       }

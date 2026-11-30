@@ -119,6 +119,209 @@ class InventoryEngineService {
     });
   }
 
+  /**
+   * تعديل إجمالي كمية القطع لموديل البدلة إما إجمالياً أو لكل مقاس على حدة
+   * مع إعطاء الأولوية للقطع غير المحجوزة عند الإنقاص
+   */
+  adjustSuitModelQuantity({ modelId, targetTotal, sizeAdjustments = null, warehouseId = null, sizeId = null }) {
+    const mId = Number(modelId);
+    if (!mId) {
+      throw new Error('يرجى تحديد موديل البدلة.');
+    }
+
+    const db = this.dbConn.getDb();
+    const model = db.prepare('SELECT * FROM suit_models WHERE id = ?').get(mId);
+    if (!model) throw new Error('موديل البدلة غير موجود.');
+
+    const defWarehouse = warehouseId || db.prepare("SELECT id FROM warehouses WHERE is_default = 1 LIMIT 1").get()?.id || 1;
+    const suitUnitCols = db.prepare("PRAGMA table_info(suit_units)").all().map(c => c.name);
+    const hasRentalPrice = suitUnitCols.includes('rental_price');
+    const hasSalePrice = suitUnitCols.includes('sale_price');
+    const hasColorId = suitUnitCols.includes('color_id');
+
+    // 1. إذا تم تمرير تعديلات المقاسات التفصيلية sizeAdjustments
+    if (Array.isArray(sizeAdjustments) && sizeAdjustments.length > 0) {
+      return TransactionHelper.runInTransaction(db, (tDb) => {
+        let totalAdded = 0;
+        let totalRemoved = 0;
+
+        for (const adj of sizeAdjustments) {
+          const sId = Number(adj.sizeId);
+          const targetQty = Number(adj.targetQty);
+          const wId = adj.warehouseId ? Number(adj.warehouseId) : defWarehouse;
+
+          if (!sId || isNaN(targetQty) || targetQty < 0) continue;
+
+          // جلب وحدات هذا المقاس الحالية للموديل
+          const sizeUnits = tDb.prepare(`
+            SELECT id, unit_barcode, status, rental_count, size_id, warehouse_id, color_id
+            FROM suit_units
+            WHERE suit_model_id = ? AND size_id = ? AND status != 'RETIRED'
+            ORDER BY 
+              CASE 
+                WHEN status = 'AVAILABLE' THEN 1
+                WHEN status IN ('IN_CLEANING', 'IN_MAINTENANCE') THEN 2
+                WHEN status = 'DAMAGED' THEN 3
+                ELSE 4 
+              END ASC,
+              rental_count ASC,
+              id DESC
+          `).all(mId, sId);
+
+          const currentCount = sizeUnits.length;
+          if (targetQty === currentCount) continue;
+
+          if (targetQty < currentCount) {
+            const toRemove = currentCount - targetQty;
+            const removable = sizeUnits.filter(u => u.status !== 'BOOKED' && u.status !== 'IN_USE');
+            if (removable.length < toRemove) {
+              const sizeRow = tDb.prepare("SELECT name FROM sizes WHERE id = ?").get(sId);
+              const sizeName = sizeRow ? sizeRow.name : sId;
+              const bookedCount = currentCount - removable.length;
+              throw new Error(`لا يمكن إنقاص كمية المقاس (${sizeName}) إلى ${targetQty}، لوجود ${bookedCount} قطعة محجوزة أو مسلّمة لعملاء.`);
+            }
+
+            const unitsToDelete = removable.slice(0, toRemove);
+            for (const u of unitsToDelete) {
+              const usedInBooking = tDb.prepare("SELECT COUNT(*) as count FROM booking_items WHERE suit_unit_id = ?").get(u.id);
+              const usedInSale = tDb.prepare("SELECT COUNT(*) as count FROM sale_items WHERE suit_unit_id = ?").get(u.id);
+              const hasHistory = (usedInBooking && usedInBooking.count > 0) || (usedInSale && usedInSale.count > 0);
+
+              if (hasHistory) {
+                tDb.prepare("UPDATE suit_units SET status = 'RETIRED', updated_at = datetime('now') WHERE id = ?").run(u.id);
+              } else {
+                tDb.prepare("DELETE FROM unit_status_history WHERE suit_unit_id = ?").run(u.id);
+                tDb.prepare("DELETE FROM maintenance_records WHERE suit_unit_id = ?").run(u.id);
+                tDb.prepare("DELETE FROM tasks WHERE suit_unit_id = ?").run(u.id);
+                tDb.prepare("DELETE FROM suit_units WHERE id = ?").run(u.id);
+              }
+            }
+            totalRemoved += toRemove;
+          } else {
+            // targetQty > currentCount -> إضافة
+            const toAdd = targetQty - currentCount;
+            const timestamp = Date.now().toString().slice(-6);
+            for (let i = 1; i <= toAdd; i++) {
+              const barcode = `ST-${model.code || 'MDL'}-S${sId}-${timestamp}-${i}`;
+              if (hasRentalPrice && hasSalePrice && hasColorId) {
+                tDb.prepare(`
+                  INSERT INTO suit_units (suit_model_id, size_id, warehouse_id, unit_barcode, status, rental_count, purchase_cost, rental_price, sale_price, color_id)
+                  VALUES (?, ?, ?, ?, 'AVAILABLE', 0, ?, ?, ?, ?)
+                `).run(mId, sId, wId, barcode, model.cost_price || 0, model.rental_price || 0, model.sale_price || 0, model.color_id || null);
+              } else {
+                tDb.prepare(`
+                  INSERT INTO suit_units (suit_model_id, size_id, warehouse_id, unit_barcode, status, rental_count, purchase_cost)
+                  VALUES (?, ?, ?, ?, 'AVAILABLE', 0, ?)
+                `).run(mId, sId, wId, barcode, model.cost_price || 0);
+              }
+            }
+            totalAdded += toAdd;
+          }
+        }
+
+        const remainingTotal = tDb.prepare("SELECT COUNT(*) as count FROM suit_units WHERE suit_model_id = ? AND status != 'RETIRED'").get(mId)?.count || 0;
+        return {
+          success: true,
+          totalAdded,
+          totalRemoved,
+          newTotal: remainingTotal,
+          message: `تم تحديث كميات المقاسات بنجاح (+${totalAdded} / -${totalRemoved}). الإجمالي الحالي: ${remainingTotal} قطعة.`
+        };
+      });
+    }
+
+    // 2. إذا تم تمرير targetTotal الإجمالي العام
+    const target = Number(targetTotal);
+    if (isNaN(target) || target < 0) {
+      throw new Error('يرجى تحديد الكمية المطلوبة بشكل صالح.');
+    }
+
+    // جلب جميع القطع الحية للموديل مرتبة بالأولوية (المتاح أولاً ثم الصيانة ثم التالف)
+    const units = db.prepare(`
+      SELECT id, unit_barcode, status, rental_count, size_id, warehouse_id, color_id
+      FROM suit_units
+      WHERE suit_model_id = ? AND status != 'RETIRED'
+      ORDER BY 
+        CASE 
+          WHEN status = 'AVAILABLE' THEN 1
+          WHEN status IN ('IN_CLEANING', 'IN_MAINTENANCE') THEN 2
+          WHEN status = 'DAMAGED' THEN 3
+          ELSE 4 
+        END ASC,
+        rental_count ASC,
+        id DESC
+    `).all(mId);
+
+    const currentTotal = units.length;
+    if (target === currentTotal) {
+      return { success: true, count: currentTotal, message: 'الكمية مطابقة بالفعل للكمية الحالية.' };
+    }
+
+    if (target < currentTotal) {
+      const toRemove = currentTotal - target;
+      // استثناء القطع المحجوزة أو المسلّمة لعملاء
+      const removableUnits = units.filter(u => u.status !== 'BOOKED' && u.status !== 'IN_USE');
+      if (removableUnits.length < toRemove) {
+        const bookedCount = currentTotal - removableUnits.length;
+        throw new Error(`لا يمكن إنقاص الكمية إلى ${target}، نظراً لوجود ${bookedCount} قطعة محجوزة أو مسلّمة لعملاء حالياً.`);
+      }
+
+      const unitsToDelete = removableUnits.slice(0, toRemove);
+      return TransactionHelper.runInTransaction(db, (tDb) => {
+        for (const u of unitsToDelete) {
+          const usedInBooking = tDb.prepare("SELECT COUNT(*) as count FROM booking_items WHERE suit_unit_id = ?").get(u.id);
+          const usedInSale = tDb.prepare("SELECT COUNT(*) as count FROM sale_items WHERE suit_unit_id = ?").get(u.id);
+          const hasHistory = (usedInBooking && usedInBooking.count > 0) || (usedInSale && usedInSale.count > 0);
+
+          if (hasHistory) {
+            tDb.prepare("UPDATE suit_units SET status = 'RETIRED', updated_at = datetime('now') WHERE id = ?").run(u.id);
+          } else {
+            tDb.prepare("DELETE FROM unit_status_history WHERE suit_unit_id = ?").run(u.id);
+            tDb.prepare("DELETE FROM maintenance_records WHERE suit_unit_id = ?").run(u.id);
+            tDb.prepare("DELETE FROM tasks WHERE suit_unit_id = ?").run(u.id);
+            tDb.prepare("DELETE FROM suit_units WHERE id = ?").run(u.id);
+          }
+        }
+        return {
+          success: true,
+          previousTotal: currentTotal,
+          newTotal: target,
+          removedCount: toRemove,
+          message: `تم إنقاص كمية الموديل بنجاح بحذف ${toRemove} قطعة مع إعطاء الأولوية للقطع غير المحجوزة.`
+        };
+      });
+    } else {
+      // target > currentTotal -> إضافة قطع جديدة
+      const toAdd = target - currentTotal;
+      const defSize = sizeId || db.prepare("SELECT id FROM sizes WHERE category_type = 'SUIT' AND is_active = 1 LIMIT 1").get()?.id || 1;
+
+      return TransactionHelper.runInTransaction(db, (tDb) => {
+        const timestamp = Date.now().toString().slice(-6);
+        for (let i = 1; i <= toAdd; i++) {
+          const barcode = `ST-${model.code || 'MDL'}-${timestamp}-${i}`;
+          if (hasRentalPrice && hasSalePrice && hasColorId) {
+            tDb.prepare(`
+              INSERT INTO suit_units (suit_model_id, size_id, warehouse_id, unit_barcode, status, rental_count, purchase_cost, rental_price, sale_price, color_id)
+              VALUES (?, ?, ?, ?, 'AVAILABLE', 0, ?, ?, ?, ?)
+            `).run(mId, defSize, defWarehouse, barcode, model.cost_price || 0, model.rental_price || 0, model.sale_price || 0, model.color_id || null);
+          } else {
+            tDb.prepare(`
+              INSERT INTO suit_units (suit_model_id, size_id, warehouse_id, unit_barcode, status, rental_count, purchase_cost)
+              VALUES (?, ?, ?, ?, 'AVAILABLE', 0, ?)
+            `).run(mId, defSize, defWarehouse, barcode, model.cost_price || 0);
+          }
+        }
+        return {
+          success: true,
+          previousTotal: currentTotal,
+          newTotal: target,
+          addedCount: toAdd,
+          message: `تم زيادة كمية الموديل بإضافة ${toAdd} قطعة جديدة بنجاح.`
+        };
+      });
+    }
+  }
+
   getSuitUnits(filters = {}) {
     let sql = `
       SELECT u.*, m.name as model_name, m.code as model_code,
@@ -570,6 +773,14 @@ class InventoryEngineService {
                 ORDER BY s2.sort_order ASC
               )
              ) as sizes_detail,
+             (SELECT GROUP_CONCAT(w.name || ': ' || (b3.quantity_on_hand - b3.quantity_reserved), ' | ')
+              FROM stock_balances b3
+              JOIN warehouses w ON b3.warehouse_id = w.id
+              JOIN product_variants pv3 ON b3.product_variant_id = pv3.id
+              WHERE pv3.product_id = p.id AND b3.quantity_on_hand > 0
+             ) as warehouses_detail,
+             MIN(b.warehouse_id) as warehouse_id,
+             (SELECT w2.name FROM stock_balances b4 JOIN warehouses w2 ON b4.warehouse_id = w2.id JOIN product_variants pv4 ON b4.product_variant_id = pv4.id WHERE pv4.product_id = p.id LIMIT 1) as warehouse_name,
              MIN(s.name) as size_name,
              MIN(s.code) as size_code,
              MIN(s.id) as size_id,
@@ -600,27 +811,45 @@ class InventoryEngineService {
           params.push(String(fVal), String(fVal), String(fVal), Number(fVal) || -1);
         }
       }
+      const whId = (typeof filter === 'object' && filter !== null) ? (filter.warehouseId || filter.warehouse_id) : null;
+      if (whId) {
+        sql += ' AND b.warehouse_id = ?';
+        params.push(Number(whId));
+      }
     }
     sql += ' GROUP BY p.id ORDER BY p.id DESC';
     return this.dbConn.all(sql, params);
   }
 
   createQuantityProduct(payload) {
-    let { code, name, category_id, category_type, category_name, size_id, sale_price = 0, rental_price = 0, cost_price = 0, total_quantity = 0, reorder_level = 2, description = '', variants = [] } = payload;
+    let { code, name, category_id, category_type, category_name, size_id, sale_price = 0, rental_price = 0, cost_price = 0, total_quantity = 0, reorder_level = 2, description = '', variants = [], operation_type = null, unit_type = 'PIECE' } = payload;
 
     const db = this.dbConn.getDb();
 
     // Resolve category_id if not explicitly provided
+    let categoryRecord = null;
     if (!category_id) {
-      const match = db.prepare('SELECT id FROM categories WHERE id = ? OR code = ? OR name = ? OR type = ? LIMIT 1')
+      categoryRecord = db.prepare('SELECT id, operation_type FROM categories WHERE id = ? OR code = ? OR name = ? OR type = ? LIMIT 1')
         .get(category_id || -1, category_type || '', category_name || '', category_type || '');
-      if (match) {
-        category_id = match.id;
+      if (categoryRecord) {
+        category_id = categoryRecord.id;
       } else {
-        const first = db.prepare('SELECT id FROM categories LIMIT 1').get();
+        const first = db.prepare('SELECT id, operation_type FROM categories LIMIT 1').get();
         category_id = first ? first.id : 1;
+        categoryRecord = first;
       }
+    } else {
+      categoryRecord = db.prepare('SELECT id, operation_type FROM categories WHERE id = ? LIMIT 1').get(Number(category_id));
     }
+
+    // Resolve operation_type
+    let resolvedOpType = operation_type ? (String(operation_type).toUpperCase() === 'SALE' ? 'SALE' : 'RENTAL') : null;
+    if (!resolvedOpType && categoryRecord && categoryRecord.operation_type) {
+      resolvedOpType = categoryRecord.operation_type;
+    }
+    if (!resolvedOpType) resolvedOpType = 'RENTAL';
+
+    const resolvedUnitType = unit_type ? String(unit_type).trim().toUpperCase() : 'PIECE';
 
     if (!code) {
       const seq = (db.prepare('SELECT COUNT(*) as c FROM products').get()?.c || 0) + 1;
@@ -628,6 +857,23 @@ class InventoryEngineService {
     }
 
     if (!name) throw new Error('اسم الصنف مطلوب.');
+
+    // If variants are provided, derive cost_price, sale_price and rental_price from variants if needed
+    if (variants && variants.length > 0) {
+      const vWithCost = variants.find(v => Number(v.cost_price) > 0);
+      if ((!cost_price || Number(cost_price) <= 0) && vWithCost) {
+        cost_price = Number(vWithCost.cost_price);
+      }
+      const vWithSale = variants.find(v => Number(v.sale_price) > 0);
+      if ((!sale_price || Number(sale_price) <= 0) && vWithSale) {
+        sale_price = Number(vWithSale.sale_price);
+      }
+      const vWithRental = variants.find(v => Number(v.rental_price) > 0);
+      if ((!rental_price || Number(rental_price) <= 0) && vWithRental) {
+        rental_price = Number(vWithRental.rental_price);
+      }
+    }
+
     if (!cost_price || Number(cost_price) <= 0) {
       throw new Error('سعر التكلفة إجباري ومطلوب لحساب الأرباح والخسائر.');
     }
@@ -635,10 +881,10 @@ class InventoryEngineService {
     return TransactionHelper.runInTransaction(db, (tDb) => {
       // 1. Create product
       const pStmt = tDb.prepare(`
-        INSERT INTO products (category_id, code, name, description, sale_price, rental_price, cost_price, reorder_level, is_active)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1)
+        INSERT INTO products (category_id, code, name, description, sale_price, rental_price, cost_price, reorder_level, operation_type, unit_type, is_active)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)
       `);
-      const pRes = pStmt.run(category_id, code.trim().toUpperCase(), name.trim(), description, sale_price, rental_price, cost_price, reorder_level);
+      const pRes = pStmt.run(category_id, code.trim().toUpperCase(), name.trim(), description, Number(sale_price) || 0, Number(rental_price) || 0, Number(cost_price) || 0, Number(reorder_level) || 0, resolvedOpType, resolvedUnitType);
       const productId = pRes.lastInsertRowid;
 
       const targetWarehouse = payload.warehouse_id ? Number(payload.warehouse_id) : 1;
@@ -705,7 +951,7 @@ class InventoryEngineService {
   }
 
   updateQuantityProduct(id, payload) {
-    const { code, name, category_id, sale_price, rental_price, cost_price, reorder_level, description } = payload;
+    const { code, name, category_id, sale_price, rental_price, cost_price, reorder_level, description, operation_type, unit_type } = payload;
     const db = this.dbConn.getDb();
     const stmt = db.prepare(`
       UPDATE products
@@ -716,7 +962,9 @@ class InventoryEngineService {
           rental_price = COALESCE(?, rental_price),
           cost_price = COALESCE(?, cost_price),
           reorder_level = COALESCE(?, reorder_level),
-          description = COALESCE(?, description)
+          description = COALESCE(?, description),
+          operation_type = COALESCE(?, operation_type),
+          unit_type = COALESCE(?, unit_type)
       WHERE id = ?
     `);
     stmt.run(
@@ -728,6 +976,8 @@ class InventoryEngineService {
       cost_price !== undefined && cost_price !== null ? Number(cost_price) : null,
       reorder_level !== undefined && reorder_level !== null ? Number(reorder_level) : null,
       description !== undefined ? description : null,
+      operation_type ? (String(operation_type).toUpperCase() === 'SALE' ? 'SALE' : 'RENTAL') : null,
+      unit_type ? String(unit_type).trim().toUpperCase() : null,
       Number(id)
     );
     if (payload.size_id !== undefined) {

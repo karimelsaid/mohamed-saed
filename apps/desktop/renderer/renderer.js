@@ -310,6 +310,7 @@
         color_id: Number(cId),
         initial_quantity: fallbackQty,
         rental_price: defaultPrices.rental_price || 0,
+        sale_price: defaultPrices.sale_price || 0,
         cost_price: defaultPrices.cost_price || 0
       }));
     }
@@ -2297,7 +2298,7 @@
   const pageContent = document.getElementById('page-content');
   const unlockedPagesSession = new Set();
   let cachedAppSettings = null;
-  let currentAppVersion = '1.0.9';
+  let currentAppVersion = '1.0.10';
 
   const PAGE_TITLES = {
     dashboard: 'لوحة التحكم',
@@ -2336,29 +2337,70 @@
     return '📦';
   }
 
+  window.currentAppMode = localStorage.getItem('kenouz_app_mode') || 'RENTAL';
+
+  function updateModeSwitcherUI() {
+    const btnRental = document.getElementById('btn-mode-rental');
+    const btnSale = document.getElementById('btn-mode-sale');
+    if (!btnRental || !btnSale) return;
+    if (window.currentAppMode === 'SALE') {
+      btnRental.classList.remove('active');
+      btnSale.classList.add('active', 'sale-active');
+    } else {
+      btnRental.classList.add('active');
+      btnSale.classList.remove('active', 'sale-active');
+    }
+  }
+
+  window.setAppMode = async function(mode) {
+    window.currentAppMode = (mode === 'SALE') ? 'SALE' : 'RENTAL';
+    localStorage.setItem('kenouz_app_mode', window.currentAppMode);
+    updateModeSwitcherUI();
+    await buildDynamicInventoryNav();
+    if (window.AppToast) {
+      window.AppToast.info(window.currentAppMode === 'SALE' ? 'تم التحويل إلى أقسام البيع 🛍️' : 'تم التحويل إلى أقسام الإيجار 👔');
+    }
+  };
+
   async function buildDynamicInventoryNav() {
     const container = document.getElementById('nav-inventory-categories');
     if (!container) return;
 
     try {
+      updateModeSwitcherUI();
       const res = await electronApi.invoke('admin:get-categories');
-      const categories = (res?.data || []).filter(c => c.is_active !== 0);
+      const allCategories = (res?.data || []).filter(c => c.is_active !== 0);
+
+      const isSale = (window.currentAppMode === 'SALE');
+      const categories = allCategories.filter(c => {
+        const op = c.operation_type ? String(c.operation_type).toUpperCase() : 'RENTAL';
+        return isSale ? op === 'SALE' : op !== 'SALE';
+      });
 
       if (categories.length === 0) {
-        container.innerHTML = `
-          <a href="#suits" class="nav-item" data-page="suits">
-            <span class="icon">🤵</span>
-            <span class="label">مخزون البدل</span>
-          </a>
-          <a href="#shoes" class="nav-item" data-page="shoes">
-            <span class="icon">👞</span>
-            <span class="label">مخزون الأحذية</span>
-          </a>
-          <a href="#accessories" class="nav-item" data-page="accessories">
-            <span class="icon">🎀</span>
-            <span class="label">الإكسسوارات</span>
-          </a>
-        `;
+        if (isSale) {
+          container.innerHTML = `
+            <div style="padding: 10px 8px; margin: 4px 0; background: rgba(16,185,129,0.06); border: 1px dashed rgba(16,185,129,0.3); border-radius: 8px; text-align: center;">
+              <div style="font-size: 11px; color: var(--text-secondary); margin-bottom: 6px;">لا توجد أقسام بيع مسجلة بعد.</div>
+              <a href="#admin" class="btn-secondary" style="font-size: 10px; padding: 3px 8px; color: #10b981; display: inline-block;">➕ أضف قسم بيع</a>
+            </div>
+          `;
+        } else {
+          container.innerHTML = `
+            <a href="#suits" class="nav-item" data-page="suits">
+              <span class="icon">🤵</span>
+              <span class="label">مخزون البدل</span>
+            </a>
+            <a href="#shoes" class="nav-item" data-page="shoes">
+              <span class="icon">👞</span>
+              <span class="label">مخزون الأحذية</span>
+            </a>
+            <a href="#accessories" class="nav-item" data-page="accessories">
+              <span class="icon">🎀</span>
+              <span class="label">الإكسسوارات</span>
+            </a>
+          `;
+        }
         return;
       }
 
@@ -3276,6 +3318,16 @@
     });
   }
 
+  // App Mode Switcher (Rental vs Sale)
+  const btnModeRental = document.getElementById('btn-mode-rental');
+  const btnModeSale = document.getElementById('btn-mode-sale');
+  if (btnModeRental) {
+    btnModeRental.addEventListener('click', () => window.setAppMode('RENTAL'));
+  }
+  if (btnModeSale) {
+    btnModeSale.addEventListener('click', () => window.setAppMode('SALE'));
+  }
+
   // 4. Quick Actions
   const btnQuickPos = document.getElementById('btn-quick-pos');
   if (btnQuickPos) {
@@ -3585,14 +3637,22 @@
               <!-- SECTION 1: Multi-Category Horizontal Selectors (اختيار المنتجات حسب الأقسام) -->
               <div style="background: var(--bg-card); padding: 14px 16px; border-radius: 10px; border: 1px solid var(--border-color); display: flex; flex-direction: column; gap: 10px; flex-shrink: 0;">
                 
-                <div style="display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid var(--border-color); padding-bottom: 8px;">
+                <div style="display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid var(--border-color); padding-bottom: 8px; flex-wrap: wrap; gap: 8px;">
                   <span style="font-weight: 700; font-size: 13px; color: var(--color-gold-400); display: flex; align-items: center; gap: 8px;">
                     <span style="font-size: 16px;">🏬</span>
                     <span>اختيار وإضافة المنتجات حسب الأقسام (كل قسم في صف أفقي مستقل):</span>
                   </span>
-                  <span style="font-size: 12px; color: var(--text-secondary); background: rgba(255,255,255,0.03); padding: 3px 8px; border-radius: 6px;">
-                    اختر الموديل والمقاس واللون ثم اضغط <strong style="color: var(--color-gold-400);">➕ إضافة للعقد</strong>
-                  </span>
+                  <div style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap;">
+                    <button type="button" class="btn-primary-action" id="btn-cbk-add-sale-item" style="font-size: 12px; padding: 4px 12px; display: inline-flex; align-items: center; gap: 6px; background: linear-gradient(135deg, #10b981 0%, #059669 100%);">
+                      <span>🛍️</span> + إضافة منتج بيع للعقد
+                    </button>
+                    <button type="button" class="btn-secondary" id="btn-cbk-open-pos" style="font-size: 12px; padding: 4px 10px; display: inline-flex; align-items: center; gap: 6px;" title="فتح شاشة البيع المباشر POS">
+                      <span>🛒</span> نقل إلى POS
+                    </button>
+                    <span style="font-size: 12px; color: var(--text-secondary); background: rgba(255,255,255,0.03); padding: 3px 8px; border-radius: 6px;">
+                      اختر الموديل والمقاس واللون ثم اضغط <strong style="color: var(--color-gold-400);">➕ إضافة للعقد</strong>
+                    </span>
+                  </div>
                 </div>
 
                 <!-- Category Horizontal Rows Container -->
@@ -3895,34 +3955,52 @@
           </tr>
         `;
       } else {
-        itemsTbody.innerHTML = tab.items.map((it, idx) => `
-          <tr>
-            <td style="text-align: center; font-weight: bold;">${idx + 1}</td>
-            <td><span class="badge badge-info">${it.category_name || 'بدلة'}</span></td>
-            <td><strong>${it.model_name || 'بدلة فاخرة'}</strong></td>
-            <td>${it.size_name || '—'} / ${it.color_name || '—'}</td>
-            <td>${it.warehouse_name || 'المخزن الرئيسي'}</td>
-            <td><code>${it.unit_barcode || '—'}</code></td>
-            <td>
-              <input type="number" class="form-control cbk-item-rent" data-idx="${idx}" value="${it.rental_price || 0}" min="0" style="width: 100px; height: 30px; font-size: 12px; font-weight: 700; padding: 2px 6px;">
-            </td>
-            <td>
-              <input type="number" class="form-control cbk-item-dep" data-idx="${idx}" value="${it.deposit_price !== undefined ? it.deposit_price : (it.security_deposit || 0)}" min="0" style="width: 100px; height: 30px; font-size: 12px; padding: 2px 6px;">
-            </td>
-            <td>
-              <input type="text" class="form-control cbk-item-notes" data-idx="${idx}" value="${it.tailoring_notes || ''}" placeholder="تقصير أكمام، وسط، بروفه..." style="height: 30px; font-size: 12px; padding: 2px 6px;">
-            </td>
-            <td style="text-align: center;">
-              <button type="button" class="btn-icon btn-cbk-del-item" data-idx="${idx}" style="color: var(--color-danger); cursor: pointer;" title="حذف القطعة">🗑️</button>
-            </td>
-          </tr>
-        `).join('');
+        itemsTbody.innerHTML = tab.items.map((it, idx) => {
+          const isSale = it.is_sale || it.item_type === 'SALE';
+          const typeBadge = isSale
+            ? `<span class="badge badge-success" style="font-size: 10px;">🛍️ بيع</span>`
+            : `<span class="badge badge-info" style="font-size: 10px;">👔 إيجار</span>`;
+          const unitTypeLabel = it.unit_type === 'METER' ? 'متر' : (it.unit_type === 'KILO' ? 'كجم' : (it.unit_type === 'GRAM' ? 'جرام' : 'قطعة'));
+          const qtyText = isSale && it.quantity > 1 ? ` <span style="font-size: 11px; color: var(--color-gold-400);">(${it.quantity} ${unitTypeLabel})</span>` : '';
+          const currentPrice = isSale ? (Number(it.sale_price !== undefined && it.sale_price !== null ? it.sale_price : it.rental_price) || 0) : (Number(it.rental_price) || 0);
+
+          return `
+            <tr style="${isSale ? 'background: rgba(16, 185, 129, 0.03);' : ''}">
+              <td style="text-align: center; font-weight: bold;">${idx + 1}</td>
+              <td>${typeBadge} <span style="font-size: 11px; margin-right: 4px;">${it.category_name || 'بدلة'}</span></td>
+              <td><strong>${it.model_name || 'صنف فاخر'}</strong>${qtyText}</td>
+              <td>${it.size_name || '—'} / ${it.color_name || '—'}</td>
+              <td>${it.warehouse_name || 'المخزن الرئيسي'}</td>
+              <td><code>${it.unit_barcode || '—'}</code></td>
+              <td>
+                <input type="number" class="form-control cbk-item-rent" data-idx="${idx}" value="${currentPrice}" min="0" style="width: 100px; height: 30px; font-size: 12px; font-weight: 700; padding: 2px 6px;">
+              </td>
+              <td>
+                ${isSale ? `
+                  <span style="font-size: 11px; color: var(--text-secondary); text-align: center; display: block;">— (لا يوجد تأمين)</span>
+                ` : `
+                  <input type="number" class="form-control cbk-item-dep" data-idx="${idx}" value="${it.deposit_price !== undefined ? it.deposit_price : (it.security_deposit || 0)}" min="0" style="width: 100px; height: 30px; font-size: 12px; padding: 2px 6px;">
+                `}
+              </td>
+              <td>
+                <input type="text" class="form-control cbk-item-notes" data-idx="${idx}" value="${it.tailoring_notes || ''}" placeholder="${isSale ? 'ملاحظات الصنف...' : 'تقصير أكمام، وسط، بروفه...'}" style="height: 30px; font-size: 12px; padding: 2px 6px;">
+              </td>
+              <td style="text-align: center;">
+                <button type="button" class="btn-icon btn-cbk-del-item" data-idx="${idx}" style="color: var(--color-danger); cursor: pointer;" title="حذف القطعة">🗑️</button>
+              </td>
+            </tr>
+          `;
+        }).join('');
 
         // Wire Item Inputs
         itemsTbody.querySelectorAll('.cbk-item-rent').forEach(inp => {
           inp.addEventListener('input', (e) => {
             const idx = parseInt(e.target.dataset.idx, 10);
-            if (tab.items[idx]) tab.items[idx].rental_price = Number(e.target.value) || 0;
+            if (tab.items[idx]) {
+              const val = Number(e.target.value) || 0;
+              tab.items[idx].rental_price = val;
+              if (tab.items[idx].is_sale) tab.items[idx].sale_price = val;
+            }
             this.recalculateTotals();
           });
         });
@@ -3968,8 +4046,13 @@
       let totalDep = 0;
 
       tab.items.forEach(it => {
-        totalRent += Number(it.rental_price) || 0;
-        totalDep += Number(it.deposit_price !== undefined ? it.deposit_price : (it.security_deposit || 0));
+        const isSale = it.is_sale || it.item_type === 'SALE';
+        const qty = Number(it.quantity) || 1;
+        const price = isSale ? (Number(it.sale_price !== undefined && it.sale_price !== null ? it.sale_price : it.rental_price) || 0) : (Number(it.rental_price) || 0);
+        totalRent += price * qty;
+        if (!isSale) {
+          totalDep += Number(it.deposit_price !== undefined ? it.deposit_price : (it.security_deposit || 0));
+        }
       });
 
       const discInput = document.getElementById('cbk-input-discount');
@@ -4642,6 +4725,26 @@
         this.saveActiveBooking();
       });
 
+      // Add Sale Product button
+      document.getElementById('btn-cbk-add-sale-item')?.addEventListener('click', () => {
+        this.openAddSaleProductModal();
+      });
+
+      // Transfer to POS button
+      document.getElementById('btn-cbk-open-pos')?.addEventListener('click', () => {
+        const tab = this.getActiveTab();
+        if (tab && tab.customer) {
+          window.posTransferCustomer = tab.customer;
+        }
+        const saleItems = tab?.items?.filter(i => i.is_sale) || [];
+        if (saleItems.length > 0) {
+          window.posTransferItems = saleItems;
+        }
+        AppModal.close();
+        window.location.hash = '#pos';
+        if (window.AppToast) window.AppToast.info('تم الانتقال إلى شاشة نقطة البيع POS 🛒');
+      });
+
       // Customer Search Logic
       const custSearchInput = document.getElementById('cbk-cust-search');
       const custDropdown = document.getElementById('cbk-cust-dropdown');
@@ -4766,6 +4869,157 @@
       document.getElementById('cbk-input-advance')?.addEventListener('input', () => this.recalculateTotals());
     },
 
+    async openAddSaleProductModal() {
+      const tab = this.getActiveTab();
+      if (!tab) return;
+
+      let catalogItems = [];
+      try {
+        const res = await electronApi.invoke('sales:get-catalog', { categoryType: 'ALL' });
+        if (res && res.success && Array.isArray(res.data)) {
+          catalogItems = res.data;
+        }
+      } catch (err) {
+        console.warn('Failed to load sellable catalog for booking modal:', err);
+      }
+
+      if (catalogItems.length === 0) {
+        AppToast.warning('لا توجد أصناف مبيعات متاحة حالياً في المخزن.');
+        return;
+      }
+
+      const modalHtml = `
+        <div style="display: flex; flex-direction: column; gap: 12px; padding: 4px;">
+          <div>
+            <label class="form-label">🔍 بحث سريع في منتجات البيع:</label>
+            <input type="text" id="cbk-sale-prod-search" class="form-control" placeholder="اكتب اسم الصنف أو الكود..." style="font-size: 13px;">
+          </div>
+          <div>
+            <label class="form-label">اختر الصنف من المخزن: <span style="color:var(--color-danger);">*</span></label>
+            <select id="cbk-sale-prod-select" class="form-control" style="font-size: 13px; font-weight: 600;">
+              <option value="">-- اختر صنف البيع --</option>
+              ${catalogItems.map((ci, idx) => {
+                const isAvail = (ci.available_quantity || 0) > 0;
+                return `<option value="${idx}" data-avail="${ci.available_quantity || 0}" ${!isAvail ? 'disabled' : ''}>
+                  ${ci.product_name || ci.model_name} [${ci.category_name}] ${ci.size_name ? `(مقاس: ${ci.size_name})` : ''} - السعر: ${ci.unit_price} ج.م (المتاح: ${ci.available_quantity || 0})
+                </option>`;
+              }).join('')}
+            </select>
+          </div>
+          <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
+            <div>
+              <label class="form-label">الكمية المطلوبة: <span style="color:var(--color-danger);">*</span></label>
+              <input type="number" id="cbk-sale-qty" class="form-control" value="1" min="1" max="999" style="font-weight: 700; font-size: 14px;">
+              <small id="cbk-sale-max-badge" style="color: var(--text-secondary); font-size: 11px;">المتاح: —</small>
+            </div>
+            <div>
+              <label class="form-label">سعر البيع للوحدة (ج.م): <span style="color:var(--color-danger);">*</span></label>
+              <input type="number" id="cbk-sale-unit-price" class="form-control" value="0" min="0" style="font-weight: 700; font-size: 14px; color: var(--color-success);">
+            </div>
+          </div>
+          <div>
+            <label class="form-label">ملاحظات على صنف البيع:</label>
+            <input type="text" id="cbk-sale-notes" class="form-control" placeholder="مبيعات، مقاس خاص، خصم..." value="منتج مبيعات">
+          </div>
+        </div>
+      `;
+
+      AppModal.open({
+        title: '🛍️ إضافة منتج مبيعات إلى عقد الحجز',
+        contentHtml: modalHtml,
+        footerHtml: `
+          <button class="btn-secondary" onclick="AppModal.close()">إلغاء</button>
+          <button class="btn-primary-action" id="btn-confirm-add-sale-to-tab" style="background: linear-gradient(135deg, #10b981 0%, #059669 100%);">
+            ➕ إضافة المنتج لسلة العقد
+          </button>
+        `,
+        width: '520px'
+      });
+
+      // Filter logic
+      const searchInp = document.getElementById('cbk-sale-prod-search');
+      const selectEl = document.getElementById('cbk-sale-prod-select');
+      const qtyInp = document.getElementById('cbk-sale-qty');
+      const priceInp = document.getElementById('cbk-sale-unit-price');
+      const maxBadge = document.getElementById('cbk-sale-max-badge');
+
+      if (searchInp && selectEl) {
+        searchInp.addEventListener('input', (e) => {
+          const q = String(e.target.value).trim().toLowerCase();
+          Array.from(selectEl.options).forEach((opt, idx) => {
+            if (idx === 0) return;
+            const text = opt.textContent.toLowerCase();
+            opt.style.display = (!q || text.includes(q)) ? '' : 'none';
+          });
+        });
+      }
+
+      if (selectEl) {
+        selectEl.addEventListener('change', () => {
+          const selIdx = selectEl.value;
+          if (selIdx !== '') {
+            const item = catalogItems[Number(selIdx)];
+            if (item) {
+              if (priceInp) priceInp.value = item.unit_price || 0;
+              const maxQ = item.available_quantity || 0;
+              if (qtyInp) qtyInp.max = maxQ;
+              if (maxBadge) maxBadge.textContent = `الرصيد المتاح بالمخزن: ${maxQ} قطعة`;
+            }
+          }
+        });
+      }
+
+      document.getElementById('btn-confirm-add-sale-to-tab')?.addEventListener('click', () => {
+        const selIdx = selectEl?.value;
+        if (selIdx === '' || isNaN(Number(selIdx))) {
+          AppToast.error('يرجى اختيار صنف البيع من القائمة.');
+          return;
+        }
+        const item = catalogItems[Number(selIdx)];
+        if (!item) return;
+
+        const qty = Number(qtyInp?.value) || 1;
+        const maxQ = Number(item.available_quantity) || 0;
+        if (qty <= 0) {
+          AppToast.error('الكمية يجب أن تكون 1 على الأقل.');
+          return;
+        }
+        if (qty > maxQ) {
+          AppToast.error(`الكمية المطلوبة [${qty}] تتجاوز الرصيد المتاح [${maxQ}].`);
+          return;
+        }
+
+        const unitPrice = Number(priceInp?.value) || 0;
+        const notes = document.getElementById('cbk-sale-notes')?.value?.trim() || 'منتج مبيعات';
+
+        tab.items.push({
+          unit_id: null,
+          product_variant_id: item.variant_id || null,
+          suit_unit_id: item.suit_unit_id || null,
+          unit_barcode: item.barcode || item.sku || item.product_code || '',
+          model_name: item.product_name || item.model_name || 'منتج بيع',
+          category_name: item.category_name || 'مبيعات',
+          warehouse_name: item.warehouse_name || 'مخزن البيع',
+          size_name: item.size_name || '—',
+          color_name: item.color_name || '—',
+          quantity: qty,
+          unit_type: item.unit_type || 'PIECE',
+          is_sale: 1,
+          sale_price: unitPrice,
+          rental_price: unitPrice,
+          deposit_price: 0,
+          security_deposit: 0,
+          tailoring_notes: notes,
+          item_type: 'SALE'
+        });
+
+        AppModal.close();
+        // Return to workspace modal
+        this.renderWorkspaceModal();
+        AppToast.success(`تمت إضافة [${item.product_name || item.model_name}] لسلة العقد بنجاح! 🛍️`);
+      });
+    },
+
     async saveActiveBooking() {
       this.saveActiveTabFromDom();
       const tab = this.getActiveTab();
@@ -4824,8 +5078,13 @@
       let totalRent = 0;
       let totalDep = 0;
       tab.items.forEach(it => {
-        totalRent += Number(it.rental_price) || 0;
-        totalDep += Number(it.deposit_price !== undefined ? it.deposit_price : (it.security_deposit || 0));
+        const isSale = it.is_sale || it.item_type === 'SALE';
+        const qty = Number(it.quantity) || 1;
+        const price = isSale ? (Number(it.sale_price !== undefined && it.sale_price !== null ? it.sale_price : it.rental_price) || 0) : (Number(it.rental_price) || 0);
+        totalRent += price * qty;
+        if (!isSale) {
+          totalDep += Number(it.deposit_price !== undefined ? it.deposit_price : (it.security_deposit || 0));
+        }
       });
 
       const disc = Math.max(0, Number(tab.discount) || 0);
@@ -4839,15 +5098,23 @@
         customer_name: custName,
         customer_phone: custPhone,
         suit_unit_id: tab.items.find(i => i.unit_id)?.unit_id || null,
-        items: tab.items.map(it => ({
-          suit_unit_id: it.unit_id || null,
-          product_variant_id: it.product_variant_id || null,
-          item_type: it.item_type || it.category_name || 'SUIT',
-          rental_price: it.rental_price,
-          deposit_price: it.deposit_price,
-          security_deposit: it.deposit_price,
-          tailoring_notes: it.tailoring_notes
-        })),
+        items: tab.items.map(it => {
+          const isSale = it.is_sale || it.item_type === 'SALE' ? 1 : 0;
+          const price = isSale ? (Number(it.sale_price !== undefined && it.sale_price !== null ? it.sale_price : it.rental_price) || 0) : (Number(it.rental_price) || 0);
+          return {
+            suit_unit_id: it.unit_id || null,
+            product_variant_id: it.product_variant_id || null,
+            item_type: it.item_type || it.category_name || (isSale ? 'SALE' : 'SUIT'),
+            is_sale: isSale,
+            sale_price: isSale ? price : null,
+            unit_type: it.unit_type || 'PIECE',
+            quantity: Number(it.quantity) || 1,
+            rental_price: isSale ? 0 : price,
+            deposit_price: isSale ? 0 : (Number(it.deposit_price) || 0),
+            security_deposit: isSale ? 0 : (Number(it.deposit_price) || 0),
+            tailoring_notes: it.tailoring_notes || ''
+          };
+        }),
         pickup_date: tab.pickupDate,
         return_due_date: tab.returnDate,
         event_date: tab.pickupDate,
@@ -4904,6 +5171,12 @@
         else if (curPage === 'dashboard' || !curPage) renderDashboard();
         else if (curPage === 'suits') renderSuitsPage();
         else if (curPage === 'finance') renderFinancePage();
+
+        // Trigger WhatsApp booking confirmation message (Item 18)
+        const bkId = res?.data?.bookingId || res?.bookingId || tab.editingBookingId;
+        if (!tab.isEditMode && bkId) {
+          window._triggerLifecycleWhatsApp?.(bkId, 'BOOKING_CONFIRMATION');
+        }
       } catch (err) {
         AppToast.error(err.message || 'فشل حفظ الحجز');
       }
@@ -5100,13 +5373,15 @@
       </div>
 
       <!-- Navigation Tabs -->
-      <div style="display: flex; gap: 8px; border-bottom: 1px solid var(--border-color); margin-bottom: 20px;">
+      <div style="display: flex; gap: 8px; border-bottom: 1px solid var(--border-color); margin-bottom: 20px; flex-wrap: wrap;">
         <button class="admin-tab-btn ${activeAdminTab === 'categories' ? 'active' : ''}" data-tab="categories">📁 الأقسام والتصنيفات</button>
         <button class="admin-tab-btn ${activeAdminTab === 'warehouses' ? 'active' : ''}" data-tab="warehouses">🏬 المخازن والفروع</button>
+        <button class="admin-tab-btn ${activeAdminTab === 'unit-types' ? 'active' : ''}" data-tab="unit-types">⚖️ وحدات القياس (للبيع)</button>
         <button class="admin-tab-btn ${activeAdminTab === 'sizes' ? 'active' : ''}" data-tab="sizes">📏 المقاسات</button>
         <button class="admin-tab-btn ${activeAdminTab === 'colors' ? 'active' : ''}" data-tab="colors">🎨 الألوان</button>
         <button class="admin-tab-btn ${activeAdminTab === 'expense-categories' ? 'active' : ''}" data-tab="expense-categories">💸 تصنيفات المصروفات</button>
         <button class="admin-tab-btn ${activeAdminTab === 'policies' ? 'active' : ''}" data-tab="policies">📜 سياسات التأجير</button>
+        <button class="admin-tab-btn ${activeAdminTab === 'whatsapp-templates' ? 'active' : ''}" data-tab="whatsapp-templates">💬 قوالب رسائل الواتساب</button>
       </div>
 
       <div id="admin-tab-content">
@@ -5137,22 +5412,37 @@
     if (!container) return;
 
     if (tab === 'categories') {
+      window.adminCatFilter = window.adminCatFilter || (window.currentAppMode === 'SALE' ? 'SALE' : 'RENTAL');
       const res = await electronApi.invoke('admin:get-categories');
       const cats = (res.data || []).filter(c => c.is_active !== 0);
+
+      const rentalCats = cats.filter(c => c.operation_type !== 'SALE');
+      const saleCats = cats.filter(c => c.operation_type === 'SALE');
+
+      let displayedCats = cats;
+      if (window.adminCatFilter === 'RENTAL') displayedCats = rentalCats;
+      else if (window.adminCatFilter === 'SALE') displayedCats = saleCats;
+
       container.innerHTML = `
         <div class="table-card">
-          <div class="table-header">
-            <h3>📁 الأقسام والتصنيفات المعتمدة (${cats.length} قسم)</h3>
+          <div class="table-header" style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;">
+            <h3>📁 الأقسام والتصنيفات المعتمدة (${displayedCats.length} قسم)</h3>
+            <div style="display: flex; gap: 6px; align-items: center;">
+              <button class="btn-secondary ${window.adminCatFilter === 'RENTAL' ? 'active' : ''}" style="${window.adminCatFilter === 'RENTAL' ? 'background: rgba(212,175,55,0.2); border-color: var(--color-gold-400); color: var(--color-gold-400);' : ''} font-size: 12px; font-weight: 700; padding: 6px 12px;" onclick="window._setAdminCatFilter('RENTAL')">👔 أقسام الإيجار (${rentalCats.length})</button>
+              <button class="btn-secondary ${window.adminCatFilter === 'SALE' ? 'active' : ''}" style="${window.adminCatFilter === 'SALE' ? 'background: rgba(16,185,129,0.2); border-color: #10b981; color: #10b981;' : ''} font-size: 12px; font-weight: 700; padding: 6px 12px;" onclick="window._setAdminCatFilter('SALE')">🛍️ أقسام البيع (${saleCats.length})</button>
+              <button class="btn-secondary ${window.adminCatFilter === 'ALL' ? 'active' : ''}" style="${window.adminCatFilter === 'ALL' ? 'background: rgba(255,255,255,0.12); border-color: rgba(255,255,255,0.3);' : ''} font-size: 12px; font-weight: 700; padding: 6px 12px;" onclick="window._setAdminCatFilter('ALL')">عرض الكل (${cats.length})</button>
+            </div>
           </div>
           <table class="app-table">
             <thead>
-              <tr><th>الكود</th><th>اسم القسم</th><th>النوع</th><th>الحالة</th><th>الإجراءات</th></tr>
+              <tr><th>الكود</th><th>اسم القسم</th><th>طبيعة العمل</th><th>النوع</th><th>الحالة</th><th>الإجراءات</th></tr>
             </thead>
             <tbody>
-              ${cats.map(c => `
+              ${displayedCats.length > 0 ? displayedCats.map(c => `
                 <tr>
                   <td><code>${c.code}</code></td>
                   <td><strong>${c.name}</strong></td>
+                  <td><span class="badge ${c.operation_type === 'SALE' ? 'badge-mode-sale' : 'badge-mode-rental'}">${c.operation_type === 'SALE' ? '🛍️ بيع مباشر' : '👔 إيجار'}</span></td>
                   <td><span class="badge badge-info">${c.type}</span></td>
                   <td><span class="badge ${c.is_active ? 'badge-success' : 'badge-danger'}">${c.is_active ? 'نشط' : 'معطل'}</span></td>
                   <td>
@@ -5162,11 +5452,16 @@
                     </div>
                   </td>
                 </tr>
-              `).join('')}
+              `).join('') : `<tr><td colspan="6" style="text-align: center; color: var(--text-secondary); padding: 24px;">لا توجد أقسام مسجلة في هذا التصنيف.</td></tr>`}
             </tbody>
           </table>
         </div>
       `;
+
+      window._setAdminCatFilter = (filter) => {
+        window.adminCatFilter = filter;
+        loadAdminTabContent('categories');
+      };
 
       window._openEditCategoryModal = (catId) => {
         const cat = cats.find(x => x.id === catId);
@@ -5181,6 +5476,13 @@
             <div class="form-group">
               <label class="form-label">اسم القسم بالعربية</label>
               <input type="text" id="edit-cat-name" class="form-control" value="${cat.name}">
+            </div>
+            <div class="form-group">
+              <label class="form-label">طبيعة ونظام القسم (إيجار / بيع)</label>
+              <select id="edit-cat-op-type" class="form-control">
+                <option value="RENTAL" ${cat.operation_type !== 'SALE' ? 'selected' : ''}>👔 قسم إيجار (افتراضي)</option>
+                <option value="SALE" ${cat.operation_type === 'SALE' ? 'selected' : ''}>🛍️ قسم بيع مباشر</option>
+              </select>
             </div>
             <div class="form-group">
               <label class="form-label">نوع وطبيعة القسم</label>
@@ -5205,12 +5507,13 @@
         window._saveEditCategory = async (id) => {
           const name = document.getElementById('edit-cat-name')?.value?.trim();
           const type = document.getElementById('edit-cat-type')?.value?.trim();
+          const operation_type = document.getElementById('edit-cat-op-type')?.value;
           const is_active = Number(document.getElementById('edit-cat-active')?.value);
           if (!name) {
             AppToast.error('يرجى إدخال اسم القسم.');
             return;
           }
-          await electronApi.invoke('admin:update-category', { id, name, type, is_active });
+          await electronApi.invoke('admin:update-category', { id, name, type, operation_type, is_active });
           AppToast.success('تم تعديل القسم بنجاح! 📁');
           AppModal.close();
           await buildDynamicInventoryNav();
@@ -5235,22 +5538,37 @@
       };
 
     } else if (tab === 'warehouses') {
+      window.adminWhFilter = window.adminWhFilter || 'ALL';
       const res = await electronApi.invoke('admin:get-warehouses');
       const whs = (res.data || []).filter(w => w.is_active !== 0);
+
+      const rentalWhs = whs.filter(w => w.operation_type !== 'SALE');
+      const saleWhs = whs.filter(w => w.operation_type === 'SALE');
+
+      let displayedWhs = whs;
+      if (window.adminWhFilter === 'RENTAL') displayedWhs = rentalWhs;
+      else if (window.adminWhFilter === 'SALE') displayedWhs = saleWhs;
+
       container.innerHTML = `
         <div class="table-card">
-          <div class="table-header">
-            <h3>🏬 المخازن والفروع (${whs.length} مخازن)</h3>
+          <div class="table-header" style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;">
+            <h3>🏬 المخازن والفروع (${displayedWhs.length} مخازن)</h3>
+            <div style="display: flex; gap: 6px; align-items: center;">
+              <button class="btn-secondary ${window.adminWhFilter === 'RENTAL' ? 'active' : ''}" style="${window.adminWhFilter === 'RENTAL' ? 'background: rgba(212,175,55,0.2); border-color: var(--color-gold-400); color: var(--color-gold-400);' : ''} font-size: 12px; font-weight: 700; padding: 6px 12px;" onclick="window._setAdminWhFilter('RENTAL')">👔 مخازن الإيجار (${rentalWhs.length})</button>
+              <button class="btn-secondary ${window.adminWhFilter === 'SALE' ? 'active' : ''}" style="${window.adminWhFilter === 'SALE' ? 'background: rgba(16,185,129,0.2); border-color: #10b981; color: #10b981;' : ''} font-size: 12px; font-weight: 700; padding: 6px 12px;" onclick="window._setAdminWhFilter('SALE')">🛍️ مخازن البيع (${saleWhs.length})</button>
+              <button class="btn-secondary ${window.adminWhFilter === 'ALL' ? 'active' : ''}" style="${window.adminWhFilter === 'ALL' ? 'background: rgba(255,255,255,0.12); border-color: rgba(255,255,255,0.3);' : ''} font-size: 12px; font-weight: 700; padding: 6px 12px;" onclick="window._setAdminWhFilter('ALL')">عرض الكل (${whs.length})</button>
+            </div>
           </div>
           <table class="app-table">
             <thead>
-              <tr><th>كود المخزن</th><th>الاسم</th><th>الموقع</th><th>الافتراضي</th><th>الحالة</th><th>الإجراءات</th></tr>
+              <tr><th>كود المخزن</th><th>الاسم</th><th>طبيعة المخزن</th><th>الموقع</th><th>الافتراضي</th><th>الحالة</th><th>الإجراءات</th></tr>
             </thead>
             <tbody>
-              ${whs.map(w => `
+              ${displayedWhs.length > 0 ? displayedWhs.map(w => `
                 <tr>
                   <td><code>${w.code}</code></td>
                   <td><strong>${w.name}</strong></td>
+                  <td><span class="badge ${w.operation_type === 'SALE' ? 'badge-mode-sale' : 'badge-mode-rental'}">${w.operation_type === 'SALE' ? '🛍️ مخزن بيع' : '👔 مخزن إيجار'}</span></td>
                   <td>${w.location || '—'}</td>
                   <td>${w.is_default ? '<span class="badge badge-success">★ الافتراضي</span>' : '—'}</td>
                   <td><span class="badge ${w.is_active ? 'badge-success' : 'badge-danger'}">${w.is_active ? 'نشط' : 'معطل'}</span></td>
@@ -5262,11 +5580,16 @@
                     </div>
                   </td>
                 </tr>
-              `).join('')}
+              `).join('') : `<tr><td colspan="7" style="text-align: center; color: var(--text-secondary); padding: 24px;">لا توجد مخازن في هذا التصنيف.</td></tr>`}
             </tbody>
           </table>
         </div>
       `;
+
+      window._setAdminWhFilter = (filter) => {
+        window.adminWhFilter = filter;
+        loadAdminTabContent('warehouses');
+      };
 
       window._openEditWarehouseModal = (whId) => {
         const wh = whs.find(x => x.id === whId);
@@ -5281,6 +5604,13 @@
             <div class="form-group">
               <label class="form-label">اسم المخزن</label>
               <input type="text" id="edit-wh-name" class="form-control" value="${wh.name}">
+            </div>
+            <div class="form-group">
+              <label class="form-label">طبيعة المخزن (إيجار / بيع)</label>
+              <select id="edit-wh-op-type" class="form-control">
+                <option value="RENTAL" ${wh.operation_type !== 'SALE' ? 'selected' : ''}>👔 مخزن إيجار (افتراضي)</option>
+                <option value="SALE" ${wh.operation_type === 'SALE' ? 'selected' : ''}>🛍️ مخزن بيع</option>
+              </select>
             </div>
             <div class="form-group">
               <label class="form-label">الموقع / العنوان</label>
@@ -5305,12 +5635,13 @@
           const code = document.getElementById('edit-wh-code')?.value?.trim();
           const name = document.getElementById('edit-wh-name')?.value?.trim();
           const location = document.getElementById('edit-wh-loc')?.value?.trim();
+          const operation_type = document.getElementById('edit-wh-op-type')?.value;
           const is_active = Number(document.getElementById('edit-wh-active')?.value);
           if (!code || !name) {
             AppToast.error('يرجى ملء الكود والاسم.');
             return;
           }
-          await electronApi.invoke('admin:update-warehouse', { id, code, name, location, is_active });
+          await electronApi.invoke('admin:update-warehouse', { id, code, name, location, operation_type, is_active });
           AppToast.success('تم تعديل بيانات المخزن بنجاح! 🏬');
           AppModal.close();
           loadAdminTabContent('warehouses');
@@ -5336,6 +5667,101 @@
         } catch (err) {
           AppToast.error(err.message || 'فشل حذف المخزن');
         }
+      };
+
+    } else if (tab === 'unit-types') {
+      const defaultUnits = [
+        { id: 'PIECE', name: 'قطعة (بالعدد)', isDefault: true },
+        { id: 'METER', name: 'متر (طولي / قماش)', isDefault: true },
+        { id: 'KILO', name: 'كيلو جرام (كجم)', isDefault: true },
+        { id: 'GRAM', name: 'جرام (وزن خفيف)', isDefault: true },
+        { id: 'PACKET', name: 'علبة / باكت', isDefault: true },
+        { id: 'SET', name: 'طقم كامل', isDefault: true }
+      ];
+
+      let customUnits = [];
+      try {
+        const uSetRes = await electronApi.invoke('settings:get');
+        const savedUnitsJson = uSetRes?.data?.['store_sale_units'];
+        if (savedUnitsJson) {
+          customUnits = JSON.parse(savedUnitsJson);
+        }
+      } catch (_) {}
+
+      const allUnits = [...defaultUnits, ...(Array.isArray(customUnits) ? customUnits : [])];
+
+      container.innerHTML = `
+        <div class="table-card">
+          <div class="table-header" style="display: flex; justify-content: space-between; align-items: center;">
+            <div>
+              <h3>⚖️ وحدات القياس وأنواع الكميات لمنتجات البيع</h3>
+              <p style="color: var(--text-secondary); font-size: 12px; margin: 4px 0 0 0;">تحديد نوع كمية المنتج (قطعة، متر، كيلو، إلخ) لتناسب جميع منتجات البيع كالأقمشة والإكسسوارات وغيرها.</p>
+            </div>
+            <button class="btn-accent-action" onclick="window._openAddUnitModal()">➕ إضافة وحدة قياس جديدة</button>
+          </div>
+          <table class="app-table">
+            <thead>
+              <tr><th>رمز الوحدة</th><th>اسم وحدة القياس</th><th>النوع</th><th>الإجراءات</th></tr>
+            </thead>
+            <tbody>
+              ${allUnits.map(u => `
+                <tr>
+                  <td><code>${u.id}</code></td>
+                  <td><strong>${u.name}</strong></td>
+                  <td>${u.isDefault ? '<span class="badge badge-info">أساسي بالنظام</span>' : '<span class="badge badge-success">مخصص</span>'}</td>
+                  <td>
+                    ${!u.isDefault ? `<button class="btn-secondary" style="padding: 4px 8px; font-size: 11px; color: var(--color-danger);" onclick="window._deleteCustomUnit('${u.id}')">🗑️ حذف</button>` : '<span style="color: var(--text-muted); font-size: 11px;">مدمج</span>'}
+                  </td>
+                </tr>
+              `).join('')}
+            </tbody>
+          </table>
+        </div>
+      `;
+
+      window._openAddUnitModal = () => {
+        window.AppModal.open({
+          title: '➕ إضافة وحدة قياس جديدة',
+          contentHtml: `
+            <div class="form-group">
+              <label class="form-label">اسم وحدة القياس بالعربية (مثال: دزينة، رول، لتر، كرتونة)</label>
+              <input type="text" id="new-unit-name" class="form-control" placeholder="اسم الوحدة...">
+            </div>
+            <div class="form-group">
+              <label class="form-label">كود الوحدة بالإنجليزية (مثال: DOZEN, ROLL, LITER)</label>
+              <input type="text" id="new-unit-id" class="form-control" placeholder="الكود بالإنجليزية...">
+            </div>
+          `,
+          footerHtml: `
+            <button class="btn-secondary" onclick="AppModal.close()">إلغاء</button>
+            <button class="btn-accent-action" onclick="window._saveCustomUnit()">حفظ وحدة القياس</button>
+          `,
+          width: '440px'
+        });
+
+        window._saveCustomUnit = async () => {
+          const name = document.getElementById('new-unit-name')?.value?.trim();
+          let id = document.getElementById('new-unit-id')?.value?.trim().toUpperCase();
+          if (!name) {
+            AppToast.error('يرجى كتابة اسم وحدة القياس.');
+            return;
+          }
+          if (!id) id = `UNIT_${Date.now().toString().slice(-4)}`;
+          const newUnit = { id, name, isDefault: false };
+          const updated = [...customUnits.filter(x => x.id !== id), newUnit];
+          await electronApi.invoke('settings:update', { store_sale_units: JSON.stringify(updated) });
+          AppToast.success(`تمت إضافة وحدة القياس [${name}] بنجاح!`);
+          AppModal.close();
+          loadAdminTabContent('unit-types');
+        };
+      };
+
+      window._deleteCustomUnit = async (uId) => {
+        if (!confirm('هل أنت متأكد من حذف هذه الوحدة؟')) return;
+        const updated = customUnits.filter(x => x.id !== uId);
+        await electronApi.invoke('settings:update', { store_sale_units: JSON.stringify(updated) });
+        AppToast.success('تم حذف وحدة القياس.');
+        loadAdminTabContent('unit-types');
       };
 
     } else if (tab === 'expense-categories') {
@@ -5908,22 +6334,151 @@
           }
         });
       }
+    } else if (tab === 'whatsapp-templates') {
+      const addBtn = document.getElementById('btn-add-admin-item');
+      if (addBtn) addBtn.style.display = 'none';
+
+      let templates = {};
+      try {
+        const res = await electronApi.invoke('whatsapp:get-templates');
+        if (res.success && res.data) templates = res.data;
+      } catch (_) { }
+
+      const tplBooking = templates.BOOKING_CONFIRMATION?.template || 'أهلاً بك أستاذ {customer_name}، تم تأكيد حجزك رقم #{booking_number} بنجاح. موعد الاستلام: {pickup_date} وموعد الإرجاع: {return_due_date}. نسعد بخدمتك دائماً ✨';
+      const tplThanks = templates.POST_RETURN_THANKS?.template || 'شكراً جزيلاً لزيارتك أستاذ {customer_name} ونسعد دائماً بأن نكون جزءاً من مناسباتكم السعيدة. رأيك يهمنا، نتمنى لك كل التوفيق وننتظرك دائماً! 🌟';
+      const tplHandover = templates.PICKUP_HANDOVER?.template || 'مرحباً أستاذ {customer_name}، نتمنى لك مناسبة سعيدة وتألقاً يليق بك! نذكرك بأن موعد إعادة البدلة هو {return_due_date}.';
+      const tplReminder = templates.RETURN_REMINDER?.template || 'أهلاً بك أستاذ {customer_name}، نود تذكيرك بأن موعد إرجاع البدلة الخاصة بالحجز #{booking_number} هو اليوم/غداً {return_due_date}. شاكرين لحضرتك التزامك.';
+
+      container.innerHTML = `
+        <div class="table-card" style="max-width: 800px;">
+          <div class="table-header" style="margin-bottom: 20px;">
+            <div>
+              <h3>💬 قوالب رسائل الواتساب التلقائية والمخصصة</h3>
+              <p style="color: var(--text-secondary); font-size: 13px; margin-top: 4px;">تعديل وتخصيص نصوص الرسائل التي يتم إرسالها للعميل عند الحجز وبعد الإرجاع والتسليم والتذكير.</p>
+            </div>
+          </div>
+
+          <!-- Supported Variables Info Box -->
+          <div style="background: rgba(212,175,55,0.08); border: 1px solid rgba(212,175,55,0.3); border-radius: 8px; padding: 12px 16px; margin-bottom: 20px; font-size: 12px; line-height: 1.6;">
+            <strong style="color: var(--color-gold-400); display: block; margin-bottom: 4px;">📌 المتغيرات الديناميكية المتاحة للاستخدام داخل القوالب:</strong>
+            <div style="display: flex; gap: 10px; flex-wrap: wrap;">
+              <code>{customer_name}</code>: اسم العميل &nbsp;|&nbsp;
+              <code>{booking_number}</code>: رقم الحجز &nbsp;|&nbsp;
+              <code>{pickup_date}</code>: تاريخ الاستلام &nbsp;|&nbsp;
+              <code>{return_due_date}</code>: تاريخ الإرجاع &nbsp;|&nbsp;
+              <code>{remaining}</code>: المبلغ المتبقي &nbsp;|&nbsp;
+              <code>{deposit}</code>: مبلغ التأمين
+            </div>
+          </div>
+
+          <!-- Template 1: Booking Confirmation -->
+          <div class="form-group" style="margin-bottom: 20px; background: var(--bg-card-hover); padding: 16px; border-radius: 8px; border: 1px solid var(--border-color);">
+            <label class="form-label" style="font-size: 14px; font-weight: 700; color: var(--color-gold-400); margin-bottom: 8px; display: block;">
+              📅 قالب رسالة تأكيد الحجز الجديد (لحظة إنشاء الحجز)
+            </label>
+            <textarea id="wa-tpl-booking" class="form-control" rows="3" style="font-size: 13px; line-height: 1.5;">${tplBooking}</textarea>
+            <small style="color: var(--text-muted); font-size: 11px; display: block; margin-top: 4px;">يتم اقتراحها وإرسالها فور تسجيل عقد الحجز الجديد للعميل.</small>
+          </div>
+
+          <!-- Template 2: Post Return Thanks -->
+          <div class="form-group" style="margin-bottom: 20px; background: var(--bg-card-hover); padding: 16px; border-radius: 8px; border: 1px solid var(--border-color);">
+            <label class="form-label" style="font-size: 14px; font-weight: 700; color: #10B981; margin-bottom: 8px; display: block;">
+              🌟 قالب رسالة الشكر وطلب التقييم (بعد استلام وإرجاع البدلة)
+            </label>
+            <textarea id="wa-tpl-thanks" class="form-control" rows="3" style="font-size: 13px; line-height: 1.5;">${tplThanks}</textarea>
+            <small style="color: var(--text-muted); font-size: 11px; display: block; margin-top: 4px;">يتم إرسالها للعميل بعد استلام البدلة وفحصها وتصفية التأمين.</small>
+          </div>
+
+          <!-- Template 3: Handover Notification -->
+          <div class="form-group" style="margin-bottom: 20px; background: var(--bg-card-hover); padding: 16px; border-radius: 8px; border: 1px solid var(--border-color);">
+            <label class="form-label" style="font-size: 14px; font-weight: 700; color: #3b82f6; margin-bottom: 8px; display: block;">
+              🤝 قالب رسالة تسليم البدلة للعميل (لحظة الاستلام)
+            </label>
+            <textarea id="wa-tpl-handover" class="form-control" rows="3" style="font-size: 13px; line-height: 1.5;">${tplHandover}</textarea>
+            <small style="color: var(--text-muted); font-size: 11px; display: block; margin-top: 4px;">يتم إرسالها للعميل عند حضوره واستلامه للبدلة من المحل.</small>
+          </div>
+
+          <!-- Template 4: Return Due Reminder -->
+          <div class="form-group" style="margin-bottom: 24px; background: var(--bg-card-hover); padding: 16px; border-radius: 8px; border: 1px solid var(--border-color);">
+            <label class="form-label" style="font-size: 14px; font-weight: 700; color: #f59e0b; margin-bottom: 8px; display: block;">
+              ⏰ قالب التذكير بموعد إرجاع البدلة
+            </label>
+            <textarea id="wa-tpl-reminder" class="form-control" rows="3" style="font-size: 13px; line-height: 1.5;">${tplReminder}</textarea>
+            <small style="color: var(--text-muted); font-size: 11px; display: block; margin-top: 4px;">لتذكير العميل بموعد الإرجاع قبل موعده أو يوم الاستحقاق.</small>
+          </div>
+
+          <div style="display: flex; justify-content: flex-end; gap: 12px;">
+            <button id="btn-save-wa-templates" class="btn-accent-action" style="padding: 10px 24px; font-size: 14px;">
+              💾 حفظ واعتماد قوالب رسائل الواتساب
+            </button>
+          </div>
+        </div>
+      `;
+
+      document.getElementById('btn-save-wa-templates')?.addEventListener('click', async () => {
+        const payload = {
+          BOOKING_CONFIRMATION: {
+            title: 'تأكيد الحجز والعقد',
+            template: document.getElementById('wa-tpl-booking')?.value.trim() || tplBooking
+          },
+          POST_RETURN_THANKS: {
+            title: 'شكر وطلب تقييم بعد الإرجاع',
+            template: document.getElementById('wa-tpl-thanks')?.value.trim() || tplThanks
+          },
+          PICKUP_HANDOVER: {
+            title: 'إشعار تسليم واستلام البدلة',
+            template: document.getElementById('wa-tpl-handover')?.value.trim() || tplHandover
+          },
+          RETURN_REMINDER: {
+            title: 'تذكير بموعد إرجاع البدلة',
+            template: document.getElementById('wa-tpl-reminder')?.value.trim() || tplReminder
+          }
+        };
+
+        try {
+          const sRes = await electronApi.invoke('whatsapp:update-templates', payload);
+          if (sRes && sRes.success === false) {
+            throw new Error(sRes.error?.message || 'فشل حفظ القوالب');
+          }
+          if (window.AppToast) window.AppToast.success('تم حفظ وتحديث قوالب رسائل الواتساب بنجاح! 💬');
+        } catch (err) {
+          if (window.AppToast) window.AppToast.error(`خطأ: ${err.message}`);
+        }
+      });
     }
   }
 
   async function openAddAdminModal(tab) {
     if (!window.AppModal) return;
 
+    if (tab === 'unit-types') {
+      window._openAddUnitModal && window._openAddUnitModal();
+      return;
+    }
+
     if (tab === 'categories') {
       window.AppModal.open({
         title: '➕ إضافة قسم وتصنيف جديد',
         contentHtml: `
           <div class="form-group">
-            <label class="form-label">كود القسم بالإنجليزية (مثال: VESTS أو SHIRTS أو BELTS)</label>
+            <label class="form-label">طبيعة ونظام القسم (إيجار / بيع)</label>
+            <div style="display: flex; gap: 10px;">
+              <label style="flex: 1; display: flex; align-items: center; gap: 8px; padding: 8px 12px; background: rgba(212,175,55,0.08); border: 1px solid var(--border-color); border-radius: 6px; cursor: pointer;">
+                <input type="radio" name="new-cat-op-type" value="RENTAL" ${window.adminCatFilter === 'SALE' ? '' : 'checked'}>
+                <span style="font-size: 13px; font-weight: 600;">👔 قسم إيجار (افتراضي)</span>
+              </label>
+              <label style="flex: 1; display: flex; align-items: center; gap: 8px; padding: 8px 12px; background: rgba(16,185,129,0.08); border: 1px solid var(--border-color); border-radius: 6px; cursor: pointer;">
+                <input type="radio" name="new-cat-op-type" value="SALE" ${window.adminCatFilter === 'SALE' ? 'checked' : ''}>
+                <span style="font-size: 13px; font-weight: 600; color: #10b981;">🛍️ قسم بيع مباشر</span>
+              </label>
+            </div>
+          </div>
+          <div class="form-group">
+            <label class="form-label">كود القسم بالإنجليزية (مثال: VESTS أو SHIRTS أو FABRIC)</label>
             <input type="text" id="new-cat-code" class="form-control" placeholder="الكود بالإنجليزية (مثال: VESTS)...">
           </div>
           <div class="form-group">
-            <label class="form-label">اسم القسم بالعربية (مثال: صدريات، قمصان بدل، أحزمة)</label>
+            <label class="form-label">اسم القسم بالعربية (مثال: صدريات، قمصان، أقمشة، إكسسوارات بيع)</label>
             <input type="text" id="new-cat-name" class="form-control" placeholder="اسم القسم بالعربية...">
           </div>
           <div class="form-group">
@@ -5939,20 +6494,21 @@
           <button class="btn-secondary" onclick="AppModal.close()">إلغاء</button>
           <button class="btn-accent-action" onclick="window._saveCategory()">حفظ وإنشاء القسم 🚀</button>
         `,
-        width: '480px'
+        width: '500px'
       });
 
       window._saveCategory = async () => {
         const code = document.getElementById('new-cat-code')?.value?.trim().toUpperCase();
         const name = document.getElementById('new-cat-name')?.value?.trim();
         const nature = document.getElementById('new-cat-nature-select')?.value;
+        const operation_type = document.querySelector('input[name="new-cat-op-type"]:checked')?.value || 'RENTAL';
         if (!code || !name) {
           AppToast.error('يرجى إدخال كود القسم واسمه بالعربية.');
           return;
         }
         const type = (nature === 'SUITS') ? 'SUITS' : code;
         try {
-          await electronApi.invoke('admin:create-category', { code, name, type });
+          await electronApi.invoke('admin:create-category', { code, name, type, operation_type });
           AppToast.success(`تم إنشاء قسم [${name}] بنجاح وإضافته للشريط الجانبي والمخزن! 🎉`);
           AppModal.close();
           await buildDynamicInventoryNav();
@@ -5966,7 +6522,20 @@
         title: '➕ إضافة مخزن أو فرع جديد',
         contentHtml: `
           <div class="form-group">
-            <label class="form-label">كود المخزن (مثال: BRANCH_2)</label>
+            <label class="form-label">طبيعة ونظام المخزن (إيجار / بيع)</label>
+            <div style="display: flex; gap: 10px;">
+              <label style="flex: 1; display: flex; align-items: center; gap: 8px; padding: 8px 12px; background: rgba(212,175,55,0.08); border: 1px solid var(--border-color); border-radius: 6px; cursor: pointer;">
+                <input type="radio" name="new-wh-op-type" value="RENTAL" ${window.adminWhFilter === 'SALE' ? '' : 'checked'}>
+                <span style="font-size: 13px; font-weight: 600;">👔 مخزن إيجار (افتراضي)</span>
+              </label>
+              <label style="flex: 1; display: flex; align-items: center; gap: 8px; padding: 8px 12px; background: rgba(16,185,129,0.08); border: 1px solid var(--border-color); border-radius: 6px; cursor: pointer;">
+                <input type="radio" name="new-wh-op-type" value="SALE" ${window.adminWhFilter === 'SALE' ? 'checked' : ''}>
+                <span style="font-size: 13px; font-weight: 600; color: #10b981;">🛍️ مخزن بيع</span>
+              </label>
+            </div>
+          </div>
+          <div class="form-group">
+            <label class="form-label">كود المخزن (مثال: WH_SALE_1 أو BRANCH_2)</label>
             <input type="text" id="new-wh-code" class="form-control" placeholder="الكود...">
           </div>
           <div class="form-group">
@@ -5982,18 +6551,19 @@
           <button class="btn-secondary" onclick="AppModal.close()">إلغاء</button>
           <button class="btn-accent-action" onclick="window._saveWarehouse()">حفظ المخزن</button>
         `,
-        width: '460px'
+        width: '480px'
       });
 
       window._saveWarehouse = async () => {
         const code = document.getElementById('new-wh-code')?.value;
         const name = document.getElementById('new-wh-name')?.value;
         const location = document.getElementById('new-wh-loc')?.value;
+        const operation_type = document.querySelector('input[name="new-wh-op-type"]:checked')?.value || 'RENTAL';
         if (!code || !name) {
           AppToast.error('يرجى ملء الكود والاسم.');
           return;
         }
-        await electronApi.invoke('admin:create-warehouse', { code, name, location });
+        await electronApi.invoke('admin:create-warehouse', { code, name, location, operation_type });
         AppToast.success('تمت إضافة المخزن بنجاح!');
         AppModal.close();
         loadAdminTabContent('warehouses');
@@ -8806,9 +9376,11 @@
     const cost_price = p?.cost_price || 0;
     const reorder_level = p?.reorder_level || 2;
     const description = p?.description || '';
+    const isSaleProd = (p?.operation_type === 'SALE' || p?.category_operation_type === 'SALE' || window.currentAppMode === 'SALE');
+    const unit_type = p?.unit_type || 'PIECE';
 
     window.AppModal.open({
-      title: `✏️ تعديل بيانات الصنف [${name}]`,
+      title: `✏️ تعديل بيانات الصنف [${name}] ${isSaleProd ? '(بيع)' : ''}`,
       contentHtml: `
         <div class="form-group">
           <label class="form-label">كود الصنف</label>
@@ -8827,20 +9399,46 @@
             </select>
           </div>
         ` : ''}
-        <div style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px;">
-          <div class="form-group">
-            <label class="form-label">سعر البيع (ج.م)</label>
-            <input type="number" id="edit-prod-sale-price" class="form-control" value="${sale_price}" min="0">
+        ${isSaleProd ? `
+          <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
+            <div class="form-group">
+              <label class="form-label">سعر البيع (ج.م)</label>
+              <input type="number" id="edit-prod-sale-price" class="form-control" value="${sale_price}" min="0">
+            </div>
+            <div class="form-group">
+              <label class="form-label">سعر التكلفة (ج.م) <span style="color:var(--color-danger);">*</span></label>
+              ${window._renderCostInputField('edit-prod-cost-price', cost_price, true)}
+            </div>
           </div>
+          <input type="hidden" id="edit-prod-rental-price" value="0">
           <div class="form-group">
-            <label class="form-label">سعر الإيجار (ج.م)</label>
-            <input type="number" id="edit-prod-rental-price" class="form-control" value="${rental_price}" min="0">
+            <label class="form-label">نوع الكمية / وحدة القياس</label>
+            <select id="edit-prod-unit-type" class="form-control">
+              <option value="PIECE" ${unit_type === 'PIECE' ? 'selected' : ''}>قطعة (بالعدد)</option>
+              <option value="METER" ${unit_type === 'METER' ? 'selected' : ''}>متر (طولي / أقمشة)</option>
+              <option value="KILO" ${unit_type === 'KILO' ? 'selected' : ''}>كيلو جرام (كجم)</option>
+              <option value="GRAM" ${unit_type === 'GRAM' ? 'selected' : ''}>جرام (وزن)</option>
+              <option value="PACKET" ${unit_type === 'PACKET' ? 'selected' : ''}>علبة / باكت</option>
+              <option value="SET" ${unit_type === 'SET' ? 'selected' : ''}>طقم كامل</option>
+            </select>
           </div>
-          <div class="form-group">
-            <label class="form-label">سعر التكلفة (ج.م) <span style="color:var(--color-danger);">*</span></label>
-            ${window._renderCostInputField('edit-prod-cost-price', cost_price, true)}
+        ` : `
+          <div style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px;">
+            <div class="form-group">
+              <label class="form-label">سعر البيع (ج.م)</label>
+              <input type="number" id="edit-prod-sale-price" class="form-control" value="${sale_price}" min="0">
+            </div>
+            <div class="form-group">
+              <label class="form-label">سعر الإيجار (ج.م)</label>
+              <input type="number" id="edit-prod-rental-price" class="form-control" value="${rental_price}" min="0">
+            </div>
+            <div class="form-group">
+              <label class="form-label">سعر التكلفة (ج.م) <span style="color:var(--color-danger);">*</span></label>
+              ${window._renderCostInputField('edit-prod-cost-price', cost_price, true)}
+            </div>
           </div>
-        </div>
+          <input type="hidden" id="edit-prod-unit-type" value="${unit_type || 'PIECE'}">
+        `}
         <div class="form-group">
           <label class="form-label">حد إعادة الطلب (تنبيه قرب النفاد)</label>
           <input type="number" id="edit-prod-reorder" class="form-control" value="${reorder_level}" min="0">
@@ -8865,6 +9463,7 @@
       const newCost = Number(document.getElementById('edit-prod-cost-price')?.value) || 0;
       const newReorder = Number(document.getElementById('edit-prod-reorder')?.value) || 0;
       const newDesc = document.getElementById('edit-prod-desc')?.value || '';
+      const newUnitType = document.getElementById('edit-prod-unit-type')?.value || 'PIECE';
 
       const sizeSelect = document.getElementById('edit-prod-size');
       const selectedOpt = sizeSelect?.selectedOptions?.[0];
@@ -8887,10 +9486,12 @@
           code: newCode,
           name: newName,
           sale_price: newSale,
-          rental_price: newRental,
+          rental_price: isSaleProd ? 0 : newRental,
           cost_price: newCost,
           reorder_level: newReorder,
           description: newDesc,
+          unit_type: newUnitType,
+          operation_type: isSaleProd ? 'SALE' : 'RENTAL',
           size_id,
           size_name,
           size_code
@@ -9129,6 +9730,7 @@
           <td>
             <div style="display: flex; gap: 6px; flex-wrap: wrap;">
               <button class="btn-primary-action" style="padding: 4px 8px; font-size: 11px;" onclick="window._openBatchUnitsForModel(${m.id})">📦 دفعة مقاسات</button>
+              <button class="btn-secondary" style="padding: 4px 8px; font-size: 11px; color: var(--color-gold-400); border-color: var(--color-gold-500); font-weight: 700;" onclick="window._openAdjustModelQuantity(${m.id}, '${m.name.replace(/'/g, "\\'")}')">🔢 تعديل الكمية</button>
               <button class="btn-secondary" style="padding: 4px 8px; font-size: 11px;" onclick="window._openAddUnitForModel(${m.id})">+ قطعة</button>
               <button class="btn-secondary" style="padding: 4px 8px; font-size: 11px;" onclick="window._openEditSuitModel(${m.id})">✏️ تعديل</button>
               <button class="btn-secondary" style="padding: 4px 8px; font-size: 11px; color: var(--color-danger);" onclick="window._deleteSuitModel(${m.id}, '${m.name.replace(/'/g, "\\'")}')">🗑️ حذف</button>
@@ -9235,6 +9837,207 @@
     document.getElementById('suit-units-status')?.addEventListener('change', renderUnitsList);
     document.getElementById('suit-units-wh')?.addEventListener('change', renderUnitsList);
     document.getElementById('suit-units-sort')?.addEventListener('change', renderUnitsList);
+
+    // ── Adjust Suit Model Quantity (Per Size Breakdown) Modal (Item 7b) ──
+    window._openAdjustModelQuantity = async (modelId, modelName) => {
+      try {
+        const [unitsRes, sizesRes, whRes] = await Promise.all([
+          electronApi.invoke('inventory:get-suit-units', { modelId }),
+          electronApi.invoke('admin:get-sizes', { categoryType: 'SUITS' }),
+          electronApi.invoke('admin:get-warehouses')
+        ]);
+
+        const units = unitsRes?.data || [];
+        const allSizes = Array.isArray(sizesRes) ? sizesRes : (sizesRes?.data || []);
+        const warehouses = (whRes?.data || []).filter(w => w.is_active !== 0);
+        const defaultWh = warehouses.find(w => w.is_default) || warehouses[0] || { id: 1, name: 'المخزن الرئيسي' };
+
+        // Aggregate current units and booked units per size
+        const sizeStats = {};
+        units.forEach(u => {
+          if (u.status === 'RETIRED') return;
+          const szId = u.size_id;
+          if (!sizeStats[szId]) {
+            sizeStats[szId] = {
+              sizeId: szId,
+              sizeName: u.size_name || `مقاس ${szId}`,
+              total: 0,
+              booked: 0,
+              available: 0
+            };
+          }
+          sizeStats[szId].total++;
+          if (u.status === 'BOOKED' || u.status === 'IN_USE') {
+            sizeStats[szId].booked++;
+          } else {
+            sizeStats[szId].available++;
+          }
+        });
+
+        // Also include any sizes defined in admin that might currently have 0 units
+        allSizes.forEach(sz => {
+          if (!sizeStats[sz.id]) {
+            sizeStats[sz.id] = {
+              sizeId: sz.id,
+              sizeName: sz.name,
+              total: 0,
+              booked: 0,
+              available: 0
+            };
+          }
+        });
+
+        const sizeList = Object.values(sizeStats).sort((a, b) => (a.sizeName || '').localeCompare(b.sizeName || '', undefined, { numeric: true }));
+
+        const currentTotalUnits = sizeList.reduce((sum, s) => sum + s.total, 0);
+        const currentBookedUnits = sizeList.reduce((sum, s) => sum + s.booked, 0);
+
+        window.AppModal.open({
+          title: `🔢 تعديل كميات المقاسات لموديل [${modelName}]`,
+          contentHtml: `
+            <div style="padding: 4px;">
+              <div style="background: rgba(212,175,55,0.08); border: 1px solid rgba(212,175,55,0.3); border-radius: 8px; padding: 12px 16px; margin-bottom: 16px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;">
+                <div>
+                  <span style="font-size: 13px; color: var(--text-secondary);">إجمالي قطع الموديل الحالية:</span>
+                  <strong style="font-size: 15px; color: var(--color-gold-400); margin-right: 6px;" id="adj-current-total">${currentTotalUnits} قطعة</strong>
+                </div>
+                <div>
+                  <span style="font-size: 13px; color: var(--text-secondary);">القطع المحجوزة (محمية):</span>
+                  <strong style="font-size: 15px; color: var(--color-warning); margin-right: 6px;">${currentBookedUnits} قطعة</strong>
+                </div>
+                <div>
+                  <span style="font-size: 13px; color: var(--text-secondary);">الإجمالي المستهدف الجديد:</span>
+                  <strong style="font-size: 16px; color: var(--color-success); margin-right: 6px;" id="adj-new-total">${currentTotalUnits} قطعة</strong>
+                </div>
+              </div>
+
+              <p style="font-size: 12px; color: var(--text-secondary); margin-bottom: 12px;">
+                ℹ️ حدد الكمية المستهدفة المطلوبة لكل مقاس. في حال الإنقاص، تُعطى الأولوية للقطع المتاحة غير المحجوزة، وتتم حماية القطع المحجوزة آلياً.
+              </p>
+
+              <div style="max-height: 380px; overflow-y: auto; border: 1px solid var(--border-color); border-radius: 6px;">
+                <table class="app-table" style="margin: 0;">
+                  <thead>
+                    <tr>
+                      <th>المقاس</th>
+                      <th>الرصيد الحالي</th>
+                      <th>المحجوز / مع العميل</th>
+                      <th>المتاح غير محجوز</th>
+                      <th style="min-width: 140px;">الكمية المستهدفة الجديدة</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    ${sizeList.map(s => `
+                      <tr>
+                        <td><strong style="font-size: 14px; color: var(--color-gold-400);">${s.sizeName}</strong></td>
+                        <td>${s.total} قطعة</td>
+                        <td>
+                          ${s.booked > 0 ? `<span class="badge badge-warning" style="font-weight: 700;">${s.booked} محجوز</span>` : '<span style="color: var(--text-muted); font-size: 11px;">0</span>'}
+                        </td>
+                        <td>
+                          <span class="badge ${s.available > 0 ? 'badge-success' : 'badge-secondary'}">${s.available} متاح</span>
+                        </td>
+                        <td>
+                          <input type="number" 
+                                 class="form-control adj-size-input" 
+                                 data-size-id="${s.sizeId}" 
+                                 data-current="${s.total}" 
+                                 data-booked="${s.booked}" 
+                                 value="${s.total}" 
+                                 min="${s.booked}" 
+                                 style="width: 110px; padding: 5px 8px; font-size: 13px; font-weight: 700; text-align: center;">
+                        </td>
+                      </tr>
+                    `).join('')}
+                  </tbody>
+                </table>
+              </div>
+
+              <div class="form-group" style="margin-top: 14px;">
+                <label class="form-label" style="font-size: 12px;">المخزن المستهدف (للقطع المضافة حديثاً في حال الزيادة):</label>
+                <select id="adj-target-warehouse" class="form-control" style="font-size: 12px;">
+                  ${warehouses.map(w => `<option value="${w.id}" ${w.id === defaultWh.id ? 'selected' : ''}>${w.name}</option>`).join('')}
+                </select>
+              </div>
+            </div>
+          `,
+          footerHtml: `
+            <button class="btn-secondary" onclick="AppModal.close()">إلغاء</button>
+            <button class="btn-primary-action" id="btn-save-adj-quantities" style="background: var(--color-gold-500); border-color: var(--color-gold-500); color: #000; font-weight: 800;">
+              تطبيق واعتماد تعديل الكميات ✅
+            </button>
+          `,
+          width: '680px'
+        });
+
+        // Recalculate live totals on input
+        const updateLiveTotal = () => {
+          let newTotal = 0;
+          document.querySelectorAll('.adj-size-input').forEach(inp => {
+            const val = Number(inp.value) || 0;
+            newTotal += val;
+          });
+          const totalEl = document.getElementById('adj-new-total');
+          if (totalEl) totalEl.textContent = `${newTotal} قطعة`;
+        };
+
+        document.querySelectorAll('.adj-size-input').forEach(inp => {
+          inp.addEventListener('input', updateLiveTotal);
+        });
+
+        document.getElementById('btn-save-adj-quantities')?.addEventListener('click', async () => {
+          const warehouseId = Number(document.getElementById('adj-target-warehouse')?.value) || defaultWh.id;
+          const sizeAdjustments = [];
+          let hasError = false;
+
+          document.querySelectorAll('.adj-size-input').forEach(inp => {
+            const sizeId = Number(inp.getAttribute('data-size-id'));
+            const targetQty = Number(inp.value);
+            const booked = Number(inp.getAttribute('data-booked')) || 0;
+
+            if (isNaN(targetQty) || targetQty < 0) {
+              AppToast.warning('يرجى التأكد من كتابة أرقام صحيحة لجميع المقاسات.');
+              hasError = true;
+              return;
+            }
+            if (targetQty < booked) {
+              AppToast.error(`لا يمكن تقليل كمية مقاس إلى أقل من المحجوز (${booked} قطعة).`);
+              hasError = true;
+              return;
+            }
+
+            sizeAdjustments.push({
+              sizeId,
+              targetQty,
+              warehouseId
+            });
+          });
+
+          if (hasError) return;
+
+          try {
+            const res = await electronApi.invoke('inventory:adjust-suit-model-quantity', {
+              modelId,
+              sizeAdjustments,
+              warehouseId
+            });
+
+            if (res && res.success === false) {
+              throw new Error(res.error?.message || 'فشل تحديث الكميات');
+            }
+
+            AppToast.success(`تم تحديث كميات مقاسات موديل [${modelName}] بنجاح! 📦`);
+            AppModal.close();
+            renderSuitsPage();
+          } catch (err) {
+            AppToast.error(`خطأ أثناء التعديل: ${err.message}`);
+          }
+        });
+
+      } catch (err) {
+        AppToast.error(`فشل تحميل مقاسات الموديل: ${err.message}`);
+      }
+    };
 
     // ── Edit & Delete Suit Model Modals ──
     window._openEditSuitModel = async (modelId) => {
@@ -9508,8 +10311,21 @@
       window.AppModal.open({
         title: '➕ إضافة موديل بدلة جديد',
         contentHtml: `
-          <div class="form-group">
-            <label class="form-label">كود الموديل (مثال: MDL-TUX-01)</label>
+          <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
+            <div class="form-group">
+              <label class="form-label">كود الموديل (مثال: MDL-TUX-01)</label>
+              <input type="text" id="new-model-code" class="form-control" placeholder="كود الموديل...">
+            </div>
+            <div class="form-group">
+              <label class="form-label">اسم الموديل</label>
+              <input type="text" id="new-model-name" class="form-control" placeholder="اسم موديل البدلة...">
+            </div>
+          </div>
+          <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
+            <div class="form-group">
+              <label class="form-label">القسم</label>
+              <select id="new-model-cat" class="form-control">
+                ${categories.map(cat => `<option value="${cat.name}">${cat.name}</option>`).join('')}
               </select>
             </div>
             <div class="form-group">
@@ -11462,14 +12278,29 @@
     const catId = catObj?.id;
     const icon = getCategoryIcon(catCode, catName, catObj?.type);
 
-    // 2. Fetch products for this category
+    // 2. Fetch products and warehouses for this category
     let items = [];
+    let warehouses = [];
     try {
-      const res = await electronApi.invoke('inventory:get-quantity-products', { categoryType: catCode, categoryId: catId, code: catCode });
+      const [res, whRes] = await Promise.all([
+        electronApi.invoke('inventory:get-quantity-products', { categoryType: catCode, categoryId: catId, code: catCode }),
+        electronApi.invoke('admin:get-warehouses')
+      ]);
       items = res?.data || [];
+      warehouses = (whRes?.data || []).filter(w => w.is_active !== 0);
     } catch (err) {
       console.warn('Error fetching category products:', err);
     }
+
+    const isSaleCategory = (catObj?.operation_type === 'SALE' || window.currentAppMode === 'SALE');
+    const unitMap = {
+      PIECE: 'قطعة',
+      METER: 'متر',
+      KILO: 'كجم',
+      GRAM: 'جرام',
+      PACKET: 'علبة',
+      SET: 'طقم'
+    };
 
     // Calculate metrics
     const totalQty = items.reduce((sum, it) => sum + (Number(it.total_quantity) || 0), 0);
@@ -11479,7 +12310,7 @@
     pageContent.innerHTML = `
       <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px;">
         <div>
-          <h2 style="font-size: 20px; font-weight: 700;">${icon} مخزون ${catName} (${catCode})</h2>
+          <h2 style="font-size: 20px; font-weight: 700;">${icon} مخزون ${catName} (${catCode}) ${isSaleCategory ? '<span class="badge badge-mode-sale" style="font-size: 13px; vertical-align: middle;">🛍️ قسم بيع مباشر</span>' : '<span class="badge badge-mode-rental" style="font-size: 13px; vertical-align: middle;">👔 قسم إيجار</span>'}</h2>
           <p style="color: var(--text-secondary); font-size: 13px;">إدارة أصناف وموديلات ${catName}، الأرصدة الحالية، والتسويات الجردية والأسعار.</p>
         </div>
         <button id="btn-add-dynamic-product" class="btn-accent-action">+ إضافة صنف جديد في ${catName}</button>
@@ -11498,14 +12329,14 @@
           <div class="stat-icon" style="color: var(--color-info); background: rgba(59,130,246,0.12)">📦</div>
           <div class="stat-info">
             <h4>إجمالي الرصيد بالمخازن</h4>
-            <div class="value">${totalQty} قطعة</div>
+            <div class="value">${totalQty} ${isSaleCategory ? 'وحدة' : 'قطعة'}</div>
           </div>
         </div>
         <div class="stat-card">
           <div class="stat-icon" style="color: var(--color-success); background: rgba(16,185,129,0.12)">✅</div>
           <div class="stat-info">
-            <h4>متاح للبيع والتأجير</h4>
-            <div class="value" style="color: var(--color-success)">${availableQty} قطعة</div>
+            <h4>${isSaleCategory ? 'متاح للبيع الفوري' : 'متاح للبيع والتأجير'}</h4>
+            <div class="value" style="color: var(--color-success)">${availableQty} ${isSaleCategory ? 'وحدة' : 'قطعة'}</div>
           </div>
         </div>
         <div class="stat-card">
@@ -11525,6 +12356,10 @@
           </div>
           <div style="display: flex; gap: 8px; flex-wrap: wrap; align-items: center;">
             <input type="text" id="dyn-search" class="form-control" placeholder="🔍 بحث بالاسم أو الكود..." style="width: 180px; padding: 6px 10px; font-size: 12px;">
+            <select id="dyn-wh-filter" class="form-control" style="width: auto; padding: 6px 10px; font-size: 12px;">
+              <option value="ALL">جميع المخازن</option>
+              ${warehouses.map(w => `<option value="${w.id}">🏬 ${w.name}</option>`).join('')}
+            </select>
             <select id="dyn-status-filter" class="form-control" style="width: auto; padding: 6px 10px; font-size: 12px;">
               <option value="ALL">جميع الأرصدة</option>
               <option value="AVAILABLE">متوفر بالمخزن</option>
@@ -11545,12 +12380,13 @@
             <tr>
               <th>كود الصنف</th>
               <th>اسم الصنف</th>
-              <th>المقاس</th>
+              <th>${isSaleCategory ? 'المقاس / النوع' : 'المقاس'}</th>
+              <th>المخزن / الأرصدة</th>
               <th>الرصيد الإجمالي</th>
-              <th>المحجوز</th>
-              <th>المتاح للبيع/الإيجار</th>
+              <th>${isSaleCategory ? 'نوع الكمية' : 'المحجوز'}</th>
+              <th>${isSaleCategory ? 'المتاح للبيع' : 'المتاح للبيع/الإيجار'}</th>
               <th>سعر البيع</th>
-              <th>سعر الإيجار</th>
+              ${!isSaleCategory ? '<th>سعر الإيجار</th>' : ''}
               <th>سعر التكلفة</th>
               <th>حالة المخزون</th>
               <th>الإجراءات والتحكم</th>
@@ -11568,6 +12404,7 @@
       if (!tbody) return;
 
       const searchTerm = document.getElementById('dyn-search')?.value?.trim()?.toLowerCase() || '';
+      const whFilter = document.getElementById('dyn-wh-filter')?.value || 'ALL';
       const statusFilter = document.getElementById('dyn-status-filter')?.value || 'ALL';
       const sortBy = document.getElementById('dyn-sort')?.value || 'NEWEST';
 
@@ -11577,6 +12414,10 @@
           (it.name && it.name.toLowerCase().includes(searchTerm)) ||
           (it.code && it.code.toLowerCase().includes(searchTerm))
         );
+      }
+
+      if (whFilter !== 'ALL') {
+        list = list.filter(it => String(it.warehouse_id) === String(whFilter) || (it.warehouses_detail && it.warehouses_detail.includes(warehouses.find(w => String(w.id) === String(whFilter))?.name || '')));
       }
 
       if (statusFilter === 'AVAILABLE') {
@@ -11602,7 +12443,7 @@
       if (countEl) countEl.textContent = list.length;
 
       if (list.length === 0) {
-        tbody.innerHTML = '<tr><td colspan="11" style="text-align: center; padding: 25px; color: var(--text-secondary);">لا توجد أصناف مطابقة لخيارات الفلترة المحددة.</td></tr>';
+        tbody.innerHTML = '<tr><td colspan="12" style="text-align: center; padding: 25px; color: var(--text-secondary);">لا توجد أصناف مطابقة لخيارات الفلترة المحددة.</td></tr>';
         return;
       }
 
@@ -11611,6 +12452,7 @@
           <td><code>${it.code}</code></td>
           <td>
             <strong>${it.name}</strong>
+            ${isSaleCategory ? `<span class="badge badge-mode-sale" style="margin-right: 4px; font-size: 10px;">🛍️ بيع</span>` : ''}
             ${it.colors_summary ? `<div style="display: flex; flex-wrap: wrap; gap: 3px; margin-top: 3px;">${it.colors_summary.split(',').map(c => `<span class="badge" style="font-size: 10px; padding: 1px 6px; background: rgba(212,175,55,0.12); color: var(--color-gold-400); border: 1px solid rgba(212,175,55,0.3);">🎨 ${c.trim()}</span>`).join('')}</div>` : ''}
           </td>
           <td>
@@ -11620,11 +12462,18 @@
               </div>
             ` : `<span class="badge badge-info" style="font-size: 11px;">${it.sizes_summary || it.size_name || 'عام / موحد'}</span>`}
           </td>
-          <td>${it.total_quantity} قطعة</td>
-          <td>${it.reserved_quantity || 0} قطعة</td>
-          <td><strong style="color: ${(it.available_quantity || 0) <= (it.reorder_level || 0) ? 'var(--color-danger)' : 'var(--color-success)'}">${it.available_quantity || 0} قطعة</strong></td>
+          <td>
+            ${it.warehouses_detail ? `
+              <div style="display: flex; flex-direction: column; gap: 2px;">
+                ${it.warehouses_detail.split(' | ').map(w => `<span class="badge" style="font-size: 10px; padding: 2px 6px; background: rgba(255,255,255,0.05);">${w}</span>`).join('')}
+              </div>
+            ` : `<span style="font-size: 11px; color: var(--text-secondary);">${it.warehouse_name || 'المخزن الرئيسي'}</span>`}
+          </td>
+          <td>${it.total_quantity} ${unitMap[it.unit_type] || it.unit_type || 'قطعة'}</td>
+          ${isSaleCategory ? `<td><span class="badge badge-info">${unitMap[it.unit_type] || it.unit_type || 'قطعة'}</span></td>` : `<td>${it.reserved_quantity || 0} قطعة</td>`}
+          <td><strong style="color: ${(it.available_quantity || 0) <= (it.reorder_level || 0) ? 'var(--color-danger)' : 'var(--color-success)'}">${it.available_quantity || 0} ${unitMap[it.unit_type] || it.unit_type || 'قطعة'}</strong></td>
           <td>${window.UiUtils ? window.UiUtils.formatCurrency(it.sale_price) : (it.sale_price || 0) + ' ج.م'}</td>
-          <td>${window.UiUtils ? window.UiUtils.formatCurrency(it.rental_price) : (it.rental_price || 0) + ' ج.م'}</td>
+          ${!isSaleCategory ? `<td>${window.UiUtils ? window.UiUtils.formatCurrency(it.rental_price) : (it.rental_price || 0) + ' ج.م'}</td>` : ''}
           <td>${window._formatCostPrice(it.cost_price || 0)}</td>
           <td>
             ${(it.available_quantity || 0) <= 0
@@ -11649,6 +12498,7 @@
 
     // Wire live filters
     document.getElementById('dyn-search')?.addEventListener('input', renderDynList);
+    document.getElementById('dyn-wh-filter')?.addEventListener('change', renderDynList);
     document.getElementById('dyn-status-filter')?.addEventListener('change', renderDynList);
     document.getElementById('dyn-sort')?.addEventListener('change', renderDynList);
 
@@ -11670,8 +12520,21 @@
 
       const suggestedCode = `${catCode.slice(0, 4).toUpperCase()}-${String(items.length + 1).padStart(3, '0')}`;
 
+      // Load custom units if any
+      let customUnitOptions = '';
+      try {
+        const uRes = await electronApi.invoke('settings:get');
+        const customUnitsJson = uRes?.data?.['store_sale_units'];
+        if (customUnitsJson) {
+          const cUnits = JSON.parse(customUnitsJson);
+          if (Array.isArray(cUnits)) {
+            customUnitOptions = cUnits.map(u => `<option value="${u.id}">${u.name}</option>`).join('');
+          }
+        }
+      } catch (_) {}
+
       window.AppModal.open({
-        title: `➕ إضافة صنف جديد في قسم [${catName}] بالمقاسات`,
+        title: isSaleCategory ? `➕ إضافة منتج بيع جديد في قسم [${catName}]` : `➕ إضافة صنف جديد في قسم [${catName}] بالمقاسات`,
         contentHtml: `
           <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px;">
             <div class="form-group">
@@ -11689,48 +12552,113 @@
             <label class="form-label">اسم الصنف والموديل</label>
             <input type="text" id="dyn-prod-name" class="form-control" placeholder="اسم الصنف (مثال: صنف جديد)...">
           </div>
-          <div style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px;">
-            <div class="form-group">
-              <label class="form-label">سعر البيع (ج.م)</label>
-              <input type="number" id="dyn-prod-sale-price" class="form-control" value="0" min="0">
+          ${(isSaleCategory && catSizes.length > 0) ? `
+            <div style="background: rgba(16, 185, 129, 0.08); border: 1px solid rgba(16, 185, 129, 0.25); border-radius: 8px; padding: 10px 14px; margin-bottom: 12px;">
+              <div style="display: flex; align-items: center; gap: 8px; margin-bottom: 4px;">
+                <span style="font-size: 16px;">📏</span>
+                <strong style="color: var(--color-success); font-size: 13px;">نظام تسعير منتج البيع حسب المقاس</strong>
+              </div>
+              <div style="font-size: 11.5px; color: var(--text-secondary); margin-bottom: 8px;">
+                يتم تحديد سعر البيع وسعر التكلفة لكل مقاس مباشرة في بطاقة المقاس أدناه دون الحاجة لسعر افتراضي رئيسي.
+              </div>
+              <div style="display: flex; gap: 8px; align-items: center; background: var(--bg-card); padding: 6px 10px; border-radius: 6px; border: 1px dashed var(--border-color); flex-wrap: wrap;">
+                <span style="font-size: 11px; font-weight: 600; color: var(--color-gold-400);">تعبئة سريعة لكافة المقاسات:</span>
+                <input type="number" id="dyn-quick-sale-price" class="form-control" placeholder="سعر البيع" min="0" style="width: 95px; height: 28px; font-size: 12px; padding: 2px 6px;">
+                <input type="number" id="dyn-quick-cost-price" class="form-control" placeholder="التكلفة" min="0" style="width: 95px; height: 28px; font-size: 12px; padding: 2px 6px;">
+                <button type="button" id="btn-dyn-apply-quick-pricing" class="btn-secondary" style="font-size: 11px; padding: 3px 10px; color: var(--color-gold-400); font-weight: 700;">تطبيق على الكل ⚡</button>
+              </div>
             </div>
+            <input type="hidden" id="dyn-prod-sale-price" value="0">
+            <input type="hidden" id="dyn-prod-cost-price" value="0">
+            <input type="hidden" id="dyn-prod-rental-price" value="0">
             <div class="form-group">
-              <label class="form-label">سعر الإيجار (ج.م)</label>
-              <input type="number" id="dyn-prod-rental-price" class="form-control" value="0" min="0">
+              <label class="form-label">نوع الكمية / وحدة القياس <span style="font-size: 11px; color: var(--text-secondary);">(قطعة، متر، كيلو، إلخ)</span></label>
+              <select id="dyn-prod-unit-type" class="form-control">
+                <option value="PIECE" selected>قطعة (بالعدد)</option>
+                <option value="METER">متر (طولي / أقمشة)</option>
+                <option value="KILO">كيلو جرام (كجم)</option>
+                <option value="GRAM">جرام (وزن)</option>
+                <option value="PACKET">علبة / باكت</option>
+                <option value="SET">طقم كامل</option>
+                ${customUnitOptions}
+              </select>
             </div>
+            <input type="checkbox" id="dyn-custom-pricing-toggle" checked style="display: none;">
+          ` : isSaleCategory ? `
+            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
+              <div class="form-group">
+                <label class="form-label">سعر البيع (ج.م) <span style="color:var(--color-danger);">*</span></label>
+                <input type="number" id="dyn-prod-sale-price" class="form-control" value="0" min="0">
+              </div>
+              <div class="form-group">
+                <label class="form-label">سعر التكلفة (ج.م) <span style="color:var(--color-danger);">*</span></label>
+                ${window._renderCostInputField("dyn-prod-cost-price", 0, true)}
+              </div>
+            </div>
+            <input type="hidden" id="dyn-prod-rental-price" value="0">
             <div class="form-group">
-              <label class="form-label">سعر التكلفة (ج.م) <span style="color:var(--color-danger);">*</span></label>
-              ${window._renderCostInputField("dyn-prod-cost-price", 0, true)}
+              <label class="form-label">نوع الكمية / وحدة القياس <span style="font-size: 11px; color: var(--text-secondary);">(قطعة، متر، كيلو، إلخ)</span></label>
+              <select id="dyn-prod-unit-type" class="form-control">
+                <option value="PIECE" selected>قطعة (بالعدد)</option>
+                <option value="METER">متر (طولي / أقمشة)</option>
+                <option value="KILO">كيلو جرام (كجم)</option>
+                <option value="GRAM">جرام (وزن)</option>
+                <option value="PACKET">علبة / باكت</option>
+                <option value="SET">طقم كامل</option>
+                ${customUnitOptions}
+              </select>
             </div>
-          </div>
-
-          <div style="background: rgba(212,175,55,0.06); border: 1px solid var(--border-color); border-radius: 8px; padding: 10px 14px; margin-bottom: 12px; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px;">
-            <label style="display: flex; align-items: center; gap: 8px; cursor: pointer; font-weight: 600; font-size: 13px; color: var(--color-gold-400); margin: 0;">
-              <input type="checkbox" id="dyn-custom-pricing-toggle" style="width: 17px; height: 17px; cursor: pointer;">
-              <span>⚡ تخصيص سعر وتكلفة مستقلة لكل مقاس</span>
-            </label>
-            <span style="font-size: 11px; color: var(--text-muted);">(تحديد سعر إيجار وتكلفة مختلفة لكل مقاس)</span>
-          </div>
+            <div style="background: rgba(212,175,55,0.06); border: 1px solid var(--border-color); border-radius: 8px; padding: 10px 14px; margin-bottom: 12px; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px;">
+              <label style="display: flex; align-items: center; gap: 8px; cursor: pointer; font-weight: 600; font-size: 13px; color: var(--color-gold-400); margin: 0;">
+                <input type="checkbox" id="dyn-custom-pricing-toggle" style="width: 17px; height: 17px; cursor: pointer;">
+                <span>⚡ تخصيص سعر وتكلفة مستقلة لكل مقاس</span>
+              </label>
+              <span style="font-size: 11px; color: var(--text-muted);">(تحديد سعر بيع وتكلفة مختلفة لكل مقاس)</span>
+            </div>
+          ` : `
+            <div style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px;">
+              <div class="form-group">
+                <label class="form-label">سعر البيع (ج.م)</label>
+                <input type="number" id="dyn-prod-sale-price" class="form-control" value="0" min="0">
+              </div>
+              <div class="form-group">
+                <label class="form-label">سعر الإيجار (ج.م)</label>
+                <input type="number" id="dyn-prod-rental-price" class="form-control" value="0" min="0">
+              </div>
+              <div class="form-group">
+                <label class="form-label">سعر التكلفة (ج.م) <span style="color:var(--color-danger);">*</span></label>
+                ${window._renderCostInputField("dyn-prod-cost-price", 0, true)}
+              </div>
+            </div>
+            <input type="hidden" id="dyn-prod-unit-type" value="PIECE">
+            <div style="background: rgba(212,175,55,0.06); border: 1px solid var(--border-color); border-radius: 8px; padding: 10px 14px; margin-bottom: 12px; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px;">
+              <label style="display: flex; align-items: center; gap: 8px; cursor: pointer; font-weight: 600; font-size: 13px; color: var(--color-gold-400); margin: 0;">
+                <input type="checkbox" id="dyn-custom-pricing-toggle" style="width: 17px; height: 17px; cursor: pointer;">
+                <span>⚡ تخصيص سعر وتكلفة مستقلة لكل مقاس</span>
+              </label>
+              <span style="font-size: 11px; color: var(--text-muted);">${isSaleCategory ? '(تحديد سعر بيع وتكلفة مختلفة لكل مقاس)' : '(تحديد سعر إيجار وتكلفة مختلفة لكل مقاس)'}</span>
+            </div>
+          `}
 
           ${window._renderColorSelectorSection('dyn', colorsList)}
 
           <!-- Per Size Quantities Grid -->
           <div class="form-group">
             <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;">
-              <label class="form-label" style="margin-bottom: 0;">الكميات الافتتاحية لكل مقاس <span style="font-size: 11px; color: var(--text-muted);">(حسب المقاسات المعتمدة)</span></label>
+              <label class="form-label" style="margin-bottom: 0;">الكميات الافتتاحية لكل مقاس/نوع <span style="font-size: 11px; color: var(--text-muted);">(حسب المقاسات المعتمدة)</span></label>
               <button type="button" class="btn-secondary" id="btn-quick-add-dyn-size" style="font-size: 11px; padding: 3px 8px; color: var(--color-gold-400);">
-                ➕ إضافة مقاس جديد لهذا القسم
+                ➕ إضافة مقاس/نوع جديد لهذا القسم
               </button>
             </div>
             <div id="quick-add-dyn-size-box" style="display: none; margin-bottom: 8px; padding: 8px 10px; background: rgba(212,175,55,0.08); border: 1px dashed var(--color-gold-400); border-radius: 6px;">
-              <div style="font-size: 11px; font-weight: 600; color: var(--color-gold-400); margin-bottom: 4px;">اكتب المقاس الجديد لقسم [${catName}] (أو عدة مقاسات مفصولة بفواصل مثل: 38, 40, 42):</div>
+              <div style="font-size: 11px; font-weight: 600; color: var(--color-gold-400); margin-bottom: 4px;">اكتب المقاس أو النوع لقسم [${catName}] (أو عدة مقاسات مفصولة بفواصل مثل: 38, 40, 42):</div>
               <div style="display: flex; gap: 8px; align-items: center;">
-                <input type="text" id="quick-dyn-size-input" class="form-control" placeholder="مثال: 38 أو 38, 40..." style="font-size: 12px; height: 32px; flex: 1;">
+                <input type="text" id="quick-dyn-size-input" class="form-control" placeholder="مثال: 38 أو S, M, L..." style="font-size: 12px; height: 32px; flex: 1;">
                 <button type="button" class="btn-accent-action" id="btn-confirm-add-dyn-size" style="padding: 4px 12px; font-size: 12px; white-space: nowrap;">حفظ المقاس ✅</button>
                 <button type="button" class="btn-secondary" id="btn-cancel-add-dyn-size" style="padding: 4px 8px; font-size: 12px;">إلغاء</button>
               </div>
             </div>
-            <div id="dyn-sizes-grid-container" style="display: grid; grid-template-columns: repeat(auto-fill, minmax(105px, 1fr)); gap: 8px; max-height: 220px; overflow-y: auto; background: var(--bg-card-hover); padding: 10px; border-radius: 6px; border: 1px solid var(--border-color);">
+            <div id="dyn-sizes-grid-container" style="display: grid; grid-template-columns: ${(isSaleCategory && catSizes.length > 0) ? 'repeat(auto-fill, minmax(130px, 1fr))' : 'repeat(auto-fill, minmax(105px, 1fr))'}; gap: 8px; max-height: 220px; overflow-y: auto; background: var(--bg-card-hover); padding: 10px; border-radius: 6px; border: 1px solid var(--border-color);">
               ${catSizes.length > 0 ? catSizes.map(s => `
                 <div class="size-card-item" data-size-id="${s.id}" style="background: var(--bg-card); padding: 8px 6px; border-radius: 6px; border: 1px solid var(--border-color); text-align: center; position: relative;">
                   <button type="button" class="btn-remove-size-card" title="حذف هذا المقاس" style="position: absolute; top: 2px; right: 4px; background: none; border: none; color: var(--color-danger); cursor: pointer; font-size: 11px; padding: 0;">×</button>
@@ -11739,22 +12667,33 @@
                     <label style="font-size: 10px; color: var(--text-secondary); display: block; margin-bottom: 2px;">الكمية</label>
                     <input type="number" class="dyn-size-qty-input form-control" data-size-id="${s.id}" data-size-name="${s.name}" min="0" value="1" style="padding: 4px; text-align: center; font-size: 13px; font-weight: 700; height: 30px;">
                   </div>
-                  <div class="dyn-custom-pricing-box" style="display: none; border-top: 1px dashed var(--border-color); padding-top: 5px; margin-top: 5px;">
-                    <div style="margin-bottom: 4px;">
-                      <label style="font-size: 10px; color: var(--color-success); display: block; margin-bottom: 2px; font-weight: 600;">الإيجار</label>
-                      <input type="number" class="dyn-size-rental-input form-control" data-size-id="${s.id}" min="0" value="0" placeholder="الإيجار" style="padding: 3px; text-align: center; font-size: 12px; font-weight: 600; height: 28px;">
-                    </div>
-                    <div>
-                      <label style="font-size: 10px; color: var(--text-secondary); display: block; margin-bottom: 2px; font-weight: 600;">التكلفة</label>
-                      <input type="number" class="dyn-size-cost-input form-control" data-size-id="${s.id}" min="0" value="0" placeholder="التكلفة" style="padding: 3px; text-align: center; font-size: 12px; font-weight: 600; height: 28px;">
-                    </div>
+                  <div class="dyn-custom-pricing-box" style="display: ${(isSaleCategory || false) ? 'block' : 'none'}; border-top: 1px dashed var(--border-color); padding-top: 5px; margin-top: 5px;">
+                    ${isSaleCategory ? `
+                      <div style="margin-bottom: 4px;">
+                        <label style="font-size: 10px; color: var(--color-success); display: block; margin-bottom: 2px; font-weight: 600;">سعر البيع <span style="color:var(--color-danger);">*</span></label>
+                        <input type="number" class="dyn-size-sale-input form-control" data-size-id="${s.id}" min="0" value="0" placeholder="سعر البيع" style="padding: 3px; text-align: center; font-size: 12px; font-weight: 600; height: 28px;">
+                      </div>
+                      <div>
+                        <label style="font-size: 10px; color: var(--text-secondary); display: block; margin-bottom: 2px; font-weight: 600;">التكلفة <span style="color:var(--color-danger);">*</span></label>
+                        <input type="number" class="dyn-size-cost-input form-control" data-size-id="${s.id}" min="0" value="0" placeholder="التكلفة" style="padding: 3px; text-align: center; font-size: 12px; font-weight: 600; height: 28px;">
+                      </div>
+                    ` : `
+                      <div style="margin-bottom: 4px;">
+                        <label style="font-size: 10px; color: var(--color-success); display: block; margin-bottom: 2px; font-weight: 600;">الإيجار</label>
+                        <input type="number" class="dyn-size-rental-input form-control" data-size-id="${s.id}" min="0" value="0" placeholder="الإيجار" style="padding: 3px; text-align: center; font-size: 12px; font-weight: 600; height: 28px;">
+                      </div>
+                      <div>
+                        <label style="font-size: 10px; color: var(--text-secondary); display: block; margin-bottom: 2px; font-weight: 600;">التكلفة</label>
+                        <input type="number" class="dyn-size-cost-input form-control" data-size-id="${s.id}" min="0" value="0" placeholder="التكلفة" style="padding: 3px; text-align: center; font-size: 12px; font-weight: 600; height: 28px;">
+                      </div>
+                    `}
                   </div>
                 </div>
-              `).join('') : '<div id="no-dyn-sizes-msg" style="color: var(--text-secondary); font-size: 12px; padding: 10px;">لا توجد مقاسات مسجلة لهذا القسم. اضغط زر (+ إضافة مقاس جديد لهذا القسم) بالأعلى لإضافة مقاسك.</div>'}
+              `).join('') : '<div id="no-dyn-sizes-msg" style="color: var(--text-secondary); font-size: 12px; padding: 10px;">لا توجد مقاسات مسجلة لهذا القسم. اضغط زر (+ إضافة مقاس/نوع جديد لهذا القسم) بالأعلى لإضافة مقاسك.</div>'}
             </div>
             <div style="margin-top: 6px; font-size: 12px; font-weight: 600; color: var(--color-success); display: flex; justify-content: space-between; padding: 6px 10px; background: rgba(16,185,129,0.08); border-radius: 4px;">
               <span>إجمالي الكمية المدخلة:</span>
-              <span id="dyn-total-qty-badge">${catSizes.length} قطعة</span>
+              <span id="dyn-total-qty-badge">${catSizes.length} وحدة</span>
             </div>
           </div>
 
@@ -11809,7 +12748,7 @@
       // Custom pricing toggle listener for dynamic category
       const toggleDynPricingBox = document.getElementById('dyn-custom-pricing-toggle');
       const updateDynGridColumns = () => {
-        const isCustom = toggleDynPricingBox?.checked;
+        const isCustom = isSaleCategory || toggleDynPricingBox?.checked;
         const container = document.getElementById('dyn-sizes-grid-container');
         if (container) {
           container.style.gridTemplateColumns = isCustom ? 'repeat(auto-fill, minmax(130px, 1fr))' : 'repeat(auto-fill, minmax(105px, 1fr))';
@@ -11819,6 +12758,25 @@
         });
       };
       toggleDynPricingBox?.addEventListener('change', updateDynGridColumns);
+
+      // Apply quick fill pricing
+      document.getElementById('btn-dyn-apply-quick-pricing')?.addEventListener('click', () => {
+        const qSale = Number(document.getElementById('dyn-quick-sale-price')?.value) || 0;
+        const qCost = Number(document.getElementById('dyn-quick-cost-price')?.value) || 0;
+        if (qSale <= 0 && qCost <= 0) {
+          AppToast.warning('يرجى كتابة سعر البيع أو التكلفة للتطبيق السريع.');
+          return;
+        }
+        let count = 0;
+        document.querySelectorAll('#dyn-sizes-grid-container .size-card-item').forEach(card => {
+          const saleInp = card.querySelector('.dyn-size-sale-input');
+          const costInp = card.querySelector('.dyn-size-cost-input');
+          if (saleInp && qSale > 0) saleInp.value = qSale;
+          if (costInp && qCost > 0) costInp.value = qCost;
+          count++;
+        });
+        AppToast.success(`تم تطبيق الأسعار والتكلفة على ${count} مقاس بنجاح ⚡`);
+      });
 
       // Toggle quick add dynamic size box
       document.getElementById('btn-quick-add-dyn-size')?.addEventListener('click', () => {
@@ -11857,9 +12815,10 @@
           const updatedSizes = (updatedSizesRes?.data || (Array.isArray(updatedSizesRes) ? updatedSizesRes : [])).filter(s => s.is_active !== 0);
           const container = document.getElementById('dyn-sizes-grid-container');
           if (container && updatedSizes.length > 0) {
-            const isCustom = toggleDynPricingBox?.checked;
+            const isCustom = isSaleCategory || toggleDynPricingBox?.checked;
             const defR = Number(document.getElementById('dyn-prod-rental-price')?.value) || 0;
-            const defC = Number(document.getElementById('dyn-prod-cost-price')?.value) || 0;
+            const defS = Number(document.getElementById('dyn-quick-sale-price')?.value || document.getElementById('dyn-prod-sale-price')?.value) || 0;
+            const defC = Number(document.getElementById('dyn-quick-cost-price')?.value || document.getElementById('dyn-prod-cost-price')?.value) || 0;
             container.innerHTML = updatedSizes.map(s => `
               <div class="size-card-item" data-size-id="${s.id}" style="background: var(--bg-card); padding: 8px 6px; border-radius: 6px; border: 1px solid var(--border-color); text-align: center; position: relative;">
                 <button type="button" class="btn-remove-size-card" title="حذف هذا المقاس" style="position: absolute; top: 2px; right: 4px; background: none; border: none; color: var(--color-danger); cursor: pointer; font-size: 11px; padding: 0;">×</button>
@@ -11869,14 +12828,25 @@
                   <input type="number" class="dyn-size-qty-input form-control" data-size-id="${s.id}" data-size-name="${s.name}" min="0" value="1" style="padding: 4px; text-align: center; font-size: 13px; font-weight: 700; height: 30px;">
                 </div>
                 <div class="dyn-custom-pricing-box" style="display: ${isCustom ? 'block' : 'none'}; border-top: 1px dashed var(--border-color); padding-top: 5px; margin-top: 5px;">
-                  <div style="margin-bottom: 4px;">
-                    <label style="font-size: 10px; color: var(--color-success); display: block; margin-bottom: 2px; font-weight: 600;">الإيجار</label>
-                    <input type="number" class="dyn-size-rental-input form-control" data-size-id="${s.id}" min="0" value="${defR}" placeholder="الإيجار" style="padding: 3px; text-align: center; font-size: 12px; font-weight: 600; height: 28px;">
-                  </div>
-                  <div>
-                    <label style="font-size: 10px; color: var(--text-secondary); display: block; margin-bottom: 2px; font-weight: 600;">التكلفة</label>
-                    <input type="number" class="dyn-size-cost-input form-control" data-size-id="${s.id}" min="0" value="${defC}" placeholder="التكلفة" style="padding: 3px; text-align: center; font-size: 12px; font-weight: 600; height: 28px;">
-                  </div>
+                  ${isSaleCategory ? `
+                    <div style="margin-bottom: 4px;">
+                      <label style="font-size: 10px; color: var(--color-success); display: block; margin-bottom: 2px; font-weight: 600;">سعر البيع <span style="color:var(--color-danger);">*</span></label>
+                      <input type="number" class="dyn-size-sale-input form-control" data-size-id="${s.id}" min="0" value="${defS}" placeholder="سعر البيع" style="padding: 3px; text-align: center; font-size: 12px; font-weight: 600; height: 28px;">
+                    </div>
+                    <div>
+                      <label style="font-size: 10px; color: var(--text-secondary); display: block; margin-bottom: 2px; font-weight: 600;">التكلفة <span style="color:var(--color-danger);">*</span></label>
+                      <input type="number" class="dyn-size-cost-input form-control" data-size-id="${s.id}" min="0" value="${defC}" placeholder="التكلفة" style="padding: 3px; text-align: center; font-size: 12px; font-weight: 600; height: 28px;">
+                    </div>
+                  ` : `
+                    <div style="margin-bottom: 4px;">
+                      <label style="font-size: 10px; color: var(--color-success); display: block; margin-bottom: 2px; font-weight: 600;">الإيجار</label>
+                      <input type="number" class="dyn-size-rental-input form-control" data-size-id="${s.id}" min="0" value="${defR}" placeholder="الإيجار" style="padding: 3px; text-align: center; font-size: 12px; font-weight: 600; height: 28px;">
+                    </div>
+                    <div>
+                      <label style="font-size: 10px; color: var(--text-secondary); display: block; margin-bottom: 2px; font-weight: 600;">التكلفة</label>
+                      <input type="number" class="dyn-size-cost-input form-control" data-size-id="${s.id}" min="0" value="${defC}" placeholder="التكلفة" style="padding: 3px; text-align: center; font-size: 12px; font-weight: 600; height: 28px;">
+                    </div>
+                  `}
                 </div>
               </div>
             `).join('');
@@ -11899,50 +12869,87 @@
       window._saveDynamicProduct = async () => {
         const code = document.getElementById('dyn-prod-code')?.value?.trim();
         const name = document.getElementById('dyn-prod-name')?.value?.trim();
-        const sale_price = Number(document.getElementById('dyn-prod-sale-price')?.value) || 0;
-        const rental_price = Number(document.getElementById('dyn-prod-rental-price')?.value) || 0;
-        const cost_price = Number(document.getElementById('dyn-prod-cost-price')?.value) || 0;
+        let sale_price = Number(document.getElementById('dyn-prod-sale-price')?.value) || 0;
+        const rental_price = isSaleCategory ? 0 : (Number(document.getElementById('dyn-prod-rental-price')?.value) || 0);
+        let cost_price = Number(document.getElementById('dyn-prod-cost-price')?.value) || 0;
         const reorder_level = Number(document.getElementById('dyn-prod-reorder')?.value) || 0;
         const warehouse_id = Number(document.getElementById('dyn-prod-wh')?.value) || 1;
-        const isCustomPricing = document.getElementById('dyn-custom-pricing-toggle')?.checked;
+        const unit_type = isSaleCategory ? (document.getElementById('dyn-prod-unit-type')?.value || 'PIECE') : 'PIECE';
+        const operation_type = isSaleCategory ? 'SALE' : 'RENTAL';
+        const isCustomPricing = isSaleCategory || (document.getElementById('dyn-custom-pricing-toggle')?.checked ?? false);
 
         if (!name) {
           AppToast.error('يرجى إدخال اسم الصنف.');
           return;
         }
 
-        if (!cost_price || cost_price <= 0) {
-          AppToast.error('سعر التكلفة إجباري ومطلوب لحساب الأرباح والخسائر بدقة.');
-          return;
+        const currentDynInputs = document.querySelectorAll('.dyn-size-qty-input');
+        const hasSizes = currentDynInputs.length > 0;
+
+        // If not a sale category with sizes, enforce standard cost and sale price validations
+        if (!isSaleCategory || !hasSizes) {
+          if (!cost_price || cost_price <= 0) {
+            AppToast.error('سعر التكلفة إجباري ومطلوب لحساب الأرباح والخسائر بدقة.');
+            return;
+          }
+          if (isSaleCategory && (!sale_price || sale_price <= 0)) {
+            AppToast.error('سعر البيع إجباري ومطلوب.');
+            return;
+          }
         }
 
         const variants = [];
         let totalCreatedQty = 0;
-        const currentDynInputs = document.querySelectorAll('.dyn-size-qty-input');
-        if (currentDynInputs.length > 0) {
-          currentDynInputs.forEach(inp => {
+        if (hasSizes) {
+          for (const inp of currentDynInputs) {
             const q = Number(inp.value) || 0;
             if (q > 0) {
               const card = inp.closest('.size-card-item');
-              const customRental = isCustomPricing ? Number(card?.querySelector('.dyn-size-rental-input')?.value) : null;
-              const customCost = isCustomPricing ? Number(card?.querySelector('.dyn-size-cost-input')?.value) : null;
+              const sizeName = inp.dataset.sizeName || '';
+              const customSale = isSaleCategory ? Number(card?.querySelector('.dyn-size-sale-input')?.value) : (isCustomPricing ? Number(card?.querySelector('.dyn-size-sale-input')?.value) : null);
+              const customRental = (!isSaleCategory && isCustomPricing) ? Number(card?.querySelector('.dyn-size-rental-input')?.value) : null;
+              const customCost = (isSaleCategory || isCustomPricing) ? Number(card?.querySelector('.dyn-size-cost-input')?.value) : null;
+
+              if (isSaleCategory) {
+                if (!customCost || customCost <= 0) {
+                  AppToast.error(`يرجى إدخال سعر التكلفة للمقاس [${sizeName}].`);
+                  return;
+                }
+                if (!customSale || customSale <= 0) {
+                  AppToast.error(`يرجى إدخال سعر البيع للمقاس [${sizeName}].`);
+                  return;
+                }
+              }
+
               variants.push({
                 size_id: Number(inp.dataset.sizeId),
                 initial_quantity: q,
-                rental_price: (customRental && customRental > 0) ? customRental : rental_price,
+                rental_price: isSaleCategory ? 0 : ((customRental && customRental > 0) ? customRental : rental_price),
+                sale_price: isSaleCategory ? (customSale || 0) : ((customSale && customSale > 0) ? customSale : sale_price),
                 cost_price: (customCost && customCost > 0) ? customCost : cost_price
               });
               totalCreatedQty += q;
             }
-          });
+          }
         } else {
           totalCreatedQty = Number(document.getElementById('dyn-prod-qty')?.value) || 0;
         }
 
+        // For sale categories with sizes, adopt variant prices for top-level product defaults
+        if (isSaleCategory && variants.length > 0) {
+          sale_price = variants[0].sale_price;
+          cost_price = variants[0].cost_price;
+        }
+
         const selectedColorIds = window._getSelectedColorIds('dyn');
-        const finalVariants = window._buildProductVariantsWithColors(variants, selectedColorIds, totalCreatedQty, { rental_price, cost_price });
+        const finalVariants = window._buildProductVariantsWithColors(variants, selectedColorIds, totalCreatedQty, { rental_price, sale_price, cost_price });
         if (finalVariants.length > 0) {
           totalCreatedQty = finalVariants.reduce((sum, v) => sum + (Number(v.initial_quantity) || 0), 0);
+        }
+
+        if (finalVariants.length === 0 && totalCreatedQty <= 0) {
+          AppToast.error('يرجى إدخال كمية لقطعة واحدة على الأقل في أحد المقاسات.');
+          return;
         }
 
         if (finalVariants.length === 0 && totalCreatedQty <= 0) {
@@ -11964,9 +12971,11 @@
             reorder_level,
             warehouse_id,
             targetWarehouse: warehouse_id,
+            operation_type,
+            unit_type,
             variants: finalVariants.length > 0 ? finalVariants : undefined
           });
-          AppToast.success(`تمت إضافة الصنف ومقاساته بنجاح في قسم [${catName}]! 📦`);
+          AppToast.success(`تمت إضافة الصنف بنجاح في قسم [${catName}]! 📦`);
           AppModal.close();
           renderDynamicCategoryPage(catCode, catName);
         } catch (err) {
@@ -12096,9 +13105,13 @@
       const curPage = window.location.hash.replace('#', '');
       if (curPage === 'tasks') {
         renderTasksPage();
+      } else if (curPage === 'bookings') {
+        renderBookingsPage();
       } else if (curPage === 'dashboard' || !curPage) {
         renderDashboard();
       }
+      // Dynamic WhatsApp message prompt for handover (Item 18)
+      window._triggerLifecycleWhatsApp?.(bookingId, 'PICKUP_HANDOVER');
     } catch (err) {
       AppToast.error(`خطأ: ${err.message}`);
     }
@@ -12211,6 +13224,8 @@
       const curPage = window.location.hash.replace('#', '');
       if (curPage === 'tasks') {
         renderTasksPage();
+      } else if (curPage === 'bookings') {
+        renderBookingsPage();
       } else if (curPage === 'dashboard' || !curPage) {
         renderDashboard();
       } else if (curPage === 'suits') {
@@ -12218,6 +13233,8 @@
       } else if (curPage === 'finance') {
         renderFinancePage();
       }
+      // Dynamic WhatsApp message prompt for post-return thanks (Item 18)
+      window._triggerLifecycleWhatsApp?.(bookingId, 'POST_RETURN_THANKS');
     } catch (err) {
       AppToast.error(`خطأ: ${err.message}`);
     }
@@ -12763,30 +13780,28 @@
   let posSelectedCustomer = null;
 
   async function renderPosPage() {
-    // Dynamically build category pills from active categories
-    let catPillsHtml = `<button class="pos-cat-pill ${posActiveCat === 'ALL' ? 'active' : ''}" data-cat="ALL">الكل (جميع الأصناف)</button>`;
+    // Dynamically build category pills from active SALE categories only
+    let catPillsHtml = `<button class="pos-cat-pill ${posActiveCat === 'ALL' ? 'active' : ''}" data-cat="ALL">الكل (جميع منتجات البيع)</button>`;
     try {
       const catsRes = await electronApi.invoke('admin:get-categories');
-      const categories = (catsRes?.data || []).filter(c => c.is_active !== 0);
-      if (categories.length > 0) {
-        categories.forEach(c => {
+      const saleCategories = (catsRes?.data || []).filter(c => c.is_active !== 0 && c.operation_type === 'SALE');
+
+      // If currently active category is not in sale categories, reset to ALL
+      if (posActiveCat !== 'ALL' && !saleCategories.some(c => c.code === posActiveCat || c.type === posActiveCat)) {
+        posActiveCat = 'ALL';
+      }
+
+      if (saleCategories.length > 0) {
+        saleCategories.forEach(c => {
           const icon = getCategoryIcon(c.code, c.name, c.type);
           const isActive = (posActiveCat === c.code || posActiveCat === c.type);
           catPillsHtml += `<button class="pos-cat-pill ${isActive ? 'active' : ''}" data-cat="${c.code}">${icon} ${c.name}</button>`;
         });
       } else {
-        catPillsHtml += `
-          <button class="pos-cat-pill ${posActiveCat === 'SHOES' ? 'active' : ''}" data-cat="SHOES">👞 الأحذية</button>
-          <button class="pos-cat-pill ${posActiveCat === 'ACCESSORIES' ? 'active' : ''}" data-cat="ACCESSORIES">🎀 الإكسسوارات والقمصان</button>
-          <button class="pos-cat-pill ${posActiveCat === 'SUITS' ? 'active' : ''}" data-cat="SUITS">🤵 بدل متاحة للبيع</button>
-        `;
+        catPillsHtml += `<span style="font-size: 12px; color: var(--text-muted); align-self: center; padding: 4px 8px;">(لا توجد أقسام بيع مضافة بعد)</span>`;
       }
     } catch (e) {
-      catPillsHtml += `
-        <button class="pos-cat-pill ${posActiveCat === 'SHOES' ? 'active' : ''}" data-cat="SHOES">👞 الأحذية</button>
-        <button class="pos-cat-pill ${posActiveCat === 'ACCESSORIES' ? 'active' : ''}" data-cat="ACCESSORIES">🎀 الإكسسوارات والقمصان</button>
-        <button class="pos-cat-pill ${posActiveCat === 'SUITS' ? 'active' : ''}" data-cat="SUITS">🤵 بدل متاحة للبيع</button>
-      `;
+      console.warn('Error loading categories for POS:', e);
     }
 
     pageContent.innerHTML = `
@@ -12800,6 +13815,9 @@
             </div>
           </div>
           <div style="display: flex; gap: 8px;">
+            <button class="btn-secondary" id="btn-pos-transfer-to-booking" style="font-size: 13px; color: var(--color-gold-400); border-color: var(--color-gold-500);" title="نقل السلة والعميل الحالي إلى عقد حجز">
+              <span>📑</span> نقل السلة إلى عقد حجز
+            </button>
             <button class="btn-secondary" id="btn-pos-history" style="font-size: 13px;">
               <span>📜</span> سجل فواتير المبيعات
             </button>
@@ -12834,14 +13852,41 @@
 
         <!-- Left Pane: Shopping Cart & Checkout -->
         <div class="pos-cart-pane">
-          <div class="pos-cart-header">
-            <div>
-              <h3 style="font-size: 16px; margin: 0;">🛒 سلة المشتريات</h3>
-              <span id="pos-cart-count" style="font-size: 12px; color: var(--color-gold-500); font-weight: 600;">0 أصناف</span>
+          <div class="pos-cart-header" style="flex-direction: column; align-items: stretch; gap: 8px;">
+            <div style="display: flex; justify-content: space-between; align-items: center;">
+              <div>
+                <h3 style="font-size: 16px; margin: 0;">🛒 سلة المشتريات</h3>
+                <span id="pos-cart-count" style="font-size: 12px; color: var(--color-gold-500); font-weight: 600;">0 أصناف</span>
+              </div>
+              <button type="button" id="btn-pos-toggle-new-cust" style="background: none; border: none; color: var(--color-gold-400); cursor: pointer; font-size: 11px; font-weight: 600; text-decoration: underline;">
+                + تسجيل عميل جديد سريع
+              </button>
             </div>
-            <select id="pos-customer-select" class="form-control" style="width: 170px; padding: 6px 10px; font-size: 12px;">
-              <option value="">عميل نقدي سريع (Walk-in)</option>
-            </select>
+
+            <!-- Customer Search & Selected Box -->
+            <div style="position: relative;">
+              <div id="pos-cust-search-box" style="display: flex; gap: 6px; align-items: center;">
+                <input type="text" id="pos-cust-search" class="form-control" placeholder="🔍 ابحث بالاسم أو التليفون أو الكود..." autocomplete="off" style="font-size: 12px; padding: 5px 8px; flex: 1;">
+                <button type="button" id="btn-pos-clear-cust" class="btn-secondary" style="padding: 4px 8px; font-size: 11px;" title="عميل نقدي بدون تسجيل">نقدي</button>
+              </div>
+              <div id="pos-cust-dropdown" style="display: none; position: absolute; top: 100%; left: 0; right: 0; background: var(--bg-surface); border: 1px solid var(--color-gold-500); border-radius: 6px; max-height: 180px; overflow-y: auto; z-index: 1000; box-shadow: 0 8px 24px rgba(0,0,0,0.5);"></div>
+
+              <div id="pos-selected-cust-card" style="display: none; padding: 6px 10px; background: rgba(16, 185, 129, 0.08); border: 1px solid var(--color-success); border-radius: 6px; justify-content: space-between; align-items: center; margin-top: 4px;">
+                <div style="font-size: 12px;">
+                  <strong id="pos-cust-display-name" style="color: var(--color-success);"></strong>
+                  <span id="pos-cust-display-phone" style="color: var(--text-secondary); margin-right: 6px; font-size: 11px;"></span>
+                </div>
+                <button type="button" id="btn-pos-change-cust" class="btn-secondary" style="padding: 2px 6px; font-size: 10px;">تغيير</button>
+              </div>
+
+              <!-- Inline Quick New Customer -->
+              <div id="pos-new-cust-fields" style="display: none; grid-template-columns: 1fr 1fr auto; gap: 6px; margin-top: 6px; padding: 8px; background: var(--bg-app); border: 1px dashed var(--color-gold-500); border-radius: 6px; align-items: center;">
+                <input type="text" id="pos-new-name" class="form-control" placeholder="اسم العميل *" style="font-size: 11px; padding: 4px 6px;">
+                <input type="text" id="pos-new-phone" class="form-control" placeholder="رقم الهاتف (11 رقم) *" style="font-size: 11px; padding: 4px 6px;">
+                <button type="button" id="btn-pos-save-new-cust" class="btn-primary-action" style="font-size: 11px; padding: 4px 8px;">حفظ</button>
+              </div>
+            </div>
+            <input type="hidden" id="pos-selected-customer-id" value="">
           </div>
 
           <!-- Cart Items List -->
@@ -12906,27 +13951,72 @@
       </div>
     `;
 
-    // Initialize Customers Dropdown
-    try {
-      const custRes = await electronApi.invoke('customers:get-list', { limit: 100 });
-      if (custRes.success && custRes.data) {
-        const custSelect = document.getElementById('pos-customer-select');
-        custRes.data.forEach(c => {
-          const opt = document.createElement('option');
-          opt.value = c.id;
-          opt.textContent = `${c.name} (${c.phone})`;
-          custSelect.appendChild(opt);
-        });
+    // Initialize POS Customers and Transfers
+    let posCustomersList = [];
+    let posSelectedCustomer = null;
+
+    const updatePosSelectedCustomerUI = (cust) => {
+      posSelectedCustomer = cust;
+      const hiddenInp = document.getElementById('pos-selected-customer-id');
+      const card = document.getElementById('pos-selected-cust-card');
+      const searchBox = document.getElementById('pos-cust-search-box');
+      const nameEl = document.getElementById('pos-cust-display-name');
+      const phoneEl = document.getElementById('pos-cust-display-phone');
+      if (cust) {
+        if (hiddenInp) hiddenInp.value = cust.id;
+        if (nameEl) nameEl.textContent = cust.name;
+        if (phoneEl) phoneEl.textContent = `(${cust.phone})`;
+        if (card) card.style.display = 'flex';
+        if (searchBox) searchBox.style.display = 'none';
+      } else {
+        if (hiddenInp) hiddenInp.value = '';
+        if (card) card.style.display = 'none';
+        if (searchBox) searchBox.style.display = 'flex';
+        const searchInp = document.getElementById('pos-cust-search');
+        if (searchInp) searchInp.value = '';
       }
+    };
+
+    try {
+      const custRes = await electronApi.invoke('customers:get-list', { limit: 150 });
+      posCustomersList = custRes?.data || (Array.isArray(custRes) ? custRes : []);
     } catch (e) {
       console.warn('Could not load customers for POS dropdown', e);
+    }
+
+    // Auto-select transferred customer from booking
+    if (window.posTransferCustomer) {
+      updatePosSelectedCustomerUI(window.posTransferCustomer);
+      window.posTransferCustomer = null;
+    }
+
+    // Auto-populate transferred items from booking
+    if (window.posTransferItems && Array.isArray(window.posTransferItems)) {
+      window.posTransferItems.forEach(it => {
+        posCart.push({
+          key: `${it.item_type || 'VARIANT'}_${it.product_variant_id || it.suit_unit_id || Math.random()}`,
+          item_type: it.item_type || 'VARIANT',
+          variant_id: it.product_variant_id || null,
+          suit_unit_id: it.suit_unit_id || null,
+          name: it.model_name || it.name,
+          code: it.unit_barcode || it.code,
+          size_name: it.size_name || '',
+          color_name: it.color_name || '',
+          unit_price: Number(it.sale_price !== undefined ? it.sale_price : it.rental_price) || 0,
+          unit_type: it.unit_type || 'PIECE',
+          quantity: Number(it.quantity) || 1,
+          max_quantity: 999,
+          total: (Number(it.sale_price !== undefined ? it.sale_price : it.rental_price) || 0) * (Number(it.quantity) || 1)
+        });
+      });
+      window.posTransferItems = null;
     }
 
     // Load Catalog
     await loadPosCatalog();
 
     // Attach Event Listeners
-    setupPosEventListeners();
+    setupPosEventListeners(posCustomersList, posSelectedCustomer, updatePosSelectedCustomerUI);
     updatePosCartUI();
   }
 
@@ -13144,7 +14234,7 @@
     }
   }
 
-  function setupPosEventListeners() {
+  function setupPosEventListeners(customersList = [], selectedCustomer = null, updateCustomerUI = null) {
     const barcodeInput = document.getElementById('pos-barcode-input');
     const scanBtn = document.getElementById('btn-pos-scan-submit');
     const clearBtn = document.getElementById('btn-pos-clear');
@@ -13153,6 +14243,156 @@
     const discountInput = document.getElementById('pos-discount-input');
     const paidInput = document.getElementById('pos-paid-input');
     const exactCashBtn = document.getElementById('btn-exact-cash');
+    const transferBtn = document.getElementById('btn-pos-transfer-to-booking');
+
+    // Transfer POS Cart to Booking Contract
+    if (transferBtn) {
+      transferBtn.addEventListener('click', () => {
+        if (posCart.length === 0 && !selectedCustomer) {
+          if (window.AppToast) window.AppToast.warning('سلة المشتريات فارغة ولا يوجد عميل محدد.');
+          return;
+        }
+        const newPreset = window.BookingTabsManager?.createNewTabPreset ? window.BookingTabsManager.createNewTabPreset() : null;
+        if (!newPreset) return;
+
+        if (selectedCustomer) {
+          newPreset.customer = selectedCustomer;
+          newPreset.title = '👤 ' + selectedCustomer.name;
+        }
+
+        posCart.forEach(ci => {
+          newPreset.items.push({
+            unit_id: null,
+            product_variant_id: ci.variant_id || null,
+            suit_unit_id: ci.suit_unit_id || null,
+            unit_barcode: ci.code || '',
+            model_name: ci.name,
+            category_name: 'مبيعات',
+            warehouse_name: 'المخزن الرئيسي',
+            size_name: ci.size_name || '—',
+            color_name: ci.color_name || '—',
+            quantity: ci.quantity,
+            unit_type: ci.unit_type || 'PIECE',
+            is_sale: 1,
+            sale_price: ci.unit_price,
+            rental_price: ci.unit_price,
+            deposit_price: 0,
+            security_deposit: 0,
+            tailoring_notes: 'محول من نقطة البيع POS',
+            item_type: 'SALE'
+          });
+        });
+
+        posCart = [];
+        updatePosCartUI();
+        if (updateCustomerUI) updateCustomerUI(null);
+        window.BookingTabsManager.openWorkspace(newPreset);
+        if (window.AppToast) window.AppToast.success('تم نقل سلة المبيعات إلى عقد حجز جديد بنجاح! 📑');
+      });
+    }
+
+    // Customer Live Autocomplete & Quick Add in POS
+    const custSearchInput = document.getElementById('pos-cust-search');
+    const custDropdown = document.getElementById('pos-cust-dropdown');
+    const btnClearCust = document.getElementById('btn-pos-clear-cust');
+    const btnChangeCust = document.getElementById('btn-pos-change-cust');
+    const btnToggleNewCust = document.getElementById('btn-pos-toggle-new-cust');
+    const newCustFields = document.getElementById('pos-new-cust-fields');
+    const btnSaveNewCust = document.getElementById('btn-pos-save-new-cust');
+
+    const renderPosCustDropdown = (query = '') => {
+      if (!custDropdown) return;
+      const q = String(query).trim().toLowerCase();
+      const matches = (customersList || []).filter(c => {
+        if (!q) return true;
+        return String(c.name || '').toLowerCase().includes(q) || String(c.phone || '').includes(q) || String(c.code || '').toLowerCase().includes(q);
+      }).slice(0, 15);
+
+      if (matches.length === 0) {
+        custDropdown.innerHTML = '<div style="padding: 10px; text-align: center; color: var(--text-secondary); font-size: 11px;">لا يوجد عميل مطابق. يمكنك تسجيل عميل جديد سريع بالزر أعلاه.</div>';
+      } else {
+        custDropdown.innerHTML = matches.map(c => `
+          <div class="pos-cust-option" data-id="${c.id}" data-name="${c.name}" data-phone="${c.phone}" style="padding: 6px 10px; border-bottom: 1px solid var(--border-color); cursor: pointer; display: flex; justify-content: space-between; align-items: center; font-size: 12px;">
+            <div>
+              <strong>${c.name}</strong>
+              <span style="font-size: 11px; color: var(--text-secondary); margin-right: 6px;">${c.phone}</span>
+            </div>
+            <span class="badge badge-info" style="font-size: 10px;">${c.code || 'عميل'}</span>
+          </div>
+        `).join('');
+
+        custDropdown.querySelectorAll('.pos-cust-option').forEach(opt => {
+          opt.addEventListener('click', () => {
+            const cust = {
+              id: opt.dataset.id,
+              name: opt.dataset.name,
+              phone: opt.dataset.phone
+            };
+            if (updateCustomerUI) updateCustomerUI(cust);
+            custDropdown.style.display = 'none';
+          });
+        });
+      }
+      custDropdown.style.display = 'block';
+    };
+
+    if (custSearchInput) {
+      custSearchInput.addEventListener('focus', () => renderPosCustDropdown(custSearchInput.value));
+      custSearchInput.addEventListener('input', (e) => renderPosCustDropdown(e.target.value));
+    }
+
+    document.addEventListener('click', (e) => {
+      if (custDropdown && !custDropdown.contains(e.target) && e.target !== custSearchInput) {
+        custDropdown.style.display = 'none';
+      }
+    });
+
+    if (btnClearCust) {
+      btnClearCust.addEventListener('click', () => {
+        if (updateCustomerUI) updateCustomerUI(null);
+      });
+    }
+    if (btnChangeCust) {
+      btnChangeCust.addEventListener('click', () => {
+        if (updateCustomerUI) updateCustomerUI(null);
+      });
+    }
+
+    if (btnToggleNewCust) {
+      btnToggleNewCust.addEventListener('click', () => {
+        if (!newCustFields) return;
+        const isHidden = newCustFields.style.display === 'none';
+        newCustFields.style.display = isHidden ? 'grid' : 'none';
+        btnToggleNewCust.textContent = isHidden ? '✕ إلغاء العميل الجديد' : '+ تسجيل عميل جديد سريع';
+      });
+    }
+
+    if (btnSaveNewCust) {
+      btnSaveNewCust.addEventListener('click', async () => {
+        const name = document.getElementById('pos-new-name')?.value?.trim();
+        const phone = document.getElementById('pos-new-phone')?.value?.trim();
+        if (!name) {
+          AppToast.error('يرجى كتابة اسم العميل.');
+          return;
+        }
+        if (!phone || phone.length < 10) {
+          AppToast.error('يرجى إدخال رقم هاتف صحيح (11 رقم).');
+          return;
+        }
+        try {
+          const res = await electronApi.invoke('customers:create', { name, phone });
+          const newId = res?.data?.id || res?.id;
+          const newCust = { id: newId, name, phone };
+          customersList.push(newCust);
+          if (updateCustomerUI) updateCustomerUI(newCust);
+          if (newCustFields) newCustFields.style.display = 'none';
+          if (btnToggleNewCust) btnToggleNewCust.textContent = '+ تسجيل عميل جديد سريع';
+          AppToast.success(`تم تسجيل العميل [${name}] واختياره بنجاح! 👤`);
+        } catch (err) {
+          AppToast.error(`فشل تسجيل العميل: ${err.message}`);
+        }
+      });
+    }
 
     // Barcode enter key
     if (barcodeInput) {
@@ -13266,8 +14506,7 @@
 
         const subtotal = posCart.reduce((sum, item) => sum + item.total, 0);
         const grandTotal = Math.max(0, subtotal - posDiscount);
-        const custSelect = document.getElementById('pos-customer-select');
-        const custId = custSelect ? custSelect.value || null : null;
+        const custId = document.getElementById('pos-selected-customer-id')?.value || null;
         const paidVal = posPaymentMethod === 'CASH' ? (Number(paidInput.value) || grandTotal) : grandTotal;
 
         if (posPaymentMethod === 'CASH' && paidVal < grandTotal) {
@@ -13362,7 +14601,7 @@
             <tbody>
               ${items.map(item => `
                 <tr style="border-bottom: 1px dashed #F3F4F6;">
-                  <td style="padding: 4px;">${item.name}</td>
+                  <td style="padding: 4px;">[بيع 🛍️] ${item.name}</td>
                   <td style="padding: 4px; text-align: center;">${item.quantity}</td>
                   <td style="padding: 4px; text-align: left;">${item.total} ج.م</td>
                 </tr>
@@ -14041,6 +15280,7 @@
   };
 
   async function renderSessionTransactionsTab(container) {
+    const operationTypeFilter = container.dataset.operationTypeFilter || 'RENTAL';
     const paymentMethodFilter = container.dataset.paymentMethodFilter || 'ALL';
     const startDateFilter = container.dataset.startDateFilter || '';
     const endDateFilter = container.dataset.endDateFilter || '';
@@ -14050,6 +15290,7 @@
     try {
       res = await electronApi.invoke('finance:get-transactions', {
         sessionId: sessionScope,
+        operationType: operationTypeFilter,
         paymentMethod: paymentMethodFilter,
         startDate: startDateFilter || null,
         endDate: endDateFilter || null,
@@ -14061,6 +15302,7 @@
     if (!res || !res.success) {
       try {
         const sesRes = await electronApi.invoke('finance:get-cash-session', {
+          operationType: operationTypeFilter,
           paymentMethod: paymentMethodFilter,
           startDate: startDateFilter || null,
           endDate: endDateFilter || null
@@ -14133,6 +15375,13 @@
       <!-- شريط الفلاتر المتقدم ونطاق العرض -->
       <div style="margin-bottom: 12px; display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; background: var(--bg-card); padding: 10px 14px; border-radius: 6px; border: 1px solid var(--border-color);">
         <div style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap;">
+          <label style="font-size: 12px; color: var(--text-secondary); font-weight: 600;">طبيعة النشاط:</label>
+          <select id="tx-operation-type-filter" class="form-control" style="width: auto; padding: 4px 8px; font-size: 12px; font-weight: 700; border-color: var(--color-gold-500);">
+            <option value="RENTAL" ${operationTypeFilter === 'RENTAL' ? 'selected' : ''}>👔 حركات الإيجار (الافتراضي)</option>
+            <option value="SALE" ${operationTypeFilter === 'SALE' ? 'selected' : ''}>🛍️ حركات البيع (POS)</option>
+            <option value="ALL" ${operationTypeFilter === 'ALL' ? 'selected' : ''}>🌐 الكل (إيجار + بيع)</option>
+          </select>
+
           <label style="font-size: 12px; color: var(--text-secondary); font-weight: 600;">نطاق العرض:</label>
           <select id="tx-session-scope" class="form-control" style="width: auto; padding: 4px 8px; font-size: 12px; font-weight: 600;">
             <option value="ALL" ${sessionScope === 'ALL' ? 'selected' : ''}>📋 كل الحركات النقدية (عرض شامل لكافة الحركات)</option>
@@ -14192,6 +15441,9 @@
                 const sign = isIncome ? '+' : '-';
                 const color = isIncome ? 'var(--color-success)' : 'var(--color-danger)';
                 const badgeClass = isIncome ? 'badge-success' : 'badge-danger';
+                const opBadge = t.operation_type === 'SALE'
+                  ? `<span class="badge badge-success" style="font-size: 10px; margin-right: 4px;">🛍️ بيع</span>`
+                  : `<span class="badge" style="font-size: 10px; margin-right: 4px; background: rgba(59, 130, 246, 0.15); color: #60a5fa; border: 1px solid rgba(59, 130, 246, 0.3);">👔 إيجار</span>`;
 
                 return `
                   <tr class="clickable-tx-row" data-index="${idx}" style="cursor: pointer; transition: background 0.15s ease;" title="انقر لعرض تفاصيل الحركة والملاحظات كاملة 🔍">
@@ -14199,7 +15451,7 @@
                     <td><span class="badge ${badgeClass}">${isIncome ? 'وارد 📥' : 'صادر 📤'}</span></td>
                     <td><span class="badge ${t.session_status === 'OPEN' ? 'badge-success' : 'badge-secondary'}" style="font-size: 10px;">${t.session_code || 'عامة'}</span></td>
                     <td><span class="badge" style="background: rgba(255,255,255,0.06); font-size: 11px; border: 1px solid var(--border-color);">${t.payment_method_label || catNames[t.payment_method] || '💵 كاش'}</span></td>
-                    <td><strong>${catNames[t.category] || t.category}</strong> <span style="font-size: 11px; color: var(--text-secondary); display: block;">${t.notes || ''}</span></td>
+                    <td>${opBadge} <strong>${catNames[t.category] || t.category}</strong> <span style="font-size: 11px; color: var(--text-secondary); display: block;">${t.notes || ''}</span></td>
                     <td>
                       <strong>${t.customer_name || '-'}</strong>
                       ${t.customer_phone ? `<span style="display: block; font-size: 11px; color: var(--text-secondary);" dir="ltr">${t.customer_phone}</span>` : ''}
@@ -14245,6 +15497,7 @@
   }
 
   function setupSessionFilterListeners(container) {
+    const opFilter = container.querySelector('#tx-operation-type-filter');
     const scopeSel = container.querySelector('#tx-session-scope');
     const methodFilter = container.querySelector('#payment-method-filter');
     const startInput = container.querySelector('#tx-filter-start');
@@ -14253,6 +15506,7 @@
     const btnReset = container.querySelector('#btn-reset-tx-filters');
 
     const applyFilters = () => {
+      if (opFilter) container.dataset.operationTypeFilter = opFilter.value;
       if (scopeSel) container.dataset.sessionScope = scopeSel.value;
       if (methodFilter) container.dataset.paymentMethodFilter = methodFilter.value;
       if (startInput) container.dataset.startDateFilter = startInput.value;
@@ -14261,11 +15515,13 @@
     };
 
     if (btnApply) btnApply.addEventListener('click', applyFilters);
+    if (opFilter) opFilter.addEventListener('change', applyFilters);
     if (scopeSel) scopeSel.addEventListener('change', applyFilters);
     if (methodFilter) methodFilter.addEventListener('change', applyFilters);
 
     if (btnReset) {
       btnReset.addEventListener('click', () => {
+        container.dataset.operationTypeFilter = 'RENTAL';
         container.dataset.sessionScope = 'ALL';
         container.dataset.paymentMethodFilter = 'ALL';
         container.dataset.startDateFilter = '';
@@ -14814,13 +16070,16 @@
         paidAdvance: b.paid_amount,
         remainingAmount: b.final_amount - b.paid_amount,
         totalDeposit: b.total_deposit_amount,
-        items: (b.items || []).map(it => ({
-          name: it.model_name || it.item_type,
-          barcode: it.unit_barcode || '',
-          rentalPrice: it.rental_price,
-          depositPrice: it.deposit_price,
-          tailoringNotes: it.tailoring_notes || ''
-        }))
+        items: (b.items || []).map(it => {
+          const isSale = it.is_sale || it.operation_type === 'SALE';
+          return {
+            name: (isSale ? '[بيع 🛍️] ' : '[إيجار 👔] ') + (it.model_name || it.item_type),
+            barcode: it.unit_barcode || '',
+            rentalPrice: isSale ? (Number(it.sale_price !== undefined && it.sale_price !== null ? it.sale_price : it.rental_price) || 0) : it.rental_price,
+            depositPrice: isSale ? 0 : it.deposit_price,
+            tailoringNotes: it.tailoring_notes || ''
+          };
+        })
       });
 
       if (pRes && pRes.data?.html) {
@@ -14864,14 +16123,18 @@
         discount: Number(b.discount_amount) || 0,
         totalAmount: Number(b.final_amount) || 0,
         paidAmount: Number(b.paid_amount) || 0,
-        items: (b.items || []).map((it, idx) => ({
-          code: it.unit_barcode || `ITEM-${idx + 1}`,
-          name: `${it.model_name || it.item_type || 'بدلة فاخرة'} ${it.size_name ? `- مقاس: ${it.size_name}` : ''} ${it.color_name ? `(${it.color_name})` : ''}`,
-          quantity: 1,
-          unit_price: Number(it.rental_price) || 0,
-          discount: 0,
-          total: Number(it.rental_price) || 0
-        }))
+        items: (b.items || []).map((it, idx) => {
+          const isSale = it.is_sale || it.operation_type === 'SALE';
+          const price = isSale ? (Number(it.sale_price !== undefined && it.sale_price !== null ? it.sale_price : it.rental_price) || 0) : (Number(it.rental_price) || 0);
+          return {
+            code: it.unit_barcode || `ITEM-${idx + 1}`,
+            name: `${isSale ? '[بيع 🛍️] ' : '[إيجار 👔] '}${it.model_name || it.item_type || 'بدلة فاخرة'} ${it.size_name ? `- مقاس: ${it.size_name}` : ''} ${it.color_name ? `(${it.color_name})` : ''}`,
+            quantity: Number(it.quantity) || 1,
+            unit_price: price,
+            discount: 0,
+            total: price * (Number(it.quantity) || 1)
+          };
+        })
       });
 
       const html = pRes?.data?.html || pRes?.html;
@@ -14898,9 +16161,30 @@
           <p style="font-size: 12px; color: var(--text-secondary); margin-bottom: 14px;">
             سيتم إعادة جميع القطع والبدل المرتبطة بالحجز إلى حالة "متاح" بالمخازن تلقائياً.
           </p>
-          <div class="form-group">
+          
+          <div class="form-group" style="margin-bottom: 14px;">
             <label class="form-label" style="font-size: 12px;">سبب الإلغاء (اختياري):</label>
             <input type="text" id="cancel-booking-reason" class="form-control" placeholder="مثال: اعتذار العميل، تغيير الموعد...">
+          </div>
+
+          <!-- Refund Advance Option (Item 19) -->
+          <div class="form-group" style="padding: 12px; background: rgba(255,255,255,0.03); border-radius: 8px; border: 1px solid var(--border-color);">
+            <label class="form-label" style="font-size: 13px; font-weight: 700; color: var(--color-gold-400); margin-bottom: 8px; display: block;">
+              💰 هل تم استرداد العربون / المقدم للعميل؟
+            </label>
+            <div style="display: flex; flex-direction: column; gap: 8px;">
+              <label style="display: flex; align-items: center; gap: 8px; cursor: pointer; font-size: 12px;">
+                <input type="radio" name="refund-advance" value="yes" id="refund-advance-yes">
+                <span style="font-weight: 600; color: var(--color-danger);">نعم، تم استرداد العربون (حذفه وعكسه من الخزينة وسجل الحركات)</span>
+              </label>
+              <label style="display: flex; align-items: center; gap: 8px; cursor: pointer; font-size: 12px;">
+                <input type="radio" name="refund-advance" value="no" id="refund-advance-no" checked>
+                <span style="font-weight: 600; color: var(--color-success);">لا، الاحتفاظ بالعربون (يبقى في الخزينة وسجل الحركات)</span>
+              </label>
+            </div>
+            <small style="color: var(--text-muted); font-size: 11px; display: block; margin-top: 6px;">
+              في حال اختيار "نعم"، سيتم تصفية حركة النقدية المرتبطة بالعربون من الخزينة وتعديل رصيد الوردية آلياً.
+            </small>
           </div>
         </div>
       `,
@@ -14914,9 +16198,10 @@
 
     document.getElementById('btn-confirm-cancel-booking')?.addEventListener('click', async () => {
       const reason = document.getElementById('cancel-booking-reason')?.value.trim() || 'إلغاء بناء على طلب العميل';
+      const refundAdvance = document.getElementById('refund-advance-yes')?.checked || false;
       try {
-        await electronApi.invoke('booking:cancel', { bookingId, reason });
-        AppToast.success(`تم إلغاء الحجز #${bookingNumber} بنجاح وإعادة القطع للمخازن`);
+        await electronApi.invoke('booking:cancel', { bookingId, reason, refundAdvance });
+        AppToast.success(`تم إلغاء الحجز #${bookingNumber} بنجاح وإعادة القطع للمخازن${refundAdvance ? ' وتسوية العربون بالخزينة' : ''}`);
         AppModal.close();
         const cur = window.location.hash.replace('#', '');
         if (cur === 'bookings') renderBookingsPage();
@@ -14926,6 +16211,120 @@
         AppToast.error(`فشل الإلغاء: ${err.message}`);
       }
     });
+  };
+
+  // Collect Booking Debt Directly Modal (Item 16)
+  window._openCollectBookingDebtModal = (bookingId, bookingNumber, customerName, remaining) => {
+    window.AppModal.open({
+      title: `💰 تصفية دين ومتبقي الحجز #${bookingNumber}`,
+      contentHtml: `
+        <div style="padding: 10px;">
+          <div style="padding: 12px; background: rgba(5,150,105,0.08); border: 1px solid rgba(5,150,105,0.3); border-radius: 6px; margin-bottom: 14px;">
+            <div style="font-size: 14px; font-weight: 700; color: var(--color-gold-400); margin-bottom: 4px;">👤 العميل: ${customerName}</div>
+            <div style="font-size: 13px; color: var(--text-primary);">
+              المبلغ المتبقي المستحق: <strong style="color: var(--color-danger); font-size: 15px;">${remaining} ج.م</strong>
+            </div>
+          </div>
+
+          <div class="form-group" style="margin-bottom: 12px;">
+            <label class="form-label">المبلغ المراد تحصيله وتوريده للخزينة (ج.م):</label>
+            <input type="number" id="collect-debt-amount" class="form-control" value="${remaining}" min="1" max="${remaining}" style="font-size: 15px; font-weight: 700;">
+          </div>
+
+          <div class="form-group" style="margin-bottom: 12px;">
+            <label class="form-label">طريقة السداد / التوريد:</label>
+            <select id="collect-debt-method" class="form-control">
+              <option value="CASH">كاش (نقدية بالدرج)</option>
+              <option value="WALLET">محفظة إلكترونية (فودافون كاش)</option>
+              <option value="INSTAPAY">إنستاباي / تحويل بنكي</option>
+              <option value="VISA">فيزا / بطاقة بنكية</option>
+            </select>
+          </div>
+
+          <div class="form-group" style="margin-bottom: 8px;">
+            <label class="form-label">ملاحظات التحصيل (اختياري):</label>
+            <input type="text" id="collect-debt-notes" class="form-control" placeholder="مثال: سداد باقي إيجار الحجز...">
+          </div>
+        </div>
+      `,
+      footerHtml: `
+        <button class="btn-secondary" onclick="AppModal.close()">إلغاء</button>
+        <button class="btn-primary-action" id="btn-confirm-collect-debt" style="background: #059669; border-color: #059669;">
+          تأكيد التحصيل والتوريد للخزينة 💰
+        </button>
+      `,
+      width: '460px'
+    });
+
+    document.getElementById('btn-confirm-collect-debt')?.addEventListener('click', async () => {
+      const amount = Number(document.getElementById('collect-debt-amount')?.value) || 0;
+      const paymentMethod = document.getElementById('collect-debt-method')?.value || 'CASH';
+      const notes = document.getElementById('collect-debt-notes')?.value?.trim() || '';
+
+      if (amount <= 0) {
+        if (window.AppToast) window.AppToast.warning('يرجى إدخال مبلغ تحصيل صحيح أكبر من الصفر.');
+        return;
+      }
+
+      try {
+        const res = await electronApi.invoke('payments:collect-debt', {
+          bookingId,
+          amount,
+          paymentMethod,
+          notes
+        });
+        if (res && res.success === false) {
+          throw new Error(res.error?.message || res.error || 'فشل تحصيل المبلغ');
+        }
+        if (window.AppToast) window.AppToast.success(`تم تحصيل ${amount} ج.م بنجاح وتوريدها للخزينة وتصفية الدين! 💰`);
+        window.AppModal.close();
+        if (typeof renderBookingsPage === 'function') renderBookingsPage();
+        if (typeof refreshFinanceData === 'function') refreshFinanceData();
+      } catch (err) {
+        if (window.AppToast) window.AppToast.error(`خطأ أثناء التحصيل: ${err.message}`);
+      }
+    });
+  };
+
+  // WhatsApp Messaging Modal for Booking (Items 18 & 20)
+  window._openBookingWhatsAppModal = async (bookingId) => {
+    try {
+      const res = await electronApi.invoke('booking:get-details', { bookingId });
+      const b = res?.data || res;
+      if (!b || !b.id) {
+        if (window.AppToast) window.AppToast.error('لم يتم العثور على بيانات الحجز.');
+        return;
+      }
+
+      const rentAmount = Number(b.final_amount) || 0;
+      const paidAmount = Number(b.paid_amount) || 0;
+      const remaining = Math.max(0, rentAmount - paidAmount);
+
+      let defaultTaskType = 'BOOKING_CONFIRMATION';
+      if (b.status === 'DELIVERED') {
+        defaultTaskType = 'RETURN_REMINDER';
+      } else if (b.status === 'COMPLETED' || b.status === 'RETURNED') {
+        defaultTaskType = 'POST_RETURN_THANKS';
+      } else if (b.status === 'PREPARED') {
+        defaultTaskType = 'READY_FOR_PICKUP';
+      }
+
+      if (typeof window.openWhatsAppModal === 'function') {
+        await window.openWhatsAppModal({
+          phone: b.customer_phone,
+          customer_name: b.customer_name,
+          booking_number: b.booking_number,
+          pickup_date: b.pickup_date,
+          return_due_date: b.return_due_date,
+          remaining,
+          deposit: b.total_deposit_amount,
+          items: b.items_summary || '',
+          task_type: defaultTaskType
+        }, b.customer_name);
+      }
+    } catch (err) {
+      if (window.AppToast) window.AppToast.error(`خطأ: ${err.message}`);
+    }
   };
 
   window._openBookingPortfolioModal = async (bookingId) => {
@@ -15163,6 +16562,11 @@
     const deliveredCount = bookings.filter(b => b.status === 'DELIVERED').length;
     const completedCount = bookings.filter(b => b.status === 'COMPLETED' || b.status === 'RETURNED').length;
     const overdueCount = bookings.filter(b => b.status === 'DELIVERED' && b.return_due_date < today).length;
+    const withDebtCount = bookings.filter(b => {
+      const rent = Number(b.final_amount) || 0;
+      const paid = Number(b.paid_amount) || 0;
+      return (rent - paid) > 0 && b.status !== 'CANCELLED';
+    }).length;
 
     const getFilteredBookings = () => {
       return bookings.filter(b => {
@@ -15177,6 +16581,10 @@
           if (b.status !== 'DELIVERED' || b.return_due_date >= today) return false;
         } else if (activeBookingsFilter === 'CANCELLED') {
           if (b.status !== 'CANCELLED') return false;
+        } else if (activeBookingsFilter === 'WITH_DEBT') {
+          const rent = Number(b.final_amount) || 0;
+          const paid = Number(b.paid_amount) || 0;
+          if ((rent - paid) <= 0 || b.status === 'CANCELLED') return false;
         }
 
         // Date filter
@@ -15303,6 +16711,7 @@
               <button class="admin-tab-btn ${activeBookingsFilter === 'PENDING_PICKUP' ? 'active' : ''}" data-filter="PENDING_PICKUP">بانتظار التسليم (${pendingCount})</button>
               <button class="admin-tab-btn ${activeBookingsFilter === 'DELIVERED' ? 'active' : ''}" data-filter="DELIVERED">مع العملاء 🤝 (${deliveredCount})</button>
               <button class="admin-tab-btn ${activeBookingsFilter === 'OVERDUE' ? 'active' : ''}" data-filter="OVERDUE">متأخرات ⚠️ (${overdueCount})</button>
+              <button class="admin-tab-btn ${activeBookingsFilter === 'WITH_DEBT' ? 'active' : ''}" data-filter="WITH_DEBT" style="color: var(--color-danger); font-weight: 700;">عليه متبقي / دين 💳 (${withDebtCount})</button>
               <button class="admin-tab-btn ${activeBookingsFilter === 'COMPLETED' ? 'active' : ''}" data-filter="COMPLETED">مكتملة ✅ (${completedCount})</button>
               <button class="admin-tab-btn ${activeBookingsFilter === 'CANCELLED' ? 'active' : ''}" data-filter="CANCELLED">ملغية ❌</button>
             </div>
@@ -15501,6 +16910,18 @@
                     استلام 📦
                   </button>
                 ` : ''}
+
+                <!-- COLLECT DEBT BUTTON (Item 16) -->
+                ${remaining > 0 && b.status !== 'CANCELLED' ? `
+                  <button class="btn-primary-action" style="padding: 4px 8px; font-size: 11px; font-weight: 700; background: #059669; border-color: #059669;" onclick="window._openCollectBookingDebtModal(${b.id}, '${b.booking_number}', '${b.customer_name ? b.customer_name.replace(/'/g, "\\'") : ''}', ${remaining})" title="تحصيل وتصفية المبلغ المتبقي">
+                    💰 تصفية الدين
+                  </button>
+                ` : ''}
+
+                <!-- WHATSAPP MESSAGE BUTTON (Item 20) -->
+                <button class="btn-secondary" style="padding: 4px 7px; font-size: 11px; font-weight: 700; color: #25d366; border-color: rgba(37,211,102,0.5);" onclick="window._openBookingWhatsAppModal(${b.id})" title="إرسال رسالة واتساب للعميل مع إمكانية تعديلها">
+                  💬 رسالة
+                </button>
 
                 <!-- PORTFOLIO / DETAILS BUTTON -->
                 <button class="btn-secondary" style="padding: 4px 8px; font-size: 11px;" onclick="window._openBookingPortfolioModal(${b.id})" title="عرض محفظة وبيانات الحجز الكاملة">
@@ -15923,7 +17344,25 @@
       }
     });
 
-    // ── Function to render delivery section with enlarged rich cards ──
+    // ── Function to toggle card details (Item 13) ──
+    window._toggleTaskCardDetails = (id, event) => {
+      if (event) {
+        event.preventDefault();
+        event.stopPropagation();
+      }
+      const detailsEl = document.getElementById(`task-details-${id}`);
+      const toggleBtn = document.getElementById(`btn-toggle-${id}`);
+      if (!detailsEl) return;
+      const isHidden = detailsEl.style.display === 'none' || !detailsEl.style.display;
+      detailsEl.style.display = isHidden ? 'block' : 'none';
+      if (toggleBtn) {
+        toggleBtn.innerHTML = isHidden ? 'طي 🔼' : 'تفاصيل 🔽';
+        toggleBtn.style.color = isHidden ? 'var(--color-gold-400)' : 'inherit';
+        toggleBtn.style.borderColor = isHidden ? 'var(--color-gold-500)' : 'var(--border-color)';
+      }
+    };
+
+    // ── Function to render delivery section with compact horizontal cards & collapsible details ──
     const renderDeliverySection = () => {
       const container = document.getElementById('delivery-bookings-container');
       const badge = document.getElementById('delivery-count-badge');
@@ -15954,61 +17393,66 @@
       container.innerHTML = paginate(filtered, currentPageDelivery).map(b => {
         const remainingRental = (b.final_amount || 0) - (b.paid_amount || 0);
         return `
-          <div style="padding: 16px 18px; background: var(--bg-card); border-radius: 8px; border: 1px solid var(--border-color); border-right: 5px solid var(--color-success); margin-bottom: 14px; box-shadow: 0 2px 6px rgba(0,0,0,0.15);">
-            <!-- رأس الكارت: رقم الحجز والشارة وتاريخ الاستلام -->
-            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; border-bottom: 1px solid rgba(255,255,255,0.06); padding-bottom: 8px;">
+          <div style="padding: 12px 16px; background: var(--bg-card); border-radius: 8px; border: 1px solid var(--border-color); border-right: 5px solid var(--color-success); margin-bottom: 10px; box-shadow: 0 2px 5px rgba(0,0,0,0.12);">
+            <!-- Main Horizontal Row -->
+            <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;">
+              <!-- Customer & Items Summary -->
+              <div style="display: flex; align-items: center; gap: 14px; flex-wrap: wrap; flex: 1; min-width: 250px;">
+                <div style="min-width: 140px;">
+                  <span style="font-size: 14px; font-weight: 700; color: var(--text-primary); display: block;">👤 ${b.customer_name}</span>
+                  <div style="display: flex; align-items: center; gap: 6px; margin-top: 2px;">
+                    <span style="font-size: 12px; font-family: monospace; color: var(--color-gold-400); font-weight: 600;">📱 ${b.customer_phone || 'بدون رقم'}</span>
+                    ${b.customer_phone ? `<a href="tel:${b.customer_phone}" class="btn-secondary" style="padding: 1px 6px; font-size: 10px; text-decoration: none;">اتصال</a>` : ''}
+                  </div>
+                </div>
+                <div style="flex: 1; min-width: 170px;">
+                  <div style="font-size: 12px; font-weight: 700; color: var(--text-primary); margin-bottom: 2px;">👔 ${b.items_summary || 'بدلة فاخرة'}</div>
+                  <div style="font-size: 11px; color: var(--text-muted); display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+                    <span>عقد <strong style="color: var(--color-gold-400);">#${b.booking_number}</strong></span>
+                    <span>📅 الاستلام: <strong style="color: var(--color-success);">${b.pickup_date}</strong></span>
+                    ${statusBadge(b.status)}
+                  </div>
+                </div>
+              </div>
+
+              <!-- Main Action & Toggle Details Button -->
               <div style="display: flex; align-items: center; gap: 8px;">
-                <span style="font-size: 14px; font-weight: 800; color: var(--color-gold-400);">عقد #${b.booking_number}</span>
-                ${statusBadge(b.status)}
-              </div>
-              <div style="font-size: 12px; color: var(--color-success); font-weight: 700;">
-                📅 موعد الاستلام: ${b.pickup_date}
-              </div>
-            </div>
-
-            <!-- بيانات العميل بخط كبير وواضح -->
-            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; flex-wrap: wrap; gap: 6px;">
-              <div>
-                <span style="font-size: 16px; font-weight: 700; color: var(--text-primary);">👤 ${b.customer_name}</span>
-              </div>
-              <div style="display: flex; align-items: center; gap: 6px;">
-                <span style="font-size: 13px; font-family: monospace; color: var(--color-gold-400); font-weight: 600;">📱 ${b.customer_phone || 'بدون رقم'}</span>
-                ${b.customer_phone ? `
-                  <a href="tel:${b.customer_phone}" class="btn-secondary" style="padding: 2px 6px; font-size: 11px; text-decoration: none;">اتصال</a>
-                ` : ''}
+                <button class="btn-accent-action" style="padding: 6px 14px; font-size: 12px; font-weight: 700; border-radius: 6px;" onclick="window._openHandoverModal(${b.id}, '${b.booking_number}', ${remainingRental}, ${b.total_deposit_amount || 0})">
+                  🤝 تسليم
+                </button>
+                <button class="btn-secondary" id="btn-toggle-del-${b.id}" style="padding: 6px 12px; font-size: 11px; font-weight: 600;" onclick="window._toggleTaskCardDetails('del-${b.id}', event)">
+                  تفاصيل 🔽
+                </button>
               </div>
             </div>
 
-            <!-- تفاصيل البدلة والأصناف -->
-            <div style="font-size: 13px; color: var(--text-primary); margin-bottom: 10px; background: rgba(0,0,0,0.25); padding: 8px 12px; border-radius: 6px; border: 1px solid rgba(255,255,255,0.05); display: flex; justify-content: space-between; align-items: center;">
-              <span>👔 <strong>الأصناف:</strong> ${b.items_summary || 'بدلة فاخرة'}</span>
-              ${b.event_date ? `<span style="font-size: 11px; color: var(--text-secondary);">المناسبة: ${b.event_date}</span>` : ''}
-            </div>
-
-            <!-- الملخص المالي والمدفوعات -->
-            <div style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; margin-bottom: 12px; font-size: 12px; background: var(--bg-card-hover); padding: 8px 10px; border-radius: 6px;">
-              <div>الإجمالي: <strong>${b.final_amount} ج.م</strong></div>
-              <div>المسدد: <strong style="color: var(--color-success);">${b.paid_amount} ج.م</strong></div>
-              <div>
-                ${remainingRental > 0 ? `
-                  <strong style="color: var(--color-danger);">باقي: ${remainingRental} ج.م</strong>
-                ` : `
-                  <strong style="color: var(--color-success);">خالص بالكامل ✅</strong>
-                `}
+            <!-- Collapsible Details Drawer -->
+            <div id="task-details-del-${b.id}" style="display: none; margin-top: 10px; padding-top: 10px; border-top: 1px dashed var(--border-color);">
+              <div style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; margin-bottom: 10px; font-size: 12px; background: var(--bg-card-hover); padding: 8px 10px; border-radius: 6px;">
+                <div>الإجمالي: <strong>${b.final_amount} ج.م</strong></div>
+                <div>المسدد: <strong style="color: var(--color-success);">${b.paid_amount} ج.م</strong></div>
+                <div>
+                  ${remainingRental > 0 ? `
+                    <strong style="color: var(--color-danger);">باقي: ${remainingRental} ج.م</strong>
+                  ` : `
+                    <strong style="color: var(--color-success);">خالص بالكامل ✅</strong>
+                  `}
+                </div>
               </div>
-            </div>
-
-            <!-- أزرار الإجراءات الكبيرة -->
-            <div style="display: flex; gap: 8px;">
-              <button class="btn-accent-action" style="flex: 2; padding: 10px 14px; font-size: 13px; font-weight: 700; border-radius: 6px;" onclick="window._openHandoverModal(${b.id}, '${b.booking_number}', ${remainingRental}, ${b.total_deposit_amount || 0})">
-                🤝 تسليم البدلة وتأكيد الاستلام
-              </button>
-              <button class="btn-secondary" style="flex: 1; padding: 10px 12px; font-size: 12px;" onclick="window._printContractA4Direct(${b.id})">
-                🧾 الفاتورة
-              </button>
-              <button class="btn-secondary" style="padding: 10px 12px; font-size: 12px;" onclick="window._openBookingPortfolioDrawer(${b.id})">
-                📁 المحفظة
-              </button>
+              <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px;">
+                <div style="font-size: 11px; color: var(--text-secondary);">
+                  ${b.event_date ? `المناسبة: <strong>${b.event_date}</strong> &nbsp;|&nbsp; ` : ''}
+                  ${b.total_deposit_amount ? `التأمين المستحق: <strong>${b.total_deposit_amount} ج.م</strong>` : ''}
+                </div>
+                <div style="display: flex; gap: 6px;">
+                  <button class="btn-secondary" style="padding: 4px 10px; font-size: 11px;" onclick="window._printContractA4Direct(${b.id})">
+                    🧾 الفاتورة
+                  </button>
+                  <button class="btn-secondary" style="padding: 4px 10px; font-size: 11px;" onclick="window._openBookingPortfolioDrawer(${b.id})">
+                    📁 المحفظة
+                  </button>
+                </div>
+              </div>
             </div>
           </div>
         `;
@@ -16041,7 +17485,7 @@
       }
     };
 
-    // ── Function to render return section with enlarged rich cards ──
+    // ── Function to render return section with compact horizontal cards & collapsible details ──
     const renderReturnSection = () => {
       const container = document.getElementById('return-bookings-container');
       const badge = document.getElementById('return-count-badge');
@@ -16069,71 +17513,65 @@
         const isOverdue = b.return_due_date && b.return_due_date < today;
 
         return `
-          <div style="padding: 16px 18px; background: var(--bg-card); border-radius: 8px; border: 1px solid var(--border-color); border-right: 5px solid ${isOverdue ? 'var(--color-danger)' : 'var(--color-warning)'}; margin-bottom: 14px; box-shadow: 0 2px 6px rgba(0,0,0,0.15);">
-            <!-- رأس الكارت: رقم الحجز وشارة التأخير وتاريخ الإرجاع -->
-            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; border-bottom: 1px solid rgba(255,255,255,0.06); padding-bottom: 8px;">
-              <div style="display: flex; align-items: center; gap: 8px;">
-                <span style="font-size: 14px; font-weight: 800; color: var(--color-gold-400);">عقد #${b.booking_number}</span>
-                ${isOverdue ? '<span class="badge badge-danger" style="font-size: 11px; font-weight: 700;">⚠️ متأخرة عن موعد الإرجاع</span>' : '<span class="badge badge-warning" style="font-size: 11px;">مستحق اليوم</span>'}
-              </div>
-              <div style="font-size: 12px; color: ${isOverdue ? 'var(--color-danger)' : 'var(--color-warning)'}; font-weight: 700;">
-                🔄 موعد الإرجاع: ${b.return_due_date}
-              </div>
-            </div>
-
-            <!-- بيانات العميل بخط كبير وواضح -->
-            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; flex-wrap: wrap; gap: 6px;">
-              <div>
-                <span style="font-size: 16px; font-weight: 700; color: var(--text-primary);">👤 ${b.customer_name}</span>
-              </div>
-              <div style="display: flex; align-items: center; gap: 6px;">
-                <span style="font-size: 13px; font-family: monospace; color: var(--color-gold-400); font-weight: 600;">📱 ${b.customer_phone || 'بدون رقم'}</span>
-                ${b.customer_phone ? `
-                  <a href="tel:${b.customer_phone}" class="btn-secondary" style="padding: 2px 6px; font-size: 11px; text-decoration: none;">اتصال</a>
-                ` : ''}
-              </div>
-            </div>
-
-            <!-- تفاصيل البدلة والأصناف -->
-            <div style="font-size: 13px; color: var(--text-primary); margin-bottom: 10px; background: rgba(0,0,0,0.25); padding: 8px 12px; border-radius: 6px; border: 1px solid rgba(255,255,255,0.05); display: flex; justify-content: space-between; align-items: center;">
-              <span>👔 <strong>الأصناف:</strong> ${b.items_summary || 'بدلة فاخرة'}</span>
-              ${enableDeposit && b.deposit_paid > 0 ? `<span style="font-size: 11px; color: var(--color-gold-400);">التأمين المحصل: ${b.deposit_paid} ج.م</span>` : ''}
-            </div>
-
-            <!-- حالة الدفع والتأمين والتسوية المالية -->
-            <div style="margin-bottom: 12px; padding: 10px 12px; background: ${hasRemaining ? 'rgba(239, 68, 68, 0.12)' : 'rgba(16, 185, 129, 0.12)'}; border-radius: 6px; border: 1px solid ${hasRemaining ? 'rgba(239, 68, 68, 0.35)' : 'rgba(16, 185, 129, 0.35)'};">
-              <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 6px;">
-                <div>
-                  ${hasRemaining ? `
-                    <div style="font-size: 13px; font-weight: 700; color: var(--color-danger);">
-                      ⚠️ باقي مستحق على العميل: ${remainingAmount} ج.م
-                    </div>
-                    <div style="font-size: 11px; color: var(--text-secondary); margin-top: 2px;">يجب تحصيل هذا المبلغ المتبقي عند استلام البدلة</div>
-                  ` : `
-                    <div style="font-size: 13px; font-weight: 700; color: var(--color-success);">
-                      ✅ الإيجار مسدد بالكامل (${b.paid_amount} ج.م)
-                    </div>
-                  `}
-                </div>
-                ${enableDeposit ? `
-                  <div style="text-align: left; font-size: 12px; color: var(--color-gold-400);">
-                    تأمين مسترد للعميل: <strong>${b.deposit_paid || 0} ج.م</strong>
+          <div style="padding: 12px 16px; background: var(--bg-card); border-radius: 8px; border: 1px solid var(--border-color); border-right: 5px solid ${isOverdue ? 'var(--color-danger)' : 'var(--color-warning)'}; margin-bottom: 10px; box-shadow: 0 2px 5px rgba(0,0,0,0.12);">
+            <!-- Main Horizontal Row -->
+            <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;">
+              <!-- Customer & Items Summary -->
+              <div style="display: flex; align-items: center; gap: 14px; flex-wrap: wrap; flex: 1; min-width: 250px;">
+                <div style="min-width: 140px;">
+                  <span style="font-size: 14px; font-weight: 700; color: var(--text-primary); display: block;">👤 ${b.customer_name}</span>
+                  <div style="display: flex; align-items: center; gap: 6px; margin-top: 2px;">
+                    <span style="font-size: 12px; font-family: monospace; color: var(--color-gold-400); font-weight: 600;">📱 ${b.customer_phone || 'بدون رقم'}</span>
+                    ${b.customer_phone ? `<a href="tel:${b.customer_phone}" class="btn-secondary" style="padding: 1px 6px; font-size: 10px; text-decoration: none;">اتصال</a>` : ''}
                   </div>
-                ` : ''}
+                </div>
+                <div style="flex: 1; min-width: 170px;">
+                  <div style="font-size: 12px; font-weight: 700; color: var(--text-primary); margin-bottom: 2px;">👔 ${b.items_summary || 'بدلة فاخرة'}</div>
+                  <div style="font-size: 11px; color: var(--text-muted); display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+                    <span>عقد <strong style="color: var(--color-gold-400);">#${b.booking_number}</strong></span>
+                    <span>🔄 موعد الإرجاع: <strong style="color: ${isOverdue ? 'var(--color-danger)' : 'var(--color-warning)'};">${b.return_due_date}</strong></span>
+                    ${isOverdue ? '<span class="badge badge-danger" style="font-size: 10px; font-weight: 700;">⚠️ متأخرة</span>' : '<span class="badge badge-warning" style="font-size: 10px;">مستحق اليوم</span>'}
+                  </div>
+                </div>
+              </div>
+
+              <!-- Main Action & Toggle Details Button -->
+              <div style="display: flex; align-items: center; gap: 8px;">
+                <button class="btn-primary-action" style="padding: 6px 14px; font-size: 12px; font-weight: 700; border-radius: 6px;" onclick="window._openReturnModal(${b.id}, '${b.booking_number}', '${b.return_due_date}', ${b.deposit_paid || 0})">
+                  🔄 استلام
+                </button>
+                <button class="btn-secondary" id="btn-toggle-ret-${b.id}" style="padding: 6px 12px; font-size: 11px; font-weight: 600;" onclick="window._toggleTaskCardDetails('ret-${b.id}', event)">
+                  تفاصيل 🔽
+                </button>
               </div>
             </div>
 
-            <!-- أزرار الإجراءات الكبيرة -->
-            <div style="display: flex; gap: 8px;">
-              <button class="btn-primary-action" style="flex: 2; padding: 10px 14px; font-size: 13px; font-weight: 700; border-radius: 6px;" onclick="window._openReturnModal(${b.id}, '${b.booking_number}', '${b.return_due_date}', ${b.deposit_paid || 0})">
-                🔄 استلام البدلة وفحصها وتسوية الحساب
-              </button>
-              <button class="btn-secondary" style="flex: 1; padding: 10px 12px; font-size: 12px;" onclick="window._printContractA4Direct(${b.id})">
-                🧾 الفاتورة
-              </button>
-              <button class="btn-secondary" style="padding: 10px 12px; font-size: 12px;" onclick="window._openBookingPortfolioDrawer(${b.id})">
-                📁 المحفظة
-              </button>
+            <!-- Collapsible Details Drawer -->
+            <div id="task-details-ret-${b.id}" style="display: none; margin-top: 10px; padding-top: 10px; border-top: 1px dashed var(--border-color);">
+              <div style="margin-bottom: 10px; padding: 8px 10px; background: ${hasRemaining ? 'rgba(239, 68, 68, 0.12)' : 'rgba(16, 185, 129, 0.12)'}; border-radius: 6px; border: 1px solid ${hasRemaining ? 'rgba(239, 68, 68, 0.35)' : 'rgba(16, 185, 129, 0.35)'};">
+                <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 6px;">
+                  <div style="font-size: 12px;">
+                    ${hasRemaining ? `
+                      <strong style="color: var(--color-danger);">⚠️ باقي مستحق على العميل: ${remainingAmount} ج.م</strong> (الإجمالي: ${b.final_amount} ج.م | المسدد: ${b.paid_amount} ج.م)
+                    ` : `
+                      <strong style="color: var(--color-success);">✅ الإيجار مسدد بالكامل (${b.paid_amount} ج.م)</strong>
+                    `}
+                  </div>
+                  ${enableDeposit ? `
+                    <div style="font-size: 11px; color: var(--color-gold-400);">
+                      تأمين مسترد للعميل: <strong>${b.deposit_paid || 0} ج.م</strong>
+                    </div>
+                  ` : ''}
+                </div>
+              </div>
+              <div style="display: flex; justify-content: flex-end; gap: 6px;">
+                <button class="btn-secondary" style="padding: 4px 10px; font-size: 11px;" onclick="window._printContractA4Direct(${b.id})">
+                  🧾 الفاتورة
+                </button>
+                <button class="btn-secondary" style="padding: 4px 10px; font-size: 11px;" onclick="window._openBookingPortfolioDrawer(${b.id})">
+                  📁 المحفظة
+                </button>
+              </div>
             </div>
           </div>
         `;
@@ -16166,10 +17604,35 @@
       }
     };
 
+    // Helper to sync Week Calendar Day buttons styling
+    const syncCalendarButtons = (selectedDate) => {
+      document.querySelectorAll('#delivery-week-calendar .btn-cal-day').forEach(b => {
+        const isSel = b.getAttribute('data-date') === selectedDate;
+        b.style.borderColor = isSel ? '#10B981' : 'var(--border-color)';
+        b.style.background = isSel ? 'rgba(16,185,129,0.2)' : 'rgba(255,255,255,0.03)';
+        const tDiv = b.querySelector('div:first-child');
+        if (tDiv) tDiv.style.color = isSel ? '#10B981' : 'var(--text-primary)';
+      });
+    };
+
+    // Wire Week Calendar Day Buttons (Item 11)
+    document.querySelectorAll('#delivery-week-calendar .btn-cal-day').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const targetDate = btn.getAttribute('data-date');
+        currentDeliveryDateFilter = targetDate;
+        const dInput = document.getElementById('delivery-date-filter');
+        if (dInput) dInput.value = targetDate;
+        syncCalendarButtons(targetDate);
+        currentPageDelivery = 1;
+        renderDeliverySection();
+      });
+    });
+
     // Wire Delivery Filter Listeners
     const delDateInput = document.getElementById('delivery-date-filter');
     delDateInput?.addEventListener('change', (e) => {
       currentDeliveryDateFilter = e.target.value;
+      syncCalendarButtons(currentDeliveryDateFilter);
       currentPageDelivery = 1;
       renderDeliverySection();
     });
@@ -16177,6 +17640,7 @@
     document.getElementById('btn-del-today')?.addEventListener('click', () => {
       if (delDateInput) delDateInput.value = today;
       currentDeliveryDateFilter = today;
+      syncCalendarButtons(today);
       currentPageDelivery = 1;
       renderDeliverySection();
     });
@@ -16184,6 +17648,7 @@
     document.getElementById('btn-del-tomorrow')?.addEventListener('click', () => {
       if (delDateInput) delDateInput.value = tomorrow;
       currentDeliveryDateFilter = tomorrow;
+      syncCalendarButtons(tomorrow);
       currentPageDelivery = 1;
       renderDeliverySection();
     });
@@ -16191,6 +17656,7 @@
     document.getElementById('btn-del-all')?.addEventListener('click', () => {
       if (delDateInput) delDateInput.value = '';
       currentDeliveryDateFilter = 'ALL';
+      syncCalendarButtons('');
       currentPageDelivery = 1;
       renderDeliverySection();
     });
@@ -16357,17 +17823,23 @@
     } catch (_) { }
 
     const defaultTemplates = {
+      BOOKING_CONFIRMATION: 'أهلاً بك أستاذ {customer_name}، تم تأكيد حجزك رقم #{booking_number} بنجاح. موعد الاستلام: {pickup_date} وموعد الإرجاع: {return_due_date}. نسعد بخدمتك دائماً ✨',
+      PICKUP_HANDOVER: 'مرحباً أستاذ {customer_name}، نتمنى لك مناسبة سعيدة وتألقاً يليق بك! نذكرك بأن موعد إعادة البدلة هو {return_due_date}.',
+      RETURN_REMINDER: 'أهلاً بك أستاذ {customer_name}، نود تذكيرك بأن موعد إرجاع البدلة الخاصة بالحجز #{booking_number} هو اليوم/غداً {return_due_date}. شاكرين لحضرتك التزامك.',
+      POST_RETURN_THANKS: 'شكراً جزيلاً لزيارتك أستاذ {customer_name} ونسعد دائماً بأن نكون جزءاً من مناسباتكم السعيدة. رأيك يهمنا، نتمنى لك كل التوفيق وننتظرك دائماً! 🌟',
       VIP_GREETING: 'أهلاً بحضرتك أستاذ {customer_name}، نتشرف ونسعد دائماً بكونك من كبار عملائنا المميزين في محلنا، ونتمنى لك دوام التألق والمناسبات السعيدة دائماً ✨',
       SPECIAL_OFFER: 'أهلاً بك أستاذ {customer_name}، تقديراً لولائك وثقتك بنا، يسعدنا إعلامك بوصول موديلات بدل وتشكيلات حصرية مع خصم خاص لحضرتك 🎁',
       READY_FOR_PICKUP: 'مرحباً {customer_name}، نود إعلامك بأن البدلة وملحقاتها أصبحت جاهزة تماماً للاستلام الآن.',
       FITTING_REMINDER: 'مرحباً {customer_name}، نذكرك بموعد بروفة البدلة الخاصة بك بتاريخ {date}. نسعد بزيارتك.',
-      RETURN_REMINDER: 'مرحباً {customer_name}، نذكرك بموعد إرجاع البدلة المستأجرة وفق العقد بتاريخ {date}.',
       OVERDUE_ALERT: 'تنبيه هام للعميل {customer_name}: نرجو سرعة إرجاع البدلة نظراً لتجاوز موعد التسليم بـ {days_late} يوم تفادياً لغرامات التأخير.',
       CUSTOM: 'أهلاً بحضرتك أستاذ {customer_name}، '
     };
 
     // Guess matching template key from task type
     let defaultKey = payload.task_type || 'VIP_GREETING';
+    if (payload.task_type === 'BOOKING_CONFIRMATION' || payload.task_type === 'BOOKING') defaultKey = 'BOOKING_CONFIRMATION';
+    if (payload.task_type === 'PICKUP_HANDOVER' || payload.task_type === 'HANDOVER') defaultKey = 'PICKUP_HANDOVER';
+    if (payload.task_type === 'POST_RETURN_THANKS' || payload.task_type === 'POST_RETURN' || payload.task_type === 'THANKS') defaultKey = 'POST_RETURN_THANKS';
     if (payload.task_type === 'FITTING') defaultKey = 'FITTING_REMINDER';
     if (payload.task_type === 'RETURN_FOLLOWUP' || payload.task_type === 'OVERDUE' || payload.task_type === 'OVERDUE_ALERT') defaultKey = 'OVERDUE_ALERT';
     if (payload.task_type === 'RETURN_REMINDER' || payload.task_type === 'RETURN') defaultKey = 'RETURN_REMINDER';
@@ -16403,12 +17875,15 @@
         <div class="form-group" style="margin-bottom: 12px;">
           <label class="form-label">قالب الرسالة:</label>
           <select id="modal-wa-template" class="form-control" style="font-size: 12px;">
-            <option value="VIP_GREETING" ${defaultKey === 'VIP_GREETING' ? 'selected' : ''}>🌟 رسالة شكر وتقدير لكبار العملاء</option>
-            <option value="SPECIAL_OFFER" ${defaultKey === 'SPECIAL_OFFER' ? 'selected' : ''}>🎁 عرض وخصم خاص لكبار العملاء</option>
-            <option value="READY_FOR_PICKUP" ${defaultKey === 'READY_FOR_PICKUP' ? 'selected' : ''}>تنبيه جاهزية البدلة للاستلام</option>
+            <option value="BOOKING_CONFIRMATION" ${defaultKey === 'BOOKING_CONFIRMATION' ? 'selected' : ''}>📅 تأكيد حجز جديد (العقد)</option>
+            <option value="PICKUP_HANDOVER" ${defaultKey === 'PICKUP_HANDOVER' ? 'selected' : ''}>🤝 إشعار تسليم واستلام البدلة</option>
+            <option value="RETURN_REMINDER" ${defaultKey === 'RETURN_REMINDER' ? 'selected' : ''}>⏰ تذكير بموعد إرجاع البدلة</option>
+            <option value="POST_RETURN_THANKS" ${defaultKey === 'POST_RETURN_THANKS' ? 'selected' : ''}>🌟 شكر وطلب تقييم بعد الإرجاع</option>
+            <option value="READY_FOR_PICKUP" ${defaultKey === 'READY_FOR_PICKUP' ? 'selected' : ''}>👔 تنبيه جاهزية البدلة للاستلام</option>
             <option value="FITTING_REMINDER" ${defaultKey === 'FITTING_REMINDER' ? 'selected' : ''}>تذكير بموعد البروفة</option>
-            <option value="RETURN_REMINDER" ${defaultKey === 'RETURN_REMINDER' ? 'selected' : ''}>تذكير بموعد إرجاع البدلة</option>
             <option value="OVERDUE_ALERT" ${defaultKey === 'OVERDUE_ALERT' ? 'selected' : ''}>تنبيه عاجل لمتأخرات الإرجاع</option>
+            <option value="VIP_GREETING" ${defaultKey === 'VIP_GREETING' ? 'selected' : ''}>👑 شكر وتقدير لكبار العملاء</option>
+            <option value="SPECIAL_OFFER" ${defaultKey === 'SPECIAL_OFFER' ? 'selected' : ''}>🎁 عرض وخصم خاص لكبار العملاء</option>
             <option value="CUSTOM">✍️ رسالة خاصة / مخصصة</option>
           </select>
         </div>
@@ -16447,7 +17922,13 @@
         : (defaultTemplates[selectedKey] || '');
       let msg = tpl
         .replaceAll('{customer_name}', payload.customer_name || 'العميل العزيز')
-        .replaceAll('{date}', payload.date || new Date().toISOString().slice(0, 10))
+        .replaceAll('{booking_number}', payload.booking_number || '')
+        .replaceAll('{pickup_date}', payload.pickup_date || '')
+        .replaceAll('{return_due_date}', payload.return_due_date || '')
+        .replaceAll('{remaining}', String(payload.remaining ?? '0'))
+        .replaceAll('{deposit}', String(payload.deposit ?? '0'))
+        .replaceAll('{items}', payload.items || '')
+        .replaceAll('{date}', payload.date || payload.return_due_date || new Date().toISOString().slice(0, 10))
         .replaceAll('{days_late}', String(payload.days_late || payload.daysOverdue || '1'));
       textPreview.value = msg;
     }
@@ -16575,6 +18056,36 @@
       }
     });
   }
+
+  window.openWhatsAppModal = openWhatsAppModal;
+
+  // Dynamic Lifecycle WhatsApp Messaging (Item 18)
+  window._triggerLifecycleWhatsApp = async (bookingId, type) => {
+    if (!bookingId) return;
+    try {
+      const res = await electronApi.invoke('booking:get-details', { bookingId });
+      const b = res?.data || res;
+      if (!b || !b.customer_phone) return;
+
+      const rentAmount = Number(b.final_amount) || 0;
+      const paidAmount = Number(b.paid_amount) || 0;
+      const remaining = Math.max(0, rentAmount - paidAmount);
+
+      await openWhatsAppModal({
+        phone: b.customer_phone,
+        customer_name: b.customer_name,
+        booking_number: b.booking_number,
+        pickup_date: b.pickup_date,
+        return_due_date: b.return_due_date,
+        remaining,
+        deposit: b.total_deposit_amount,
+        items: b.items_summary || '',
+        task_type: type
+      }, b.customer_name);
+    } catch (e) {
+      console.warn('Lifecycle WhatsApp trigger error:', e);
+    }
+  };
 
   // =========================================================================
   // Phase 12: Print Preview Modal & Printing Engine Integration

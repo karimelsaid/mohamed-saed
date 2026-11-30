@@ -387,6 +387,18 @@ class TasksNotificationsService {
   syncOperationalNotifications() {
     try {
       const db = this.dbConn.getDb();
+
+      // التأكد من وجود جدول لتسجيل الإشعارات المحذوفة نهائياً لمنع إعادة توليدها
+      db.exec(`
+        CREATE TABLE IF NOT EXISTS dismissed_notifications (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          reference_type TEXT,
+          reference_id TEXT,
+          created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+        );
+        CREATE INDEX IF NOT EXISTS idx_dismissed_ref ON dismissed_notifications(reference_type, reference_id);
+      `);
+
       const todayStr = new Date().toISOString().slice(0, 10);
 
       // 1. مزامنة البدل المتأخرة عن الإرجاع
@@ -399,6 +411,10 @@ class TasksNotificationsService {
       `, [todayStr]);
 
       for (const ob of overdueBookings) {
+        // التحقق إن كان المستخدم قد حذف هذا الإشعار مسبقاً
+        const isDismissed = db.prepare(`SELECT 1 FROM dismissed_notifications WHERE reference_type = 'OVERDUE' AND reference_id = ?`).get(String(ob.id));
+        if (isDismissed) continue;
+
         const exists = db.prepare(`
           SELECT id FROM notifications 
           WHERE reference_type = 'OVERDUE' AND reference_id = ? AND date(created_at) = date(?)
@@ -419,6 +435,10 @@ class TasksNotificationsService {
       // 2. مزامنة تسليمات اليوم المستحقة
       const todayPickups = this.getPickupsDueToday();
       for (const tp of (todayPickups || []).slice(0, 5)) {
+        // التحقق إن كان المستخدم قد حذف هذا الإشعار مسبقاً
+        const isDismissed = db.prepare(`SELECT 1 FROM dismissed_notifications WHERE reference_type = 'PICKUP' AND reference_id = ?`).get(String(tp.booking_id));
+        if (isDismissed) continue;
+
         const exists = db.prepare(`
           SELECT id FROM notifications 
           WHERE reference_type = 'PICKUP' AND reference_id = ? AND date(created_at) = date(?)
@@ -433,31 +453,6 @@ class TasksNotificationsService {
             `موعد تسليم بدلة للعميل ${tp.customer_name} اليوم (${tp.items_summary || 'بدلة فاخرة'}).`,
             tp.booking_id
           );
-        }
-      }
-
-      // 3. مزامنة أحدث الحجوزات والمبيعات إن كان جدول الإشعارات صغيراً
-      const countTotal = db.prepare("SELECT COUNT(*) as count FROM notifications").get().count;
-      if (countTotal < 3) {
-        const recentBookings = this.dbConn.all(`
-          SELECT b.id, b.booking_number, b.created_at, c.name as customer_name, b.final_amount
-          FROM bookings b
-          JOIN customers c ON b.customer_id = c.id
-          ORDER BY b.id DESC LIMIT 3
-        `);
-        for (const rb of recentBookings) {
-          const exists = db.prepare(`SELECT id FROM notifications WHERE reference_type = 'BOOKING' AND reference_id = ?`).get(rb.id);
-          if (!exists) {
-            db.prepare(`
-              INSERT INTO notifications (title, message, alert_level, is_read, reference_type, reference_id, created_at)
-              VALUES (?, ?, 'INFO', 0, 'BOOKING', ?, COALESCE(?, datetime('now', 'localtime')))
-            `).run(
-              `📅 حجز جديد #${rb.booking_number}`,
-              `تم تسجيل حجز جديد بنجاح للعميل ${rb.customer_name} بإجمالي ${rb.final_amount || 0} ج.م.`,
-              rb.id,
-              rb.created_at
-            );
-          }
         }
       }
     } catch (e) {
@@ -496,12 +491,25 @@ class TasksNotificationsService {
   deleteNotification(notificationId) {
     if (!notificationId) throw new Error('معرف الإشعار مطلوب للحذف.');
     const db = this.dbConn.getDb();
+    const notif = db.prepare('SELECT reference_type, reference_id FROM notifications WHERE id = ?').get(notificationId);
+    if (notif && notif.reference_type && notif.reference_id) {
+      try {
+        db.prepare('INSERT INTO dismissed_notifications (reference_type, reference_id) VALUES (?, ?)').run(String(notif.reference_type), String(notif.reference_id));
+      } catch (_) {}
+    }
     db.prepare('DELETE FROM notifications WHERE id = ?').run(notificationId);
     return { success: true, notificationId };
   }
 
   clearAllNotifications() {
     const db = this.dbConn.getDb();
+    try {
+      db.prepare(`
+        INSERT INTO dismissed_notifications (reference_type, reference_id)
+        SELECT reference_type, reference_id FROM notifications
+        WHERE reference_type IS NOT NULL AND reference_id IS NOT NULL
+      `).run();
+    } catch (_) {}
     db.prepare('DELETE FROM notifications').run();
     return { success: true };
   }
@@ -521,33 +529,82 @@ class TasksNotificationsService {
   // =========================================================================
 
   getWhatsAppTemplates(storeName = 'محمد السعيد') {
+    let customTpls = {};
+    try {
+      const db = this.dbConn.getDb();
+      const rows = db.prepare("SELECT key, value FROM settings WHERE key LIKE 'wa_tpl_%'").all();
+      for (const r of rows) {
+        customTpls[r.key.replace('wa_tpl_', '')] = r.value;
+      }
+    } catch (e) {
+      logger.warn('Could not read custom WhatsApp templates from DB:', e);
+    }
+
     return {
-      FITTING_REMINDER: {
-        key: 'FITTING_REMINDER',
-        title: 'تذكير بموعد البروفة',
-        template: `مرحباً {customer_name}، نذكرك بميعاد بروفة البدلة الخاصة بكم في محل [${storeName}] بتاريخ {date}. نسعد بتشريفكم!`
+      BOOKING_CONFIRMATION: {
+        key: 'BOOKING_CONFIRMATION',
+        title: 'تأكيد الحجز الجديد',
+        template: customTpls.BOOKING_CONFIRMATION || `مرحباً {customer_name}، تم تأكيد حجزكم رقم #{booking_number} بنجاح لدى [${storeName}]. موعد الاستلام المقرر: {pickup_date} وموعد الإرجاع: {return_date}. يسعدنا خدمتكم!`
       },
-      READY_FOR_PICKUP: {
-        key: 'READY_FOR_PICKUP',
-        title: 'تنبيه جاهزية البدلة للاستلام',
-        template: `مرحباً {customer_name}، بدلتكم جاهزة ومكوية للاستلام اليوم في محل [${storeName}]. يرجى إحضار إيصال الحجز عند الحضور.`
+      PICKUP_HANDOVER: {
+        key: 'PICKUP_HANDOVER',
+        title: 'تسليم واستلام البدلة',
+        template: customTpls.PICKUP_HANDOVER || `مرحباً {customer_name}، تم تسليم حجزكم رقم #{booking_number} من [${storeName}]. نتمنى لكم مناسبة سعيدة وتألقاً رائعاً! موعد الإرجاع المحدد: {return_date}.`
       },
       RETURN_REMINDER: {
         key: 'RETURN_REMINDER',
         title: 'تذكير بموعد إرجاع البدلة',
-        template: `مرحباً {customer_name}، نود تذكيركم بموعد إرجاع البدلة غداً {date} لمحل [${storeName}] لضمان استرداد كامل مبلغ التأمين (الأمانات). شكراً لتعاملكم معنا.`
+        template: customTpls.RETURN_REMINDER || `مرحباً {customer_name}، نود تذكيركم بموعد إرجاع البدلة رقم #{booking_number} غداً {return_date} لمحل [${storeName}] لضمان استرداد كامل مبلغ التأمين (الأمانات). شكراً لتعاملكم معنا.`
+      },
+      POST_RETURN_THANKS: {
+        key: 'POST_RETURN_THANKS',
+        title: 'شكر وطلب تقييم بعد الإرجاع',
+        template: customTpls.POST_RETURN_THANKS || `شكراً لزيارتكم [${storeName}] {customer_name}! سعدنا جداً بخدمتكم في حجز رقم #{booking_number}، ويسعدنا دائماً مشاركتكم تقييمكم وتجربتكم معنا. نتطلع لرؤيتكم مجدداً في مناسباتكم القادمة!`
+      },
+      READY_FOR_PICKUP: {
+        key: 'READY_FOR_PICKUP',
+        title: 'تنبيه جاهزية البدلة للاستلام',
+        template: customTpls.READY_FOR_PICKUP || `مرحباً {customer_name}، بدلتكم جاهزة ومكوية للاستلام اليوم في محل [${storeName}]. يرجى إحضار إيصال الحجز عند الحضور.`
       },
       OVERDUE_ALERT: {
         key: 'OVERDUE_ALERT',
         title: 'تنبيه عاجل لمتأخرات الإرجاع',
-        template: `عاجل: مرحباً {customer_name}، نود تذكيركم بأن موعد إرجاع البدلة لمحل [${storeName}] قد تجاوز الوقت المحدد ({days_late} يوم تأخير). يرجى التوجه للمحل لتسليمها وتجنب زيادة غرامات التأخير اليومية.`
+        template: customTpls.OVERDUE_ALERT || `عاجل: مرحباً {customer_name}، نود تذكيركم بأن موعد إرجاع البدلة لمحل [${storeName}] قد تجاوز الوقت المحدد ({days_late} يوم تأخير). يرجى التوجه للمحل لتسليمها وتجنب زيادة غرامات التأخير اليومية.`
+      },
+      FITTING_REMINDER: {
+        key: 'FITTING_REMINDER',
+        title: 'تذكير بموعد البروفة',
+        template: customTpls.FITTING_REMINDER || `مرحباً {customer_name}، نذكرك بميعاد بروفة البدلة الخاصة بكم في محل [${storeName}] بتاريخ {date}. نسعد بتشريفكم!`
       },
       INVOICE_THANKS: {
         key: 'INVOICE_THANKS',
         title: 'إيصال الفاتورة وشكر العميل',
-        template: `شكراً لاختياركم [${storeName}]! تم إصدار فاتورتكم رقم {invoice_number} بإجمالي {amount} ج.م. نتمنى لكم مناسبة سعيدة وتألق دائم!`
+        template: customTpls.INVOICE_THANKS || `شكراً لاختياركم [${storeName}]! تم إصدار فاتورتكم رقم {invoice_number} بإجمالي {amount} ج.م. نتمنى لكم مناسبة سعيدة وتألق دائم!`
       }
     };
+  }
+
+  updateWhatsAppTemplates(templatesObj) {
+    if (!templatesObj || typeof templatesObj !== 'object') {
+      throw new Error('بيانات القوالب غير صالحة.');
+    }
+    const db = this.dbConn.getDb();
+    const { TransactionHelper } = require('../database/transaction-helper');
+    return TransactionHelper.runInTransaction(db, (tDb) => {
+      const upsertStmt = tDb.prepare(`
+        INSERT INTO settings (key, value, updated_at)
+        VALUES (?, ?, datetime('now', 'localtime'))
+        ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at
+      `);
+      for (const [key, val] of Object.entries(templatesObj)) {
+        if (typeof val === 'string') {
+          upsertStmt.run(`wa_tpl_${key}`, val);
+        } else if (val && typeof val.template === 'string') {
+          upsertStmt.run(`wa_tpl_${key}`, val.template);
+        }
+      }
+      return { success: true, message: 'تم حفظ وتحديث قوالب رسائل الواتساب بنجاح.' };
+    });
   }
 
   /**

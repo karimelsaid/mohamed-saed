@@ -316,9 +316,15 @@ class BookingEngineService {
       // 2. Calculate Totals
       let totalRental = 0;
       let totalDeposit = 0;
+      let hasSaleItem = false;
+      let hasRentalItem = false;
       for (const it of items) {
-        totalRental += Number(it.rental_price) || 0;
-        totalDeposit += Number(it.deposit_price !== undefined ? it.deposit_price : it.security_deposit) || 0;
+        const isSale = it.is_sale || it.operation_type === 'SALE' ? 1 : 0;
+        if (isSale) hasSaleItem = true;
+        else hasRentalItem = true;
+        const price = isSale ? (Number(it.sale_price !== undefined ? it.sale_price : (it.unit_price || it.rental_price)) || 0) : (Number(it.rental_price) || 0);
+        totalRental += price;
+        totalDeposit += isSale ? 0 : (Number(it.deposit_price !== undefined ? it.deposit_price : it.security_deposit) || 0);
       }
 
       const discountNum = Number(discount_amount) || 0;
@@ -343,30 +349,62 @@ class BookingEngineService {
       );
       const bookingId = bRes.lastInsertRowid;
 
-      // 4. Insert Items and mark unit as BOOKED
+      // 4. Insert Items and mark unit as BOOKED or SOLD
       const itStmt = tDb.prepare(`
-        INSERT INTO booking_items (booking_id, suit_unit_id, product_variant_id, item_type, rental_price, deposit_price, tailoring_notes, status)
-        VALUES (?, ?, ?, ?, ?, ?, ?, 'BOOKED')
+        INSERT INTO booking_items (booking_id, suit_unit_id, product_variant_id, item_type, rental_price, deposit_price, tailoring_notes, status, is_sale, sale_price, unit_type)
+        VALUES (?, ?, ?, ?, ?, ?, ?, 'BOOKED', ?, ?, ?)
       `);
 
       for (const it of items) {
-        const itemDeposit = Number(it.deposit_price !== undefined ? it.deposit_price : it.security_deposit) || 0;
-        const itemType = it.item_type || it.category_name || 'SUIT';
+        const isSale = it.is_sale || it.operation_type === 'SALE' ? 1 : 0;
+        const itemDeposit = isSale ? 0 : (Number(it.deposit_price !== undefined ? it.deposit_price : it.security_deposit) || 0);
+        const itemType = it.item_type || it.category_name || (isSale ? 'SALE_ITEM' : 'SUIT');
         const unitId = it.suit_unit_id || it.unit_id || null;
         const variantId = it.product_variant_id || it.variant_id || null;
-        itStmt.run(bookingId, unitId, variantId, itemType, it.rental_price, itemDeposit, it.tailoring_notes || null);
-        if (unitId) {
-          const currentUnit = tDb.prepare("SELECT status FROM suit_units WHERE id = ?").get(unitId);
-          const currentStat = currentUnit ? currentUnit.status : 'AVAILABLE';
-          // If unit is currently rented / in use by an active previous booking, keep its active physical status until returned
-          const targetStatus = ['RENTED', 'IN_USE'].includes(currentStat) ? currentStat : 'BOOKED';
-          tDb.prepare("UPDATE suit_units SET status = ? WHERE id = ?").run(targetStatus, unitId);
-          tDb.prepare(`
-            INSERT INTO unit_status_history (suit_unit_id, old_status, new_status, reason, reference_type, reference_id)
-            VALUES (?, ?, ?, 'تأكيد حجز العميل', 'BOOKING', ?)
-          `).run(unitId, currentStat, targetStatus, bookingId);
-        } else if (variantId) {
-          tDb.prepare("UPDATE stock_balances SET quantity_reserved = quantity_reserved + 1 WHERE product_variant_id = ?").run(variantId);
+        const salePrice = isSale ? (Number(it.sale_price !== undefined ? it.sale_price : (it.unit_price || it.rental_price)) || 0) : null;
+        const rentalPrice = isSale ? salePrice : (Number(it.rental_price) || 0);
+        const unitType = it.unit_type || 'PIECE';
+        const qty = Number(it.quantity) || 1;
+
+        itStmt.run(bookingId, unitId, variantId, itemType, rentalPrice, itemDeposit, it.tailoring_notes || null, isSale, salePrice, unitType);
+
+        if (isSale) {
+          if (variantId) {
+            // Deduct from stock permanently
+            tDb.prepare(`
+              UPDATE stock_balances
+              SET quantity_on_hand = MAX(0, quantity_on_hand - ?),
+                  updated_at = datetime('now', 'localtime')
+              WHERE product_variant_id = ?
+            `).run(qty, variantId);
+
+            const whId = it.warehouse_id || 1;
+            tDb.prepare(`
+              INSERT INTO stock_movements (warehouse_id, product_variant_id, movement_type, quantity, reference_type, reference_id, notes)
+              VALUES (?, ?, 'SALE', ?, 'BOOKING', ?, ?)
+            `).run(whId, variantId, -qty, bookingId, `بيع ضمن حجز #${bookingNumber}`);
+          } else if (unitId) {
+            tDb.prepare("UPDATE suit_units SET status = 'SOLD', updated_at = datetime('now', 'localtime') WHERE id = ?").run(unitId);
+            tDb.prepare(`
+              INSERT INTO unit_status_history (suit_unit_id, old_status, new_status, reason, reference_type, reference_id)
+              VALUES (?, 'AVAILABLE', 'SOLD', 'بيع مباشر ضمن حجز', 'BOOKING', ?)
+            `).run(unitId, bookingId);
+          }
+        } else {
+          // Rental item
+          if (unitId) {
+            const currentUnit = tDb.prepare("SELECT status FROM suit_units WHERE id = ?").get(unitId);
+            const currentStat = currentUnit ? currentUnit.status : 'AVAILABLE';
+            // If unit is currently rented / in use by an active previous booking, keep its active physical status until returned
+            const targetStatus = ['RENTED', 'IN_USE'].includes(currentStat) ? currentStat : 'BOOKED';
+            tDb.prepare("UPDATE suit_units SET status = ? WHERE id = ?").run(targetStatus, unitId);
+            tDb.prepare(`
+              INSERT INTO unit_status_history (suit_unit_id, old_status, new_status, reason, reference_type, reference_id)
+              VALUES (?, ?, ?, 'تأكيد حجز العميل', 'BOOKING', ?)
+            `).run(unitId, currentStat, targetStatus, bookingId);
+          } else if (variantId) {
+            tDb.prepare("UPDATE stock_balances SET quantity_reserved = quantity_reserved + 1 WHERE product_variant_id = ?").run(variantId);
+          }
         }
       }
 
@@ -391,12 +429,13 @@ class BookingEngineService {
           VALUES (?, ?, ?, 'BOOKING', ?, 'RENTAL_ADVANCE', ?, ?, datetime('now', 'localtime'))
         `).run(payNum, activeSes.id, customer_id, bookingId, paid, cleanMethod);
 
-        // Always record transaction in cash_transactions with proper category
+        // Always record transaction in cash_transactions with proper category and operation_type
         const category = cleanMethod === 'CASH' ? 'RENTAL' : cleanMethod;
+        const opType = (hasRentalItem || !hasSaleItem) ? 'RENTAL' : 'SALE';
         tDb.prepare(`
-          INSERT INTO cash_transactions (cash_session_id, transaction_type, category, amount, reference_type, reference_id, notes, created_at)
-          VALUES (?, 'IN', ?, ?, 'BOOKING', ?, ?, datetime('now', 'localtime'))
-        `).run(activeSes.id, category, paid, bookingId, `عربون حجز #${bookingNumber} (${cleanMethod})`);
+          INSERT INTO cash_transactions (cash_session_id, transaction_type, category, amount, reference_type, reference_id, operation_type, notes, created_at)
+          VALUES (?, 'IN', ?, ?, 'BOOKING', ?, ?, ?, datetime('now', 'localtime'))
+        `).run(activeSes.id, category, paid, bookingId, opType, `عربون حجز #${bookingNumber} (${cleanMethod})`);
 
         // Only update cash drawer balance for CASH payments
         if (cleanMethod === 'CASH') {
@@ -895,7 +934,7 @@ class BookingEngineService {
 
       logger.info(`Suit unit status after return: damageFee=${damageFeeNum}, lateFee=${lateFee}, isClean=${isClean}, newStatus=${newStatus}`);
 
-      const items = tDb.prepare('SELECT suit_unit_id FROM booking_items WHERE booking_id = ?').all(bookingId);
+      const items = tDb.prepare('SELECT suit_unit_id, product_variant_id FROM booking_items WHERE booking_id = ?').all(bookingId);
       for (const it of items) {
         if (it.suit_unit_id) {
           const unit = tDb.prepare('SELECT status FROM suit_units WHERE id = ?').get(it.suit_unit_id);
@@ -913,6 +952,9 @@ class BookingEngineService {
             INSERT INTO unit_status_history (suit_unit_id, old_status, new_status, reason, reference_type, reference_id, created_at)
             VALUES (?, ?, ?, ?, 'BOOKING', ?, datetime('now', 'localtime'))
           `).run(it.suit_unit_id, oldUnitStatus, targetReturnStatus, reason, bookingId);
+        } else if (it.product_variant_id) {
+          // إرجاع كمية القطع غير البدل (أحذية / إكسسوارات) إلى المخزن بإلغاء حجزها
+          tDb.prepare("UPDATE stock_balances SET quantity_reserved = MAX(0, quantity_reserved - 1) WHERE product_variant_id = ?").run(it.product_variant_id);
         }
       }
       tDb.prepare("UPDATE booking_items SET status = 'RETURNED' WHERE booking_id = ?").run(bookingId);
@@ -946,7 +988,7 @@ class BookingEngineService {
     });
   }
 
-  cancelBooking(bookingId, reason = 'إلغاء بناء على طلب العميل') {
+  cancelBooking(bookingId, reason = 'إلغاء بناء على طلب العميل', refundAdvance = false) {
     const db = this.dbConn.getDb();
     return TransactionHelper.runInTransaction(db, (tDb) => {
       const booking = tDb.prepare('SELECT * FROM bookings WHERE id = ?').get(bookingId);
@@ -956,9 +998,13 @@ class BookingEngineService {
 
       tDb.prepare("UPDATE bookings SET status = 'CANCELLED', cancellation_reason = ? WHERE id = ?").run(reason, bookingId);
 
-      // Release suit units back to AVAILABLE and decrease quantity_reserved
-      const items = tDb.prepare('SELECT suit_unit_id, product_variant_id FROM booking_items WHERE booking_id = ?').all(bookingId);
+      // Release suit units back to AVAILABLE and decrease quantity_reserved (exclude sold items)
+      const items = tDb.prepare('SELECT suit_unit_id, product_variant_id, is_sale FROM booking_items WHERE booking_id = ?').all(bookingId);
       for (const it of items) {
+        if (it.is_sale) {
+          // Sold items remain deducted permanently
+          continue;
+        }
         if (it.suit_unit_id) {
           tDb.prepare("UPDATE suit_units SET status = 'AVAILABLE' WHERE id = ?").run(it.suit_unit_id);
           tDb.prepare(`
@@ -970,38 +1016,70 @@ class BookingEngineService {
         }
       }
 
+      // إذا اختار المستخدم استرداد العربون للعميل -> حذفه من الخزينة وسجل الحركات
+      if (refundAdvance) {
+        const txs = tDb.prepare("SELECT * FROM cash_transactions WHERE reference_type = 'BOOKING' AND reference_id = ?").all(bookingId);
+        for (const tx of txs) {
+          if (tx.transaction_type === 'IN' && (tx.category === 'RENTAL' || tx.category === 'CASH')) {
+            tDb.prepare(`
+              UPDATE cash_sessions
+              SET total_cash_in = MAX(0, total_cash_in - ?),
+                  calculated_balance = calculated_balance - ?
+              WHERE id = ?
+            `).run(tx.amount, tx.amount, tx.cash_session_id);
+          }
+          tDb.prepare("DELETE FROM cash_transactions WHERE id = ?").run(tx.id);
+        }
+        tDb.prepare("DELETE FROM payments WHERE reference_type = 'BOOKING' AND reference_id = ?").run(bookingId);
+        tDb.prepare("UPDATE bookings SET paid_amount = 0 WHERE id = ?").run(bookingId);
+        logger.info(`Refunded and deleted advance payments/cash transactions for cancelled booking #${bookingId}`);
+      }
+
       tDb.prepare(`
         INSERT INTO booking_status_history (booking_id, old_status, new_status, notes)
         VALUES (?, ?, 'CANCELLED', ?)
-      `).run(bookingId, booking.status, reason);
+      `).run(bookingId, booking.status, reason + (refundAdvance ? ' (تم استرداد العربون وحذفه من الخزينة)' : ' (لم يتم استرداد العربون وبقي في الخزينة)'));
 
-      logger.info(`Booking #${bookingId} cancelled: ${reason}`);
+      logger.info(`Booking #${bookingId} cancelled: ${reason}, refundAdvance=${refundAdvance}`);
       return true;
     });
   }
 
   /**
-   * تحصيل دين عميل مسجل من حجز سابق
+   * تحصيل دين عميل مسجل من حجز سابق أو تحصيل باقي حجز مباشر
    */
   collectDebt({
-    paymentId,
+    paymentId = null,
+    bookingId = null,
     amount,
     paymentMethod = 'CASH',
     notes = ''
   }) {
-    if (!paymentId) {
-      throw new Error('معرف الدين (paymentId) حقل إلزامي.');
+    if (!paymentId && !bookingId) {
+      throw new Error('يرجى تحديد معرف الدين أو رقم الحجز.');
     }
 
     const db = this.dbConn.getDb();
     return TransactionHelper.runInTransaction(db, (tDb) => {
-      // 1. Fetch debt record
-      const debt = tDb.prepare("SELECT * FROM payments WHERE id = ? AND payment_type = 'CUSTOMER_DEBT'").get(paymentId);
-      if (!debt) {
-        throw new Error(`سجل الدين رقم #${paymentId} غير موجود أو تم تحصيله مسبقاً.`);
+      // 1. Fetch debt record or resolve from booking
+      let debt = null;
+      if (paymentId) {
+        debt = tDb.prepare("SELECT * FROM payments WHERE id = ? AND payment_type = 'CUSTOMER_DEBT'").get(paymentId);
+      } else if (bookingId) {
+        debt = tDb.prepare("SELECT * FROM payments WHERE reference_id = ? AND payment_type = 'CUSTOMER_DEBT' ORDER BY id DESC LIMIT 1").get(bookingId);
       }
 
-      const debtAmount = Number(debt.amount) || 0;
+      let bId = debt ? debt.reference_id : Number(bookingId);
+      const booking = tDb.prepare('SELECT * FROM bookings WHERE id = ?').get(bId);
+      if (!booking) {
+        throw new Error(`الحجز رقم #${bId} غير موجود.`);
+      }
+
+      const debtAmount = debt ? (Number(debt.amount) || 0) : Math.max(0, (Number(booking.final_amount) || 0) - (Number(booking.paid_amount) || 0));
+      if (debtAmount <= 0) {
+        throw new Error('هذا الحجز لا يوجد عليه أي متبقي أو دين مستحق للتحصيل.');
+      }
+
       const collectAmount = amount !== undefined && amount !== null && Number(amount) > 0
         ? Math.min(debtAmount, Number(amount))
         : debtAmount;
@@ -1011,12 +1089,10 @@ class BookingEngineService {
       }
 
       const cleanMethod = String(paymentMethod || 'CASH').trim().toUpperCase();
+      const bookingNumber = booking ? booking.booking_number : `BK-${bId}`;
+      const customerId = booking.customer_id;
 
-      // 2. Fetch booking details
-      const booking = tDb.prepare('SELECT * FROM bookings WHERE id = ?').get(debt.reference_id);
-      const bookingNumber = booking ? booking.booking_number : `BK-${debt.reference_id}`;
-
-      // 3. Ensure active cash session exists
+      // 2. Ensure active cash session exists
       let activeSes = tDb.prepare("SELECT id FROM cash_sessions WHERE status = 'OPEN' LIMIT 1").get();
       if (!activeSes) {
         const sessionCode = `SES-AUTO-${Date.now().toString().slice(-6)}`;
@@ -1028,20 +1104,20 @@ class BookingEngineService {
         logger.info(`Auto-opened cash session #${activeSes.id} (${sessionCode}) for debt collection`);
       }
 
-      // 4. Insert collection payment record (as RENTAL_REMAINDER so it counts in rental revenue)
+      // 3. Insert collection payment record (as RENTAL_REMAINDER so it counts in rental revenue)
       const payNum = `PAY-REM-${Date.now().toString().slice(-5)}`;
       tDb.prepare(`
         INSERT INTO payments (payment_number, cash_session_id, customer_id, reference_type, reference_id, payment_type, amount, payment_method, created_at)
         VALUES (?, ?, ?, 'BOOKING', ?, 'RENTAL_REMAINDER', ?, ?, datetime('now', 'localtime'))
-      `).run(payNum, activeSes.id, debt.customer_id, debt.reference_id, collectAmount, cleanMethod);
+      `).run(payNum, activeSes.id, customerId, bId, collectAmount, cleanMethod);
 
-      // 5. If CASH, update cash_transactions and cash_sessions
+      // 4. If CASH, update cash_transactions and cash_sessions
       const category = cleanMethod === 'CASH' ? 'RENTAL' : cleanMethod;
       const txNote = `تحصيل دين حجز #${bookingNumber} (${cleanMethod})${notes ? ' - ' + notes : ''}`;
       tDb.prepare(`
-        INSERT INTO cash_transactions (cash_session_id, transaction_type, category, amount, reference_type, reference_id, notes, created_at)
-        VALUES (?, 'IN', ?, ?, 'BOOKING', ?, ?, datetime('now', 'localtime'))
-      `).run(activeSes.id, category, collectAmount, debt.reference_id, txNote);
+        INSERT INTO cash_transactions (cash_session_id, transaction_type, category, amount, reference_type, reference_id, operation_type, notes, created_at)
+        VALUES (?, 'IN', ?, ?, 'BOOKING', ?, 'RENTAL', ?, datetime('now', 'localtime'))
+      `).run(activeSes.id, category, collectAmount, bId, txNote);
 
       if (cleanMethod === 'CASH') {
         tDb.prepare(`
@@ -1055,40 +1131,41 @@ class BookingEngineService {
         logger.info(`Debt collected via ${cleanMethod} (${collectAmount} EGP); logged in cash_transactions without altering drawer cash.`);
       }
 
-      // 6. Update booking paid_amount
-      if (booking) {
-        tDb.prepare(`
-          UPDATE bookings
-          SET paid_amount = paid_amount + ?
-          WHERE id = ?
-        `).run(collectAmount, booking.id);
+      // 5. Update booking paid_amount
+      tDb.prepare(`
+        UPDATE bookings
+        SET paid_amount = paid_amount + ?
+        WHERE id = ?
+      `).run(collectAmount, bId);
 
-        tDb.prepare(`
-          INSERT INTO booking_status_history (booking_id, old_status, new_status, notes, created_at)
-          VALUES (?, ?, ?, ?, datetime('now', 'localtime'))
-        `).run(booking.id, booking.status, booking.status, `تم تحصيل دين بقيمة ${collectAmount} ج.م بطريقة ${cleanMethod} (${payNum})`);
-      }
+      tDb.prepare(`
+        INSERT INTO booking_status_history (booking_id, old_status, new_status, notes, created_at)
+        VALUES (?, ?, ?, ?, datetime('now', 'localtime'))
+      `).run(bId, booking.status, booking.status, `تم تحصيل دين بقيمة ${collectAmount} ج.م بطريقة ${cleanMethod} (${payNum})`);
 
-      // 7. Update original debt payment record
+      // 6. Update or settle original debt payment record if it exists
       const remainingDebt = debtAmount - collectAmount;
-      if (remainingDebt <= 0) {
-        tDb.prepare(`
-          UPDATE payments
-          SET payment_type = 'SETTLED_DEBT'
-          WHERE id = ?
-        `).run(debt.id);
-        logger.info(`Debt payment #${debt.id} fully settled (${collectAmount} EGP).`);
-      } else {
-        tDb.prepare(`
-          UPDATE payments
-          SET amount = ?
-          WHERE id = ?
-        `).run(remainingDebt, debt.id);
-        logger.info(`Debt payment #${debt.id} partially settled (${collectAmount} EGP collected, ${remainingDebt} EGP remaining).`);
+      if (debt) {
+        if (remainingDebt <= 0) {
+          tDb.prepare(`
+            UPDATE payments
+            SET payment_type = 'SETTLED_DEBT'
+            WHERE id = ?
+          `).run(debt.id);
+          logger.info(`Debt payment #${debt.id} fully settled (${collectAmount} EGP).`);
+        } else {
+          tDb.prepare(`
+            UPDATE payments
+            SET amount = ?
+            WHERE id = ?
+          `).run(remainingDebt, debt.id);
+          logger.info(`Debt payment #${debt.id} partially settled (${collectAmount} EGP collected, ${remainingDebt} EGP remaining).`);
+        }
       }
 
       return {
-        paymentId: debt.id,
+        paymentId: debt ? debt.id : null,
+        bookingId: bId,
         collectedAmount: collectAmount,
         remainingDebt,
         paymentMethod: cleanMethod,

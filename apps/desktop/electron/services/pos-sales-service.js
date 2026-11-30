@@ -56,7 +56,8 @@ class PosSalesService {
              col.name as color_name,
              pv.sku,
              pv.barcode,
-             (p.sale_price + pv.additional_price) as unit_price,
+             COALESCE(NULLIF(pv.sale_price, 0), p.sale_price + pv.additional_price, p.sale_price, 0) as unit_price,
+             COALESCE(NULLIF(pv.cost_price, 0), p.cost_price, 0) as cost_price,
              COALESCE(b.quantity_on_hand, 0) as quantity_on_hand,
              COALESCE(b.quantity_reserved, 0) as quantity_reserved,
              (COALESCE(b.quantity_on_hand, 0) - COALESCE(b.quantity_reserved, 0)) as available_quantity,
@@ -69,6 +70,7 @@ class PosSalesService {
       LEFT JOIN colors col ON pv.color_id = col.id
       LEFT JOIN stock_balances b ON b.product_variant_id = pv.id AND b.warehouse_id = 1
       WHERE p.is_active = 1 AND pv.is_active = 1
+        AND COALESCE(c.operation_type, 'RENTAL') = 'SALE'
     `;
     const params = [];
 
@@ -86,14 +88,14 @@ class PosSalesService {
     sql += ' ORDER BY p.name ASC, pv.id ASC';
     const variants = this.dbConn.all(sql, params);
 
-    // Also fetch available suit units designated for sale (models with sale_price > 0 or rental_price > 0)
+    // Also fetch available suit units designated for sale (only if their category is a SALE category)
     let suitsSql = `
       SELECT u.id as suit_unit_id,
              m.id as model_id,
              m.code as model_code,
              m.name as model_name,
-             'بدل رجالي' as category_name,
-             'SUITS' as category_type,
+             c.name as category_name,
+             c.type as category_type,
              s.name as size_name,
              col.name as color_name,
              u.unit_barcode as barcode,
@@ -106,11 +108,18 @@ class PosSalesService {
              'SUIT_UNIT' as item_type
       FROM suit_units u
       JOIN suit_models m ON u.suit_model_id = m.id
+      JOIN categories c ON m.category_id = c.id
       LEFT JOIN sizes s ON u.size_id = s.id
       LEFT JOIN colors col ON m.color_id = col.id
-      WHERE u.status = 'AVAILABLE' AND (COALESCE(u.sale_price, m.sale_price, 0) > 0 OR COALESCE(u.rental_price, m.rental_price, 0) > 0)
+      WHERE u.status = 'AVAILABLE'
+        AND COALESCE(c.operation_type, 'RENTAL') = 'SALE'
+        AND (COALESCE(u.sale_price, m.sale_price, 0) > 0 OR COALESCE(u.rental_price, m.rental_price, 0) > 0)
     `;
     const suitParams = [];
+    if (!isAll) {
+      suitsSql += ' AND (c.type = ? OR c.code = ? OR c.name = ? OR c.id = ?)';
+      suitParams.push(String(categoryType), String(categoryType), String(categoryType), Number(categoryType) || -1);
+    }
     if (search) {
       suitsSql += ' AND (m.name LIKE ? OR m.code LIKE ? OR u.unit_barcode LIKE ?)';
       const sTerm = `%${search.trim()}%`;
@@ -118,12 +127,7 @@ class PosSalesService {
     }
     suitsSql += ' ORDER BY m.name ASC LIMIT 50';
 
-    let suitUnits = [];
-    const isSuitCat = !categoryType || ['ALL', 'SUITS', 'SUIT', 'بدل رجالي', 'بدل'].includes(String(categoryType).trim().toUpperCase());
-    if (isSuitCat) {
-      suitUnits = this.dbConn.all(suitsSql, suitParams);
-    }
-
+    const suitUnits = this.dbConn.all(suitsSql, suitParams);
     return [...variants, ...suitUnits];
   }
 
@@ -134,7 +138,7 @@ class PosSalesService {
     if (!codeOrBarcode) return null;
     const clean = String(codeOrBarcode).trim();
 
-    // 1. Search in Product Variants (Shoes, Accessories)
+    // 1. Search in Product Variants (only for SALE categories)
     const variant = this.dbConn.get(`
       SELECT pv.id as variant_id,
              p.id as product_id,
@@ -145,7 +149,8 @@ class PosSalesService {
              col.name as color_name,
              pv.sku,
              pv.barcode,
-             (p.sale_price + pv.additional_price) as unit_price,
+             COALESCE(NULLIF(pv.sale_price, 0), p.sale_price + pv.additional_price, p.sale_price, 0) as unit_price,
+             COALESCE(NULLIF(pv.cost_price, 0), p.cost_price, 0) as cost_price,
              COALESCE(b.quantity_on_hand, 0) as quantity_on_hand,
              (COALESCE(b.quantity_on_hand, 0) - COALESCE(b.quantity_reserved, 0)) as available_quantity,
              COALESCE(b.warehouse_id, 1) as warehouse_id,
@@ -156,20 +161,22 @@ class PosSalesService {
       LEFT JOIN sizes s ON pv.size_id = s.id
       LEFT JOIN colors col ON pv.color_id = col.id
       LEFT JOIN stock_balances b ON b.product_variant_id = pv.id AND b.warehouse_id = 1
-      WHERE pv.barcode = ? OR pv.sku = ? OR p.code = ?
+      WHERE (pv.barcode = ? OR pv.sku = ? OR p.code = ?)
+        AND p.is_active = 1 AND pv.is_active = 1
+        AND COALESCE(c.operation_type, 'RENTAL') = 'SALE'
       LIMIT 1
     `, [clean, clean, clean]);
 
     if (variant) return variant;
 
-    // 2. Search in Suit Units (Individual items)
+    // 2. Search in Suit Units (only for SALE categories)
     const suitUnit = this.dbConn.get(`
       SELECT u.id as suit_unit_id,
              m.id as model_id,
              m.code as model_code,
              m.name as model_name,
-             'بدل رجالي' as category_name,
-             'SUITS' as category_type,
+             c.name as category_name,
+             c.type as category_type,
              s.name as size_name,
              col.name as color_name,
              u.unit_barcode as barcode,
@@ -182,9 +189,11 @@ class PosSalesService {
              'SUIT_UNIT' as item_type
       FROM suit_units u
       JOIN suit_models m ON u.suit_model_id = m.id
+      JOIN categories c ON m.category_id = c.id
       LEFT JOIN sizes s ON u.size_id = s.id
       LEFT JOIN colors col ON m.color_id = col.id
       WHERE u.unit_barcode = ?
+        AND COALESCE(c.operation_type, 'RENTAL') = 'SALE'
       LIMIT 1
     `, [clean]);
 
@@ -234,6 +243,18 @@ class PosSalesService {
         if (qty <= 0) throw new Error('الكمية يجب أن تكون أكبر من الصفر.');
 
         if (item.product_variant_id) {
+          // Verify item does not belong to a rental category
+          const catCheck = tDb.prepare(`
+            SELECT c.operation_type
+            FROM product_variants pv
+            JOIN products p ON pv.product_id = p.id
+            JOIN categories c ON p.category_id = c.id
+            WHERE pv.id = ?
+          `).get(item.product_variant_id);
+          if (catCheck && catCheck.operation_type === 'RENTAL') {
+            throw new Error('لا يمكن بيع هذا الصنف عبر نقطة البيع لأنه يتبع قسماً مخصصاً للإيجار.');
+          }
+
           // Check stock balance
           let bal = tDb.prepare(`
             SELECT quantity_on_hand, quantity_reserved
@@ -263,6 +284,18 @@ class PosSalesService {
             total_price: lineTotal
           });
         } else if (item.suit_unit_id) {
+          // Verify suit does not belong to a rental category
+          const suitCatCheck = tDb.prepare(`
+            SELECT c.operation_type
+            FROM suit_units u
+            JOIN suit_models m ON u.suit_model_id = m.id
+            JOIN categories c ON m.category_id = c.id
+            WHERE u.id = ?
+          `).get(item.suit_unit_id);
+          if (suitCatCheck && suitCatCheck.operation_type === 'RENTAL') {
+            throw new Error('لا يمكن بيع هذه البدلة عبر نقطة البيع لأنها تتبع قسماً مخصصاً للإيجار.');
+          }
+
           // Individual suit unit sale
           const unit = tDb.prepare('SELECT id, status FROM suit_units WHERE id = ?').get(item.suit_unit_id);
           if (!unit || unit.status !== 'AVAILABLE') {
@@ -376,8 +409,8 @@ class PosSalesService {
 
       if (payment_method === 'CASH') {
         tDb.prepare(`
-          INSERT INTO cash_transactions (cash_session_id, transaction_type, category, amount, reference_type, reference_id, notes)
-          VALUES (?, 'IN', 'SALE', ?, 'SALE', ?, ?)
+          INSERT INTO cash_transactions (cash_session_id, transaction_type, category, amount, reference_type, reference_id, operation_type, notes)
+          VALUES (?, 'IN', 'SALE', ?, 'SALE', ?, 'SALE', ?)
         `).run(cashSession.id, finalTotal, saleId, `مبيعات نقدية فاتورة #${saleNumber}`);
 
         tDb.prepare(`

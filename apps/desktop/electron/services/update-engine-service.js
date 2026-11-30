@@ -37,7 +37,7 @@ class UpdateEngineService {
         if (pkg.version) return pkg.version;
       }
     } catch (_) {}
-    return '1.0.9';
+    return '1.0.0';
   }
 
   getDefaultUpdatesDir() {
@@ -199,7 +199,7 @@ class UpdateEngineService {
       fs.mkdirSync(destinationDir, { recursive: true });
     }
 
-    const targetVersion = this.latestReleaseInfo?.version || this.readCurrentAppVersion() || '1.0.9';
+    const targetVersion = this.latestReleaseInfo?.version || this.readCurrentAppVersion() || '1.0.0';
     const checksum = (expectedChecksum || this.latestReleaseInfo?.sha256 || '').toLowerCase().trim();
 
     const verifyChecksum = (filePath) => {
@@ -329,7 +329,7 @@ class UpdateEngineService {
     }
 
     // الخطوة 4: توثيق التحديث في جدول الإعدادات / السجل
-    const targetVer = this.latestReleaseInfo?.version || this.readCurrentAppVersion() || '1.0.9';
+    const targetVer = this.latestReleaseInfo?.version || this.readCurrentAppVersion() || '1.0.0';
     try {
       db.prepare(`
         INSERT OR REPLACE INTO settings (key, value)

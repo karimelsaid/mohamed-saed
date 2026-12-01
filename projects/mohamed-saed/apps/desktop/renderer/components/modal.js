@@ -35,9 +35,14 @@ class ModalManager {
       `;
       document.body.appendChild(overlay);
 
-      // Close on backdrop click
+      // Close on backdrop click: Save draft if any unsaved changes, then close
       overlay.addEventListener('click', (e) => {
-        if (e.target === overlay) this.close();
+        if (e.target === overlay) {
+          if (this.hasUnsavedChanges()) {
+            this.saveCurrentDraft();
+          }
+          this.close();
+        }
       });
     }
     return overlay;
@@ -80,15 +85,100 @@ class ModalManager {
 
       overlay.classList.add('active');
       document.body.classList.add('modal-open');
+
+      // Bind auto-save listeners and restore draft if exists
+      this.bindDraftListeners(bodyEl);
+      this.restoreDraft(title);
     }
 
     return true;
   }
 
-  close() {
-    if (this.activeModal && typeof this.activeModal.onClose === 'function') {
-      this.activeModal.onClose();
+  getDraftKey(title) {
+    return 'app_modal_draft_' + String(title || 'general').trim().replace(/[^a-zA-Z0-9_\u0600-\u06FF]/g, '_');
+  }
+
+  hasUnsavedChanges() {
+    const bodyEl = document.getElementById('modal-body');
+    if (!bodyEl) return false;
+    const inputs = bodyEl.querySelectorAll('input:not([type="hidden"]), textarea, select');
+    for (const inp of inputs) {
+      if (inp.type === 'checkbox' || inp.type === 'radio') {
+        if (inp.checked) return true;
+      } else if (inp.value && String(inp.value).trim().length > 0) {
+        return true;
+      }
     }
+    return false;
+  }
+
+  saveCurrentDraft() {
+    if (!this.activeModal || !this.activeModal.title) return;
+    const bodyEl = document.getElementById('modal-body');
+    if (!bodyEl) return;
+    const key = this.getDraftKey(this.activeModal.title);
+    const data = {};
+    const inputs = bodyEl.querySelectorAll('input, textarea, select');
+    inputs.forEach(inp => {
+      if (inp.id) {
+        if (inp.type === 'checkbox') data[inp.id] = inp.checked;
+        else data[inp.id] = inp.value;
+      }
+    });
+    try {
+      sessionStorage.setItem(key, JSON.stringify(data));
+    } catch (_) {}
+  }
+
+  restoreDraft(title) {
+    if (!title) return;
+    const key = this.getDraftKey(title);
+    try {
+      const raw = sessionStorage.getItem(key);
+      if (!raw) return;
+      const data = JSON.parse(raw);
+      if (!data || typeof data !== 'object') return;
+      setTimeout(() => {
+        let restoredCount = 0;
+        Object.entries(data).forEach(([id, val]) => {
+          const el = document.getElementById(id);
+          if (el) {
+            if (el.type === 'checkbox') el.checked = !!val;
+            else if (val !== undefined && val !== null && val !== '') {
+              el.value = val;
+              restoredCount++;
+            }
+          }
+        });
+        if (restoredCount > 0 && window.AppToast) {
+          window.AppToast.info('تم استرجاع مسودة البيانات السابقة تلقائياً 💾', 2000);
+        }
+      }, 50);
+    } catch (_) {}
+  }
+
+  clearDraft(title) {
+    const t = title || this.activeModal?.title;
+    if (!t) return;
+    const key = this.getDraftKey(t);
+    try {
+      sessionStorage.removeItem(key);
+    } catch (_) {}
+  }
+
+  bindDraftListeners(bodyEl) {
+    if (!bodyEl) return;
+    const handler = () => {
+      this.saveCurrentDraft();
+    };
+    bodyEl.addEventListener('input', handler);
+    bodyEl.addEventListener('change', handler);
+  }
+
+  close() {
+    const onClose = this.activeModal && typeof this.activeModal.onClose === 'function'
+      ? this.activeModal.onClose
+      : null;
     this.activeModal = null;
 
     if (typeof document !== 'undefined') {
@@ -112,6 +202,11 @@ class ModalManager {
           bodyEl.style.overflowY = '';
         }
       }
+    }
+
+    // Invoke onClose AFTER teardown so a modal reopened inside onClose is not hidden
+    if (onClose) {
+      onClose();
     }
   }
 }

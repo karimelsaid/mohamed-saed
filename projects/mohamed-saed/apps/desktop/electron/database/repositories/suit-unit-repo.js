@@ -1,3 +1,5 @@
+const { toLocalDate } = require('../../utils/local-time');
+
 class SuitUnitRepository {
   constructor(dbConnection) {
     this.dbConn = dbConnection;
@@ -6,8 +8,8 @@ class SuitUnitRepository {
   createModel(model) {
     const db = this.dbConn.getDb();
     const stmt = db.prepare(`
-      INSERT INTO suit_models (category_id, code, name, brand, color_id, sale_price, rental_price, security_deposit, description)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+      INSERT INTO suit_models (category_id, code, name, brand, color_id, sale_price, rental_price, security_deposit, description, created_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now', 'localtime'))
     `);
     const res = stmt.run(
       model.categoryId || 1,
@@ -26,8 +28,8 @@ class SuitUnitRepository {
   createUnit(unit) {
     const db = this.dbConn.getDb();
     const stmt = db.prepare(`
-      INSERT INTO suit_units (suit_model_id, size_id, warehouse_id, unit_barcode, serial_number, status, purchase_date, purchase_cost, notes)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+      INSERT INTO suit_units (suit_model_id, size_id, warehouse_id, unit_barcode, serial_number, status, purchase_date, purchase_cost, notes, created_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now', 'localtime'), datetime('now', 'localtime'))
     `);
     const res = stmt.run(
       unit.suitModelId,
@@ -36,7 +38,7 @@ class SuitUnitRepository {
       unit.unitBarcode,
       unit.serialNumber || null,
       unit.status || 'AVAILABLE',
-      unit.purchaseDate || new Date().toISOString().slice(0, 10),
+      unit.purchaseDate || toLocalDate(),
       unit.purchaseCost || 0,
       unit.notes || null
     );

@@ -2,6 +2,7 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const { logger } = require('../logging/logger');
+const { toLocalDateTime } = require('../utils/local-time');
 
 class BackupApi {
   constructor(dbConnection) {
@@ -13,7 +14,7 @@ class BackupApi {
       fs.mkdirSync(destinationDir, { recursive: true });
     }
 
-    const timestamp = new Date().toISOString().replace(/[:.]/g, '-');
+    const timestamp = toLocalDateTime().replace(/[: ]/g, '-');
     const backupFileName = `suit-store-backup-${timestamp}.db`;
     const targetPath = path.join(destinationDir, backupFileName);
 
@@ -31,8 +32,8 @@ class BackupApi {
 
     // Record in backup_records
     const insertStmt = db.prepare(`
-      INSERT INTO backup_records (backup_type, file_path, file_size_bytes, checksum_sha256, is_encrypted, status)
-      VALUES ('LOCAL', ?, ?, ?, 0, 'SUCCESS')
+      INSERT INTO backup_records (backup_type, file_path, file_size_bytes, checksum_sha256, is_encrypted, status, created_at)
+      VALUES ('LOCAL', ?, ?, ?, 0, 'SUCCESS', datetime('now', 'localtime'))
     `);
     insertStmt.run(targetPath, stats.size, checksum);
 
@@ -44,7 +45,7 @@ class BackupApi {
       fileName: backupFileName,
       sizeBytes: stats.size,
       checksumSha256: checksum,
-      createdAt: new Date().toISOString()
+      createdAt: toLocalDateTime()
     };
   }
 
@@ -60,7 +61,7 @@ class BackupApi {
       const isValid = Object.values(row)[0] === 'ok';
       testDb.close();
 
-      return { valid: isValid, checkedAt: new Date().toISOString() };
+      return { valid: isValid, checkedAt: toLocalDateTime() };
     } catch (err) {
       return { valid: false, error: err.message };
     }

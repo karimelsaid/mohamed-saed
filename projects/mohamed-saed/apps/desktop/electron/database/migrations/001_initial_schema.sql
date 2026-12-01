@@ -8,13 +8,13 @@ CREATE TABLE IF NOT EXISTS settings (
   key TEXT PRIMARY KEY,
   value TEXT NOT NULL,
   description TEXT,
-  updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+  updated_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))
 );
 
 CREATE TABLE IF NOT EXISTS app_metadata (
   key TEXT PRIMARY KEY,
   value TEXT NOT NULL,
-  updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+  updated_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))
 );
 
 CREATE TABLE IF NOT EXISTS owner_account (
@@ -24,7 +24,7 @@ CREATE TABLE IF NOT EXISTS owner_account (
   pin_code TEXT NOT NULL,
   full_name TEXT NOT NULL,
   phone TEXT,
-  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime')),
   last_login_at TEXT
 );
 
@@ -36,7 +36,7 @@ CREATE TABLE IF NOT EXISTS warehouses (
   location TEXT,
   is_default INTEGER NOT NULL DEFAULT 0,
   is_active INTEGER NOT NULL DEFAULT 1,
-  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+  created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))
 );
 
 -- 3. Product Catalog (Categories, Sizes, Colors)
@@ -46,7 +46,7 @@ CREATE TABLE IF NOT EXISTS categories (
   name TEXT NOT NULL,
   type TEXT NOT NULL, -- 'SUITS', 'SHOES', 'ACCESSORIES', 'CUSTOM'
   is_active INTEGER NOT NULL DEFAULT 1,
-  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+  created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))
 );
 
 CREATE TABLE IF NOT EXISTS sizes (
@@ -78,7 +78,7 @@ CREATE TABLE IF NOT EXISTS products (
   cost_price REAL NOT NULL DEFAULT 0.0,
   reorder_level INTEGER NOT NULL DEFAULT 2,
   is_active INTEGER NOT NULL DEFAULT 1,
-  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+  created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))
 );
 
 CREATE TABLE IF NOT EXISTS product_variants (
@@ -101,7 +101,7 @@ CREATE TABLE IF NOT EXISTS stock_balances (
   product_variant_id INTEGER NOT NULL REFERENCES product_variants(id),
   quantity_on_hand INTEGER NOT NULL DEFAULT 0,
   quantity_reserved INTEGER NOT NULL DEFAULT 0,
-  updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+  updated_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime')),
   UNIQUE(warehouse_id, product_variant_id)
 );
 
@@ -114,7 +114,7 @@ CREATE TABLE IF NOT EXISTS stock_movements (
   reference_type TEXT, -- 'SALE', 'BOOKING', 'ADJUSTMENT', 'TRANSFER'
   reference_id INTEGER,
   notes TEXT,
-  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+  created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))
 );
 
 -- 5. Individual Inventory (Suit Models & Unique Units)
@@ -131,7 +131,7 @@ CREATE TABLE IF NOT EXISTS suit_models (
   security_deposit REAL NOT NULL DEFAULT 0.0,
   description TEXT,
   is_active INTEGER NOT NULL DEFAULT 1,
-  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+  created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))
 );
 
 CREATE TABLE IF NOT EXISTS suit_units (
@@ -149,8 +149,8 @@ CREATE TABLE IF NOT EXISTS suit_units (
   sale_price REAL DEFAULT NULL,
   condition_rating INTEGER DEFAULT 5, -- 1 to 5
   notes TEXT,
-  created_at TEXT NOT NULL DEFAULT (datetime('now')),
-  updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+  created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime')),
+  updated_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))
 );
 
 CREATE TABLE IF NOT EXISTS unit_status_history (
@@ -161,7 +161,7 @@ CREATE TABLE IF NOT EXISTS unit_status_history (
   reason TEXT,
   reference_type TEXT,
   reference_id INTEGER,
-  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+  created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))
 );
 
 CREATE TABLE IF NOT EXISTS maintenance_records (
@@ -173,7 +173,7 @@ CREATE TABLE IF NOT EXISTS maintenance_records (
   sent_date TEXT NOT NULL,
   return_date TEXT,
   status TEXT NOT NULL DEFAULT 'IN_PROGRESS',
-  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+  created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))
 );
 
 -- 6. Customers
@@ -193,15 +193,15 @@ CREATE TABLE IF NOT EXISTS customers (
   is_blacklisted INTEGER NOT NULL DEFAULT 0,
   blacklist_reason TEXT,
   notes TEXT,
-  created_at TEXT NOT NULL DEFAULT (datetime('now')),
-  updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+  created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime')),
+  updated_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))
 );
 
 CREATE TABLE IF NOT EXISTS customer_notes (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   customer_id INTEGER NOT NULL REFERENCES customers(id) ON DELETE CASCADE,
   note TEXT NOT NULL,
-  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+  created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))
 );
 
 -- 7. Bookings & Rental Life Cycle
@@ -226,8 +226,8 @@ CREATE TABLE IF NOT EXISTS bookings (
   status TEXT NOT NULL DEFAULT 'PENDING', -- 'PENDING', 'CONFIRMED', 'FITTING_SCHEDULED', 'PREPARED', 'DELIVERED', 'RETURNED', 'COMPLETED', 'CANCELLED'
   cancellation_reason TEXT,
   notes TEXT,
-  created_at TEXT NOT NULL DEFAULT (datetime('now')),
-  updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+  created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime')),
+  updated_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))
 );
 
 CREATE TABLE IF NOT EXISTS booking_items (
@@ -240,7 +240,7 @@ CREATE TABLE IF NOT EXISTS booking_items (
   deposit_price REAL NOT NULL DEFAULT 0.0,
   tailoring_notes TEXT,
   status TEXT NOT NULL DEFAULT 'BOOKED', -- 'BOOKED', 'PREPARED', 'DELIVERED', 'RETURNED', 'DAMAGED'
-  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+  created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))
 );
 
 CREATE TABLE IF NOT EXISTS booking_status_history (
@@ -249,7 +249,7 @@ CREATE TABLE IF NOT EXISTS booking_status_history (
   old_status TEXT,
   new_status TEXT NOT NULL,
   notes TEXT,
-  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+  created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))
 );
 
 CREATE TABLE IF NOT EXISTS rental_contracts (
@@ -259,7 +259,7 @@ CREATE TABLE IF NOT EXISTS rental_contracts (
   terms_and_conditions TEXT NOT NULL,
   customer_id_verified INTEGER NOT NULL DEFAULT 0,
   printed_at TEXT,
-  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+  created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))
 );
 
 -- 8. Direct Sales (POS)
@@ -275,7 +275,7 @@ CREATE TABLE IF NOT EXISTS sales (
   change_amount REAL NOT NULL DEFAULT 0.0,
   payment_method TEXT NOT NULL DEFAULT 'CASH',
   cash_session_id INTEGER,
-  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+  created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))
 );
 
 CREATE TABLE IF NOT EXISTS sale_items (
@@ -296,7 +296,7 @@ CREATE TABLE IF NOT EXISTS sales_returns (
   total_refund REAL NOT NULL DEFAULT 0.0,
   reason TEXT,
   cash_session_id INTEGER,
-  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+  created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))
 );
 
 -- 9. Invoices
@@ -311,7 +311,7 @@ CREATE TABLE IF NOT EXISTS invoices (
   total REAL NOT NULL,
   paid REAL NOT NULL DEFAULT 0.0,
   due REAL NOT NULL DEFAULT 0.0,
-  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+  created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))
 );
 
 CREATE TABLE IF NOT EXISTS invoice_items (
@@ -333,7 +333,7 @@ CREATE TABLE IF NOT EXISTS invoice_sequences (
 CREATE TABLE IF NOT EXISTS cash_sessions (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   session_code TEXT NOT NULL UNIQUE,
-  opened_at TEXT NOT NULL DEFAULT (datetime('now')),
+  opened_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime')),
   closed_at TEXT,
   opening_balance REAL NOT NULL DEFAULT 0.0,
   total_cash_in REAL NOT NULL DEFAULT 0.0,
@@ -355,7 +355,7 @@ CREATE TABLE IF NOT EXISTS payments (
   payment_type TEXT NOT NULL, -- 'RENTAL_ADVANCE', 'RENTAL_REMAINDER', 'SECURITY_DEPOSIT', 'SALE', 'LATE_FEE'
   amount REAL NOT NULL,
   payment_method TEXT NOT NULL DEFAULT 'CASH',
-  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+  created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))
 );
 
 CREATE TABLE IF NOT EXISTS expense_categories (
@@ -373,7 +373,7 @@ CREATE TABLE IF NOT EXISTS expenses (
   amount REAL NOT NULL,
   description TEXT NOT NULL,
   receipt_image_path TEXT,
-  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+  created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))
 );
 
 CREATE TABLE IF NOT EXISTS cash_transactions (
@@ -385,7 +385,7 @@ CREATE TABLE IF NOT EXISTS cash_transactions (
   reference_type TEXT,
   reference_id INTEGER,
   notes TEXT,
-  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+  created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))
 );
 
 CREATE TABLE IF NOT EXISTS financial_reversals (
@@ -395,7 +395,7 @@ CREATE TABLE IF NOT EXISTS financial_reversals (
   amount REAL NOT NULL,
   reason TEXT NOT NULL,
   cash_session_id INTEGER REFERENCES cash_sessions(id),
-  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+  created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))
 );
 
 -- 11. Tasks & Notifications
@@ -410,7 +410,7 @@ CREATE TABLE IF NOT EXISTS tasks (
   suit_unit_id INTEGER REFERENCES suit_units(id),
   status TEXT NOT NULL DEFAULT 'PENDING', -- 'PENDING', 'IN_PROGRESS', 'COMPLETED', 'CANCELLED'
   completed_at TEXT,
-  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+  created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))
 );
 
 CREATE TABLE IF NOT EXISTS notifications (
@@ -421,7 +421,7 @@ CREATE TABLE IF NOT EXISTS notifications (
   is_read INTEGER NOT NULL DEFAULT 0,
   reference_type TEXT,
   reference_id INTEGER,
-  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+  created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))
 );
 
 CREATE TABLE IF NOT EXISTS notification_logs (
@@ -431,7 +431,7 @@ CREATE TABLE IF NOT EXISTS notification_logs (
   phone TEXT NOT NULL,
   message_template TEXT NOT NULL,
   sent_status TEXT NOT NULL DEFAULT 'GENERATED',
-  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+  created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))
 );
 
 -- 12. Audit & Backup
@@ -441,7 +441,7 @@ CREATE TABLE IF NOT EXISTS activity_logs (
   entity_type TEXT NOT NULL,
   entity_id INTEGER,
   details TEXT,
-  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+  created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))
 );
 
 CREATE TABLE IF NOT EXISTS backup_records (
@@ -452,7 +452,7 @@ CREATE TABLE IF NOT EXISTS backup_records (
   checksum_sha256 TEXT NOT NULL,
   is_encrypted INTEGER NOT NULL DEFAULT 0,
   status TEXT NOT NULL DEFAULT 'SUCCESS',
-  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+  created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))
 );
 
 -- 13. High-Performance Indexes

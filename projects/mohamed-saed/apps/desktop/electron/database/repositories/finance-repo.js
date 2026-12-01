@@ -20,8 +20,8 @@ class FinanceRepository {
     const code = sessionCode || `SES-${Date.now().toString().slice(-6)}`;
     const db = this.dbConn.getDb();
     const stmt = db.prepare(`
-      INSERT INTO cash_sessions (session_code, opening_balance, calculated_balance, status)
-      VALUES (?, ?, ?, 'OPEN')
+      INSERT INTO cash_sessions (session_code, opened_at, opening_balance, calculated_balance, status)
+      VALUES (?, datetime('now', 'localtime'), ?, ?, 'OPEN')
     `);
     const res = stmt.run(code, openingBalance, openingBalance);
     return { id: res.lastInsertRowid, sessionCode: code, openingBalance };
@@ -32,8 +32,8 @@ class FinanceRepository {
     return TransactionHelper.runInTransaction(db, (tDb) => {
       // 1. Insert transaction
       const transStmt = tDb.prepare(`
-        INSERT INTO cash_transactions (cash_session_id, transaction_type, category, amount, reference_type, reference_id, notes)
-        VALUES (?, ?, ?, ?, ?, ?, ?)
+        INSERT INTO cash_transactions (cash_session_id, transaction_type, category, amount, reference_type, reference_id, notes, created_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, datetime('now', 'localtime'))
       `);
       const res = transStmt.run(sessionId, type, category, amount, refType, refId, notes);
 

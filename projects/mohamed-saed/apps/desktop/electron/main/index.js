@@ -16,6 +16,7 @@ const { googleDriveService } = require('../services/google-drive-service');
 const { updateEngineService } = require('../services/update-engine-service');
 const { whatsappDirectService } = require('../services/whatsapp-direct-service');
 const { dbConnection } = require('../database/connection');
+const { toLocalDateTime } = require('../utils/local-time');
 
 let mainWindow = null;
 
@@ -73,7 +74,7 @@ function registerCoreHandlers() {
       status: 'HEALTHY',
       uptimeSeconds: Math.floor(process.uptime()),
       memoryUsageMB: Math.round(process.memoryUsage().heapUsed / 1024 / 1024),
-      time: new Date().toISOString()
+      time: toLocalDateTime()
     };
   });
 
@@ -216,6 +217,10 @@ function registerCoreHandlers() {
     return inventoryEngineService.adjustSuitModelQuantity(payload);
   });
 
+  ipcRouter.register('inventory:adjust-suit-model-quantity', async (payload) => {
+    return inventoryEngineService.adjustSuitModelQuantity(payload);
+  });
+
   ipcRouter.register('inventory:delete-suit-model', async (payload) => {
     return inventoryEngineService.deleteSuitModel(payload.id);
   });
@@ -278,6 +283,10 @@ function registerCoreHandlers() {
 
   ipcRouter.register('inventory:get-product-variants', async (payload) => {
     return inventoryEngineService.getProductVariants(payload?.productId || null);
+  });
+
+  ipcRouter.register('inventory:create-product-units', async (payload) => {
+    return inventoryEngineService.createProductUnits(payload);
   });
 
   ipcRouter.register('inventory:adjust-stock', async (payload) => {
@@ -366,7 +375,8 @@ function registerCoreHandlers() {
   });
 
   ipcRouter.register('sales:get-details', async (payload) => {
-    return posSalesService.getSaleDetails(payload.id);
+    const id = payload?.id ?? payload?.saleId ?? payload;
+    return posSalesService.getSaleDetails(id);
   });
 
   ipcRouter.register('sales:process-return', async (payload) => {
@@ -554,41 +564,64 @@ function registerCoreHandlers() {
   // Printing Handlers (Phase 12)
   ipcRouter.register('print:invoice', async (payload) => {
     const html = printingService.generateInvoiceA4(payload?.invoiceData || payload);
+    const pageSize = payload?.pageSize || printingService.getPrintPageSize('invoice');
     if (payload?.autoPrint) {
       return printingService.printDocument({
         html,
         printerName: payload.printerName,
         silent: payload.silent,
-        pageSize: 'A4'
+        pageSize
       });
     }
-    return { success: true, html, pageSize: 'A4' };
+    return { success: true, html, pageSize };
   });
 
   ipcRouter.register('print:receipt', async (payload) => {
     const html = printingService.generateThermalReceipt80mm(payload?.receiptData || payload);
+    const pageSize = payload?.pageSize || printingService.getPrintPageSize('receipt');
     if (payload?.autoPrint) {
       return printingService.printDocument({
         html,
         printerName: payload.printerName,
         silent: payload.silent,
-        pageSize: '80mm'
+        pageSize
       });
     }
-    return { success: true, html, pageSize: '80mm' };
+    return { success: true, html, pageSize };
   });
 
   ipcRouter.register('print:rental-contract', async (payload) => {
     const html = printingService.generateRentalContractA4(payload?.contractData || payload);
+    const pageSize = payload?.pageSize || printingService.getPrintPageSize('contract');
     if (payload?.autoPrint) {
       return printingService.printDocument({
         html,
         printerName: payload.printerName,
         silent: payload.silent,
-        pageSize: 'A4'
+        pageSize
       });
     }
-    return { success: true, html, pageSize: 'A4' };
+    return { success: true, html, pageSize };
+  });
+
+  ipcRouter.register('print:get-templates', async () => {
+    return printingService.getPrintTemplateSettings();
+  });
+
+  ipcRouter.register('print:update-templates', async (payload) => {
+    return printingService.updatePrintTemplateSettings(payload);
+  });
+
+  ipcRouter.register('print:get-visual', async () => {
+    return printingService.getVisualTemplateSettings();
+  });
+
+  ipcRouter.register('print:update-visual', async (payload) => {
+    return printingService.updateVisualTemplateSettings(payload);
+  });
+
+  ipcRouter.register('print:preview-template', async (payload) => {
+    return printingService.previewPrintTemplate(payload || {});
   });
 
   ipcRouter.register('print:get-printers', async () => {

@@ -1,6 +1,7 @@
 const { BrowserWindow, app } = require('electron');
 const { dbConnection } = require('../database/connection');
 const { logger } = require('../logging/logger');
+const { toLocalDateTime } = require('../utils/local-time');
 
 class WhatsappDirectService {
   constructor(dbConn = dbConnection) {
@@ -111,13 +112,13 @@ class WhatsappDirectService {
    * فحص حالة الاتصال الحالية لواتساب
    */
   async getStatus() {
-    const win = this.getOrCreateWindow();
-    if (!win || win.isDestroyed()) {
+    if (!this.waWindow || this.waWindow.isDestroyed()) {
       return { isReady: false, status: 'NOT_INITIALIZED' };
     }
+    const win = this.waWindow;
 
     try {
-      const state = await win.webContents.executeJavaScript(`
+      const execPromise = win.webContents.executeJavaScript(`
         (() => {
           const hasChatList = !!document.querySelector('#pane-side, #side, [data-icon=\"chat\"], [data-icon=\"default-user\"], [data-testid=\"chat-list\"], header');
           const canvas = document.querySelector('canvas');
@@ -141,16 +142,19 @@ class WhatsappDirectService {
         })()
       `);
 
-      if (state.isReady) {
+      const timeoutPromise = new Promise(resolve => setTimeout(() => resolve({ isReady: !!this.isReady, isConnecting: true }), 800));
+      const state = await Promise.race([execPromise, timeoutPromise]);
+
+      if (state && state.isReady) {
         this.isReady = true;
       }
 
       return {
-        isReady: this.isReady || state.isReady,
-        hasQr: !!state.hasQr,
-        qrData: state.qrData,
-        hasWid: state.hasWid,
-        isVisible: win.isVisible()
+        isReady: this.isReady || !!state?.isReady,
+        hasQr: !!state?.hasQr,
+        qrData: state?.qrData,
+        hasWid: state?.hasWid,
+        isVisible: !win.isDestroyed() && win.isVisible()
       };
     } catch (e) {
       return { isReady: this.isReady, error: e.message };
@@ -266,7 +270,7 @@ class WhatsappDirectService {
           success: true,
           phone: cleanPhone,
           suppressedDuplicate: true,
-          timestamp: new Date().toISOString()
+          timestamp: toLocalDateTime()
         };
       }
     }
@@ -435,8 +439,8 @@ class WhatsappDirectService {
       // تسجيل العملية في جدول الإشعارات
       try {
         this.dbConn.run(`
-          INSERT INTO notification_logs (customer_id, channel, phone, message_template, sent_status)
-          VALUES (?, 'WHATSAPP', ?, ?, 'SENT')
+          INSERT INTO notification_logs (customer_id, channel, phone, message_template, sent_status, created_at)
+          VALUES (?, 'WHATSAPP', ?, ?, 'SENT', datetime('now', 'localtime'))
         `, [customerId, cleanPhone, message.slice(0, 500)]);
       } catch (logErr) {
         logger.warn(`Could not log notification record: ${logErr.message}`);
@@ -445,7 +449,7 @@ class WhatsappDirectService {
       return {
         success: true,
         phone: cleanPhone,
-        timestamp: new Date().toISOString()
+        timestamp: toLocalDateTime()
       };
     } finally {
       this.isSending = false;

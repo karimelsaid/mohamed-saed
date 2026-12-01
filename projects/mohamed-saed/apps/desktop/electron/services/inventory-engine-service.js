@@ -29,7 +29,8 @@ class InventoryEngineService {
       FROM suit_models m
       JOIN categories c ON m.category_id = c.id
       LEFT JOIN colors col ON m.color_id = col.id
-      ${onlyActive ? 'WHERE m.is_active = 1' : ''}
+      WHERE (m.product_id IS NULL)
+      ${onlyActive ? 'AND m.is_active = 1' : ''}
       ORDER BY m.id DESC
     `;
     return this.dbConn.all(sql);
@@ -65,8 +66,8 @@ class InventoryEngineService {
     }
 
     const stmt = db.prepare(`
-      INSERT INTO suit_models (category_id, code, name, brand, color_id, sale_price, rental_price, cost_price, security_deposit, description, is_active)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)
+      INSERT INTO suit_models (category_id, code, name, brand, color_id, sale_price, rental_price, cost_price, security_deposit, description, is_active, created_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, datetime('now', 'localtime'))
     `);
     const res = stmt.run(resolvedCatId, code.trim().toUpperCase(), name.trim(), brand.trim(), resolvedColorId, Number(sale_price) || 0, Number(rental_price) || 0, Number(cost_price) || 0, Number(security_deposit) || 0, description.trim());
     logger.info(`Created Suit Model: ${name} (${code}) with color_id=${resolvedColorId}`);
@@ -188,7 +189,7 @@ class InventoryEngineService {
               const hasHistory = (usedInBooking && usedInBooking.count > 0) || (usedInSale && usedInSale.count > 0);
 
               if (hasHistory) {
-                tDb.prepare("UPDATE suit_units SET status = 'RETIRED', updated_at = datetime('now') WHERE id = ?").run(u.id);
+                tDb.prepare("UPDATE suit_units SET status = 'RETIRED', updated_at = datetime('now', 'localtime') WHERE id = ?").run(u.id);
               } else {
                 tDb.prepare("DELETE FROM unit_status_history WHERE suit_unit_id = ?").run(u.id);
                 tDb.prepare("DELETE FROM maintenance_records WHERE suit_unit_id = ?").run(u.id);
@@ -205,13 +206,13 @@ class InventoryEngineService {
               const barcode = `ST-${model.code || 'MDL'}-S${sId}-${timestamp}-${i}`;
               if (hasRentalPrice && hasSalePrice && hasColorId) {
                 tDb.prepare(`
-                  INSERT INTO suit_units (suit_model_id, size_id, warehouse_id, unit_barcode, status, rental_count, purchase_cost, rental_price, sale_price, color_id)
-                  VALUES (?, ?, ?, ?, 'AVAILABLE', 0, ?, ?, ?, ?)
+                  INSERT INTO suit_units (suit_model_id, size_id, warehouse_id, unit_barcode, status, rental_count, purchase_cost, rental_price, sale_price, color_id, created_at, updated_at)
+                  VALUES (?, ?, ?, ?, 'AVAILABLE', 0, ?, ?, ?, ?, datetime('now', 'localtime'), datetime('now', 'localtime'))
                 `).run(mId, sId, wId, barcode, model.cost_price || 0, model.rental_price || 0, model.sale_price || 0, model.color_id || null);
               } else {
                 tDb.prepare(`
-                  INSERT INTO suit_units (suit_model_id, size_id, warehouse_id, unit_barcode, status, rental_count, purchase_cost)
-                  VALUES (?, ?, ?, ?, 'AVAILABLE', 0, ?)
+                  INSERT INTO suit_units (suit_model_id, size_id, warehouse_id, unit_barcode, status, rental_count, purchase_cost, created_at, updated_at)
+                  VALUES (?, ?, ?, ?, 'AVAILABLE', 0, ?, datetime('now', 'localtime'), datetime('now', 'localtime'))
                 `).run(mId, sId, wId, barcode, model.cost_price || 0);
               }
             }
@@ -274,7 +275,7 @@ class InventoryEngineService {
           const hasHistory = (usedInBooking && usedInBooking.count > 0) || (usedInSale && usedInSale.count > 0);
 
           if (hasHistory) {
-            tDb.prepare("UPDATE suit_units SET status = 'RETIRED', updated_at = datetime('now') WHERE id = ?").run(u.id);
+            tDb.prepare("UPDATE suit_units SET status = 'RETIRED', updated_at = datetime('now', 'localtime') WHERE id = ?").run(u.id);
           } else {
             tDb.prepare("DELETE FROM unit_status_history WHERE suit_unit_id = ?").run(u.id);
             tDb.prepare("DELETE FROM maintenance_records WHERE suit_unit_id = ?").run(u.id);
@@ -301,13 +302,13 @@ class InventoryEngineService {
           const barcode = `ST-${model.code || 'MDL'}-${timestamp}-${i}`;
           if (hasRentalPrice && hasSalePrice && hasColorId) {
             tDb.prepare(`
-              INSERT INTO suit_units (suit_model_id, size_id, warehouse_id, unit_barcode, status, rental_count, purchase_cost, rental_price, sale_price, color_id)
-              VALUES (?, ?, ?, ?, 'AVAILABLE', 0, ?, ?, ?, ?)
+              INSERT INTO suit_units (suit_model_id, size_id, warehouse_id, unit_barcode, status, rental_count, purchase_cost, rental_price, sale_price, color_id, created_at, updated_at)
+              VALUES (?, ?, ?, ?, 'AVAILABLE', 0, ?, ?, ?, ?, datetime('now', 'localtime'), datetime('now', 'localtime'))
             `).run(mId, defSize, defWarehouse, barcode, model.cost_price || 0, model.rental_price || 0, model.sale_price || 0, model.color_id || null);
           } else {
             tDb.prepare(`
-              INSERT INTO suit_units (suit_model_id, size_id, warehouse_id, unit_barcode, status, rental_count, purchase_cost)
-              VALUES (?, ?, ?, ?, 'AVAILABLE', 0, ?)
+              INSERT INTO suit_units (suit_model_id, size_id, warehouse_id, unit_barcode, status, rental_count, purchase_cost, created_at, updated_at)
+              VALUES (?, ?, ?, ?, 'AVAILABLE', 0, ?, datetime('now', 'localtime'), datetime('now', 'localtime'))
             `).run(mId, defSize, defWarehouse, barcode, model.cost_price || 0);
           }
         }
@@ -324,25 +325,29 @@ class InventoryEngineService {
 
   getSuitUnits(filters = {}) {
     let sql = `
-      SELECT u.*, m.name as model_name, m.code as model_code,
-             COALESCE(u.rental_price, m.rental_price) as rental_price,
-             COALESCE(u.sale_price, m.sale_price) as sale_price,
-             COALESCE(u.purchase_cost, m.cost_price) as purchase_cost,
-             m.cost_price as model_cost_price,
+      SELECT u.*, COALESCE(m.name, pr.name, 'قطعة') as model_name, m.code as model_code,
+             u.product_variant_id, upv.sku as variant_sku, upv.product_id as product_id,
+             COALESCE(u.rental_price, m.rental_price, upv.rental_price, pr.rental_price) as rental_price,
+             COALESCE(u.sale_price, m.sale_price, upv.sale_price, pr.sale_price) as sale_price,
+             COALESCE(u.purchase_cost, m.cost_price, upv.cost_price, pr.cost_price) as purchase_cost,
+             COALESCE(m.cost_price, pr.cost_price) as model_cost_price,
              m.security_deposit,
-             m.category_id, cat.name as category_name, cat.type as category_type,
-             s.name as size_name, s.code as size_code, w.name as warehouse_name, col.name as color_name,
+             COALESCE(m.category_id, pr.category_id) as category_id, cat.name as category_name, cat.type as category_type,
+             s.name as size_name, s.code as size_code, w.name as warehouse_name,
+             col.name as color_name,
              (SELECT b.booking_number FROM booking_items bi JOIN bookings b ON bi.booking_id = b.id WHERE bi.suit_unit_id = u.id AND b.status NOT IN ('CANCELLED', 'COMPLETED') ORDER BY b.id DESC LIMIT 1) as active_booking_number,
              (SELECT c.name FROM booking_items bi JOIN bookings b ON bi.booking_id = b.id JOIN customers c ON b.customer_id = c.id WHERE bi.suit_unit_id = u.id AND b.status NOT IN ('CANCELLED', 'COMPLETED') ORDER BY b.id DESC LIMIT 1) as active_customer_name,
              (SELECT b.status FROM booking_items bi JOIN bookings b ON bi.booking_id = b.id WHERE bi.suit_unit_id = u.id AND b.status NOT IN ('CANCELLED', 'COMPLETED', 'RETURNED') ORDER BY b.return_due_date DESC LIMIT 1) as active_booking_status,
              (SELECT b.return_due_date FROM booking_items bi JOIN bookings b ON bi.booking_id = b.id WHERE bi.suit_unit_id = u.id AND b.status NOT IN ('CANCELLED', 'COMPLETED', 'RETURNED') ORDER BY b.return_due_date DESC LIMIT 1) as active_return_due_date,
              (SELECT b.pickup_date FROM booking_items bi JOIN bookings b ON bi.booking_id = b.id WHERE bi.suit_unit_id = u.id AND b.status NOT IN ('CANCELLED', 'COMPLETED', 'RETURNED') ORDER BY b.return_due_date DESC LIMIT 1) as active_pickup_date
       FROM suit_units u
-      JOIN suit_models m ON u.suit_model_id = m.id
-      LEFT JOIN categories cat ON m.category_id = cat.id
-      JOIN sizes s ON u.size_id = s.id
-      JOIN warehouses w ON u.warehouse_id = w.id
-      LEFT JOIN colors col ON COALESCE(u.color_id, m.color_id) = col.id
+      LEFT JOIN suit_models m ON u.suit_model_id = m.id
+      LEFT JOIN product_variants upv ON u.product_variant_id = upv.id
+      LEFT JOIN products pr ON upv.product_id = pr.id
+      LEFT JOIN categories cat ON COALESCE(m.category_id, pr.category_id) = cat.id
+      LEFT JOIN sizes s ON u.size_id = s.id
+      LEFT JOIN warehouses w ON u.warehouse_id = w.id
+      LEFT JOIN colors col ON COALESCE(u.color_id, m.color_id, upv.color_id) = col.id
       WHERE 1=1
     `;
     const params = [];
@@ -350,6 +355,14 @@ class InventoryEngineService {
     if (filters.modelId) {
       sql += ' AND u.suit_model_id = ?';
       params.push(filters.modelId);
+    }
+    if (filters.variantId) {
+      sql += ' AND u.product_variant_id = ?';
+      params.push(Number(filters.variantId));
+    }
+    if (filters.productId) {
+      sql += ' AND upv.product_id = ?';
+      params.push(Number(filters.productId));
     }
     if (filters.status && filters.status !== 'ALL') {
       if (filters.status === 'BOOKED') {
@@ -368,9 +381,9 @@ class InventoryEngineService {
       params.push(filters.warehouseId);
     }
     if (filters.search) {
-      sql += ' AND (u.unit_barcode LIKE ? OR m.name LIKE ? OR u.serial_number LIKE ?)';
+      sql += ' AND (u.unit_barcode LIKE ? OR m.name LIKE ? OR pr.name LIKE ? OR upv.sku LIKE ? OR u.serial_number LIKE ?)';
       const term = `%${filters.search}%`;
-      params.push(term, term, term);
+      params.push(term, term, term, term, term);
     }
 
     sql += ' ORDER BY u.id DESC';
@@ -411,12 +424,12 @@ class InventoryEngineService {
 
       const stmt = hasUnitColor
         ? tDb.prepare(`
-            INSERT INTO suit_units (suit_model_id, size_id, warehouse_id, unit_barcode, serial_number, status, rental_count, purchase_cost, color_id, notes)
-            VALUES (?, ?, ?, ?, ?, 'AVAILABLE', 0, ?, ?, ?)
+            INSERT INTO suit_units (suit_model_id, size_id, warehouse_id, unit_barcode, serial_number, status, rental_count, purchase_cost, color_id, notes, created_at, updated_at)
+            VALUES (?, ?, ?, ?, ?, 'AVAILABLE', 0, ?, ?, ?, datetime('now', 'localtime'), datetime('now', 'localtime'))
           `)
         : tDb.prepare(`
-            INSERT INTO suit_units (suit_model_id, size_id, warehouse_id, unit_barcode, serial_number, status, rental_count, purchase_cost, notes)
-            VALUES (?, ?, ?, ?, ?, 'AVAILABLE', 0, ?, ?)
+            INSERT INTO suit_units (suit_model_id, size_id, warehouse_id, unit_barcode, serial_number, status, rental_count, purchase_cost, notes, created_at, updated_at)
+            VALUES (?, ?, ?, ?, ?, 'AVAILABLE', 0, ?, ?, datetime('now', 'localtime'), datetime('now', 'localtime'))
           `);
 
       const params = hasUnitColor
@@ -428,8 +441,8 @@ class InventoryEngineService {
 
       // Log initial status
       tDb.prepare(`
-        INSERT INTO unit_status_history (suit_unit_id, old_status, new_status, reason)
-        VALUES (?, NULL, 'AVAILABLE', 'إضافة البدلة للمخزن لأول مرة')
+        INSERT INTO unit_status_history (suit_unit_id, old_status, new_status, reason, created_at)
+        VALUES (?, NULL, 'AVAILABLE', 'إضافة البدلة للمخزن لأول مرة', datetime('now', 'localtime'))
       `).run(unitId);
 
       logger.info(`Created Suit Unit ID ${unitId} with barcode [${barcode}]`);
@@ -467,17 +480,17 @@ class InventoryEngineService {
 
       const insertStmt = hasUnitColor
         ? tDb.prepare(`
-            INSERT INTO suit_units (suit_model_id, size_id, warehouse_id, unit_barcode, status, rental_count, purchase_cost, rental_price, sale_price, color_id, notes)
-            VALUES (?, ?, ?, ?, 'AVAILABLE', 0, ?, ?, ?, ?, 'إضافة دفعة بالمقاسات')
+            INSERT INTO suit_units (suit_model_id, size_id, warehouse_id, unit_barcode, status, rental_count, purchase_cost, rental_price, sale_price, color_id, notes, created_at, updated_at)
+            VALUES (?, ?, ?, ?, 'AVAILABLE', 0, ?, ?, ?, ?, 'إضافة دفعة بالمقاسات', datetime('now', 'localtime'), datetime('now', 'localtime'))
           `)
         : tDb.prepare(`
-            INSERT INTO suit_units (suit_model_id, size_id, warehouse_id, unit_barcode, status, rental_count, purchase_cost, rental_price, sale_price, notes)
-            VALUES (?, ?, ?, ?, 'AVAILABLE', 0, ?, ?, ?, 'إضافة دفعة بالمقاسات')
+            INSERT INTO suit_units (suit_model_id, size_id, warehouse_id, unit_barcode, status, rental_count, purchase_cost, rental_price, sale_price, notes, created_at, updated_at)
+            VALUES (?, ?, ?, ?, 'AVAILABLE', 0, ?, ?, ?, 'إضافة دفعة بالمقاسات', datetime('now', 'localtime'), datetime('now', 'localtime'))
           `);
 
       const histStmt = tDb.prepare(`
-        INSERT INTO unit_status_history (suit_unit_id, old_status, new_status, reason)
-        VALUES (?, NULL, 'AVAILABLE', 'إضافة البدلة للمخزن لأول مرة')
+        INSERT INTO unit_status_history (suit_unit_id, old_status, new_status, reason, created_at)
+        VALUES (?, NULL, 'AVAILABLE', 'إضافة البدلة للمخزن لأول مرة', datetime('now', 'localtime'))
       `);
 
       let totalCreated = 0;
@@ -516,6 +529,158 @@ class InventoryEngineService {
 
       logger.info(`Batch created ${totalCreated} Suit Units for model #${suit_model_id}`);
       return { success: true, count: totalCreated, units: createdUnits };
+    });
+  }
+
+  // =========================================================================
+  // 2b. INDIVIDUAL UNITS FOR QUANTITY PRODUCTS (وحدات فردية للمنتجات)
+  // =========================================================================
+
+  /**
+   * Find or auto-create the hidden suit_model that represents a quantity product.
+   * The model carries product_id so it stays hidden from suit-model lists while
+   * its units flow through the standard suit_units machinery (booking, POS, returns).
+   */
+  ensureProductSuitModel(product) {
+    const db = this.dbConn.getDb();
+    const existing = db.prepare('SELECT id FROM suit_models WHERE product_id = ? LIMIT 1').get(Number(product.id));
+    if (existing) return existing.id;
+
+    const code = `PRD-${product.code || product.id}`;
+    const res = db.prepare(`
+      INSERT INTO suit_models (category_id, code, name, brand, color_id, sale_price, rental_price, cost_price, security_deposit, description, product_id, is_active, created_at)
+      VALUES (?, ?, ?, '', NULL, ?, ?, ?, 0, ?, ?, 1, datetime('now', 'localtime'))
+    `).run(
+      Number(product.category_id),
+      code,
+      product.name,
+      Number(product.sale_price) || 0,
+      Number(product.rental_price) || 0,
+      Number(product.cost_price) || 0,
+      `وحدات فردية للمنتج ${product.code || product.id}`,
+      Number(product.id)
+    );
+    return res.lastInsertRowid;
+  }
+
+  /**
+   * Resolve a size_id for unit creation. Uses the variant's own size when present,
+   * otherwise falls back to a generic "مقاس موحد" size for the product's category type.
+   */
+  resolveGenericSizeId(categoryType) {
+    const db = this.dbConn.getDb();
+    const cType = String(categoryType || 'GENERAL').toUpperCase();
+    let size = db.prepare("SELECT id FROM sizes WHERE category_type = ? AND code = 'OS' LIMIT 1").get(cType);
+    if (!size) {
+      const res = db.prepare("INSERT INTO sizes (category_type, code, name, sort_order, is_active) VALUES (?, 'OS', 'مقاس موحد', 999, 1)").run(cType);
+      size = { id: res.lastInsertRowid };
+    }
+    return size.id;
+  }
+
+  /**
+   * Convert bulk stock of a product variant into N individually-tracked units.
+   * Decrements stock_balances.quantity_on_hand so pieces are not double-counted,
+   * then creates suit_units rows (linked via product_variant_id) usable for
+   * rental bookings and POS sales exactly like suit units.
+   */
+  createProductUnits({ variant_id, count, warehouse_id = null, notes = '' }) {
+    const qty = Number(count) || 0;
+    if (!variant_id) throw new Error('المتغير (variant) مطلوب لتوليد الوحدات.');
+    if (qty <= 0) throw new Error('عدد الوحدات يجب أن يكون أكبر من صفر.');
+
+    const db = this.dbConn.getDb();
+    const variant = db.prepare(`
+      SELECT pv.*, p.id as product_id, p.name as product_name, p.code as product_code,
+             p.category_id, p.cost_price as product_cost_price, p.rental_price as product_rental_price,
+             p.sale_price as product_sale_price, p.unit_type,
+             c.name as category_name, c.type as category_type
+      FROM product_variants pv
+      JOIN products p ON pv.product_id = p.id
+      LEFT JOIN categories c ON p.category_id = c.id
+      WHERE pv.id = ? AND pv.is_active = 1 AND p.is_active = 1
+    `).get(Number(variant_id));
+    if (!variant) throw new Error('المتغير المحدد غير موجود أو غير فعال.');
+
+    // Resolve warehouse: prefer requested, else the variant's stocked warehouse with most availability
+    let targetWh = warehouse_id ? Number(warehouse_id) : null;
+    if (!targetWh) {
+      const bal = db.prepare(`
+        SELECT warehouse_id FROM stock_balances
+        WHERE product_variant_id = ? AND (quantity_on_hand - quantity_reserved) >= ?
+        ORDER BY (quantity_on_hand - quantity_reserved) DESC LIMIT 1
+      `).get(Number(variant_id), qty);
+      if (bal) targetWh = bal.warehouse_id;
+    }
+    if (!targetWh) {
+      const anyWh = db.prepare('SELECT warehouse_id FROM stock_balances WHERE product_variant_id = ? LIMIT 1').get(Number(variant_id));
+      targetWh = anyWh ? anyWh.warehouse_id : 1;
+    }
+
+    return TransactionHelper.runInTransaction(db, (tDb) => {
+      const balance = tDb.prepare('SELECT * FROM stock_balances WHERE warehouse_id = ? AND product_variant_id = ?').get(targetWh, Number(variant_id));
+      const onHand = balance ? Number(balance.quantity_on_hand) || 0 : 0;
+      const reserved = balance ? Number(balance.quantity_reserved) || 0 : 0;
+      const available = onHand - reserved;
+      if (available < qty) {
+        throw new Error(`الكمية المتاحة في المخزن [${available}] غير كافية لتوليد ${qty} وحدة فردية. أضف رصيداً أولاً أو قلل العدد.`);
+      }
+
+      const modelId = this.ensureProductSuitModel({
+        id: variant.product_id,
+        code: variant.product_code,
+        name: variant.product_name,
+        category_id: variant.category_id,
+        sale_price: variant.product_sale_price,
+        rental_price: variant.product_rental_price,
+        cost_price: variant.product_cost_price
+      });
+
+      const sizeId = variant.size_id ? Number(variant.size_id) : this.resolveGenericSizeId(variant.category_type);
+      const colorId = variant.color_id ? Number(variant.color_id) : null;
+      const unitCost = Number(variant.cost_price) || Number(variant.product_cost_price) || 0;
+      const unitRental = variant.rental_price !== null && variant.rental_price !== undefined ? Number(variant.rental_price) : (Number(variant.product_rental_price) || null);
+      const unitSale = variant.sale_price !== null && variant.sale_price !== undefined ? Number(variant.sale_price) : (Number(variant.product_sale_price) || null);
+      const skuBase = variant.sku || variant.barcode || `V${variant.id}`;
+
+      // Convert bulk qty -> unit-tracked pieces
+      if (balance) {
+        tDb.prepare(`
+          UPDATE stock_balances SET quantity_on_hand = MAX(0, quantity_on_hand - ?), updated_at = datetime('now', 'localtime')
+          WHERE warehouse_id = ? AND product_variant_id = ?
+        `).run(qty, targetWh, Number(variant_id));
+      }
+      tDb.prepare(`
+        INSERT INTO stock_movements (warehouse_id, product_variant_id, movement_type, quantity, reference_type, notes, created_at)
+        VALUES (?, ?, 'UNIT_SPLIT', ?, 'UNIT', ?, datetime('now', 'localtime'))
+      `).run(targetWh, Number(variant_id), -qty, `تحويل ${qty} قطعة إلى وحدات فردية — ${variant.product_name}`);
+
+      const histSql = `
+        INSERT INTO unit_status_history (suit_unit_id, old_status, new_status, reason, created_at)
+        VALUES (?, NULL, 'AVAILABLE', 'تحويل قطعة من الرصيد الكمي إلى وحدة فردية', datetime('now', 'localtime'))
+      `;
+
+      const created = [];
+      for (let i = 0; i < qty; i++) {
+        let barcode = '';
+        let tries = 0;
+        do {
+          barcode = `UNT-${skuBase}-${Date.now().toString().slice(-5)}${Math.floor(Math.random() * 900 + 100)}`;
+          tries++;
+        } while (tries < 10 && tDb.prepare('SELECT id FROM suit_units WHERE unit_barcode = ?').get(barcode));
+
+        const res = tDb.prepare(`
+          INSERT INTO suit_units (suit_model_id, size_id, warehouse_id, unit_barcode, serial_number, status, rental_count, purchase_cost, rental_price, sale_price, color_id, product_variant_id, notes, created_at, updated_at)
+          VALUES (?, ?, ?, ?, NULL, 'AVAILABLE', 0, ?, ?, ?, ?, ?, ?, datetime('now', 'localtime'), datetime('now', 'localtime'))
+        `).run(modelId, sizeId, targetWh, barcode, unitCost, unitRental, unitSale, colorId, Number(variant_id), notes || `وحدة فردية — ${variant.product_name}`);
+
+        const unitId = res.lastInsertRowid;
+        tDb.prepare(histSql).run(unitId);
+        created.push({ id: unitId, barcode });
+      }
+
+      logger.info(`Created ${qty} individual units for variant #${variant_id} (${variant.product_name}) in warehouse #${targetWh}`);
+      return { success: true, count: qty, units: created, model_id: modelId, warehouse_id: targetWh };
     });
   }
 
@@ -562,7 +727,7 @@ class InventoryEngineService {
       const hasHistory = (usedInBooking && usedInBooking.count > 0) || (usedInSale && usedInSale.count > 0);
 
       if (hasHistory) {
-        tDb.prepare("UPDATE suit_units SET status = 'RETIRED', updated_at = datetime('now') WHERE id = ?").run(targetId);
+        tDb.prepare("UPDATE suit_units SET status = 'RETIRED', updated_at = datetime('now', 'localtime') WHERE id = ?").run(targetId);
       } else {
         tDb.prepare("DELETE FROM unit_status_history WHERE suit_unit_id = ?").run(targetId);
         tDb.prepare("DELETE FROM maintenance_records WHERE suit_unit_id = ?").run(targetId);
@@ -589,13 +754,13 @@ class InventoryEngineService {
 
       tDb.prepare(`
         UPDATE suit_units
-        SET status = ?, updated_at = datetime('now')
+        SET status = ?, updated_at = datetime('now', 'localtime')
         WHERE id = ?
       `).run(newStatus, unitId);
 
       tDb.prepare(`
-        INSERT INTO unit_status_history (suit_unit_id, old_status, new_status, reason, reference_type, reference_id)
-        VALUES (?, ?, ?, ?, ?, ?)
+        INSERT INTO unit_status_history (suit_unit_id, old_status, new_status, reason, reference_type, reference_id, created_at)
+        VALUES (?, ?, ?, ?, ?, ?, datetime('now', 'localtime'))
       `).run(unitId, current.status, newStatus, reason, refType, refId);
 
       logger.info(`Updated Suit Unit #${unitId} status: ${current.status} -> ${newStatus} (${reason})`);
@@ -822,7 +987,7 @@ class InventoryEngineService {
   }
 
   createQuantityProduct(payload) {
-    let { code, name, category_id, category_type, category_name, size_id, sale_price = 0, rental_price = 0, cost_price = 0, total_quantity = 0, reorder_level = 2, description = '', variants = [], operation_type = null, unit_type = 'PIECE' } = payload;
+    let { code, name, category_id, category_type, category_name, size_id, sale_price = 0, rental_price = 0, cost_price = 0, total_quantity = 0, reorder_level = 2, description = '', variants = [], operation_type = null, unit_type = 'PIECE', auto_units = false } = payload;
 
     const db = this.dbConn.getDb();
 
@@ -878,11 +1043,13 @@ class InventoryEngineService {
       throw new Error('سعر التكلفة إجباري ومطلوب لحساب الأرباح والخسائر.');
     }
 
-    return TransactionHelper.runInTransaction(db, (tDb) => {
+    const createdVariantStock = [];
+
+    const result = TransactionHelper.runInTransaction(db, (tDb) => {
       // 1. Create product
       const pStmt = tDb.prepare(`
-        INSERT INTO products (category_id, code, name, description, sale_price, rental_price, cost_price, reorder_level, operation_type, unit_type, is_active)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)
+        INSERT INTO products (category_id, code, name, description, sale_price, rental_price, cost_price, reorder_level, operation_type, unit_type, is_active, created_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, datetime('now', 'localtime'))
       `);
       const pRes = pStmt.run(category_id, code.trim().toUpperCase(), name.trim(), description, Number(sale_price) || 0, Number(rental_price) || 0, Number(cost_price) || 0, Number(reorder_level) || 0, resolvedOpType, resolvedUnitType);
       const productId = pRes.lastInsertRowid;
@@ -895,8 +1062,8 @@ class InventoryEngineService {
         VALUES (?, ?, ?, ?, ?, 0, ?, ?, ?, 1)
       `);
       const bStmt = tDb.prepare(`
-        INSERT INTO stock_balances (warehouse_id, product_variant_id, quantity_on_hand, quantity_reserved)
-        VALUES (?, ?, ?, 0)
+        INSERT INTO stock_balances (warehouse_id, product_variant_id, quantity_on_hand, quantity_reserved, updated_at)
+        VALUES (?, ?, ?, 0, datetime('now', 'localtime'))
       `);
 
       let effectiveVariants = [];
@@ -935,11 +1102,12 @@ class InventoryEngineService {
 
         const initialQty = Number(v.initial_quantity) || 0;
         bStmt.run(targetWarehouse, variantId, initialQty);
+        if (initialQty > 0) createdVariantStock.push({ variantId, qty: initialQty, warehouseId: targetWarehouse });
 
         if (initialQty > 0) {
           tDb.prepare(`
-            INSERT INTO stock_movements (warehouse_id, product_variant_id, movement_type, quantity, reference_type, notes)
-            VALUES (?, ?, 'PURCHASE', ?, 'INITIAL_STOCK', 'رصيد افتتاحي للصنف')
+            INSERT INTO stock_movements (warehouse_id, product_variant_id, movement_type, quantity, reference_type, notes, created_at)
+            VALUES (?, ?, 'PURCHASE', ?, 'INITIAL_STOCK', 'رصيد افتتاحي للصنف', datetime('now', 'localtime'))
           `).run(targetWarehouse, variantId, initialQty);
         }
       }
@@ -948,6 +1116,25 @@ class InventoryEngineService {
       logger.info(`Created Quantity Product: ${name} (${code}) with ${effectiveVariants.length} size variants, total: ${totalCreatedQty}`);
       return { id: productId, code, name, total_quantity: totalCreatedQty };
     });
+
+    // Optional: convert the initial bulk stock into individually-tracked units (like suit pieces)
+    let unitsCreated = 0;
+    if (auto_units && createdVariantStock.length > 0) {
+      for (const vs of createdVariantStock) {
+        try {
+          const uRes = this.createProductUnits({ variant_id: vs.variantId, count: vs.qty, warehouse_id: vs.warehouseId });
+          unitsCreated += (uRes && uRes.count) || 0;
+        } catch (uErr) {
+          logger.warn(`Auto unit generation failed for variant #${vs.variantId}: ${uErr.message}`);
+        }
+      }
+      if (unitsCreated > 0) {
+        logger.info(`Auto-generated ${unitsCreated} individual units for product ${code} (${name})`);
+        result.units_created = unitsCreated;
+      }
+    }
+
+    return result;
   }
 
   updateQuantityProduct(id, payload) {
@@ -1065,7 +1252,7 @@ class InventoryEngineService {
       let balance = tDb.prepare('SELECT * FROM stock_balances WHERE warehouse_id = ? AND product_variant_id = ?').get(warehouseId, targetVariantId);
 
       if (!balance) {
-        tDb.prepare('INSERT INTO stock_balances (warehouse_id, product_variant_id, quantity_on_hand, quantity_reserved) VALUES (?, ?, 0, 0)').run(warehouseId, variantId);
+        tDb.prepare('INSERT INTO stock_balances (warehouse_id, product_variant_id, quantity_on_hand, quantity_reserved, updated_at) VALUES (?, ?, 0, 0, datetime(\'now\', \'localtime\'))').run(warehouseId, targetVariantId);
         balance = { quantity_on_hand: 0, quantity_reserved: 0 };
       }
 
@@ -1080,15 +1267,15 @@ class InventoryEngineService {
       // 2. Update stock balance
       tDb.prepare(`
         UPDATE stock_balances
-        SET quantity_on_hand = ?, updated_at = datetime('now')
+        SET quantity_on_hand = ?, updated_at = datetime('now', 'localtime')
         WHERE warehouse_id = ? AND product_variant_id = ?
       `).run(newOnHand, warehouseId, targetVariantId);
 
       // 3. Write immutable stock movement ledger entry
       const movType = deltaQty > 0 ? 'ADJUSTMENT' : 'ADJUSTMENT_OUT';
       tDb.prepare(`
-        INSERT INTO stock_movements (warehouse_id, product_variant_id, movement_type, quantity, reference_type, notes)
-        VALUES (?, ?, ?, ?, 'ADJUSTMENT', ?)
+        INSERT INTO stock_movements (warehouse_id, product_variant_id, movement_type, quantity, reference_type, notes, created_at)
+        VALUES (?, ?, ?, ?, 'ADJUSTMENT', ?, datetime('now', 'localtime'))
       `).run(warehouseId, targetVariantId, movType, deltaQty, `${reason} - ${notes}`);
 
       logger.info(`Stock adjusted for variant #${targetVariantId} in wh #${warehouseId}: delta=${deltaQty}, newBalance=${newOnHand}`);

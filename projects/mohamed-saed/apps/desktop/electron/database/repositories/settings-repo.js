@@ -20,11 +20,11 @@ class SettingsRepository {
   set(key, value, description = null) {
     const stmt = this.dbConn.getDb().prepare(`
       INSERT INTO settings (key, value, description, updated_at)
-      VALUES (?, ?, ?, datetime('now'))
+      VALUES (?, ?, ?, datetime('now', 'localtime'))
       ON CONFLICT(key) DO UPDATE SET
         value = excluded.value,
         description = COALESCE(excluded.description, settings.description),
-        updated_at = datetime('now')
+        updated_at = datetime('now', 'localtime')
     `);
     return stmt.run(key, value, description);
   }

@@ -4,6 +4,7 @@ const crypto = require('crypto');
 const { DatabaseSync } = require('node:sqlite');
 const { dbConnection } = require('../database/connection');
 const { logger } = require('../logging/logger');
+const { toLocalDateTime } = require('../utils/local-time');
 
 class BackupEngineService {
   constructor(dbConn = dbConnection) {
@@ -146,7 +147,7 @@ class BackupEngineService {
       fs.mkdirSync(destinationDir, { recursive: true });
     }
 
-    const timestamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
+    const timestamp = toLocalDateTime().replace(/[: ]/g, '-');
     const rand = crypto.randomBytes(3).toString('hex');
     const fileName = customFileName || `suit_store_backup_${timestamp}_${rand}.db`;
     const destFilePath = path.join(destinationDir, fileName);
@@ -183,8 +184,8 @@ class BackupEngineService {
     let recordId = null;
     try {
       const stmt = db.prepare(`
-        INSERT INTO backup_records (backup_type, file_path, file_size_bytes, checksum_sha256, is_encrypted, status)
-        VALUES ('LOCAL', ?, ?, ?, 0, 'SUCCESS')
+        INSERT INTO backup_records (backup_type, file_path, file_size_bytes, checksum_sha256, is_encrypted, status, created_at)
+        VALUES ('LOCAL', ?, ?, ?, 0, 'SUCCESS', datetime('now', 'localtime'))
       `);
       const res = stmt.run(destFilePath, stat.size, checksum);
       recordId = res.lastInsertRowid;
@@ -201,7 +202,7 @@ class BackupEngineService {
       fileName,
       fileSizeBytes: stat.size,
       checksum,
-      createdAt: new Date().toISOString()
+      createdAt: toLocalDateTime()
     };
   }
 
@@ -341,7 +342,7 @@ class BackupEngineService {
       success: true,
       restoredFrom: backupFilePath,
       safetyBackupPath,
-      restoredAt: new Date().toISOString()
+      restoredAt: toLocalDateTime()
     };
   }
 
@@ -422,8 +423,8 @@ class BackupEngineService {
       const fileBuf = fs.readFileSync(downloaded.filePath);
       const checksum = crypto.createHash('sha256').update(fileBuf).digest('hex');
       this.dbConn.run(`
-        INSERT INTO backup_records (backup_type, file_path, file_size_bytes, checksum_sha256, is_encrypted, status)
-        VALUES ('RESTORE_GDRIVE', ?, ?, ?, 0, 'SUCCESS')
+        INSERT INTO backup_records (backup_type, file_path, file_size_bytes, checksum_sha256, is_encrypted, status, created_at)
+        VALUES ('RESTORE_GDRIVE', ?, ?, ?, 0, 'SUCCESS', datetime('now', 'localtime'))
       `, [downloaded.filePath, downloaded.sizeBytes, checksum]);
     } catch (e) {
       logger.warn(`Could not log RESTORE_GDRIVE record: ${e.message}`);
@@ -435,7 +436,7 @@ class BackupEngineService {
       fileName: downloaded.fileName,
       filePath: downloaded.filePath,
       safetyBackupPath: restoreResult.safetyBackupPath,
-      restoredAt: new Date().toISOString()
+      restoredAt: toLocalDateTime()
     };
   }
 }

@@ -19,7 +19,7 @@ class AdminService {
     if (!code || !name) throw new Error('الكود واسم القسم مطلوبان.');
     const db = this.dbConn.getDb();
     const opType = (operation_type && String(operation_type).toUpperCase() === 'SALE') ? 'SALE' : 'RENTAL';
-    const stmt = db.prepare('INSERT INTO categories (code, name, type, operation_type, is_active) VALUES (?, ?, ?, ?, 1)');
+    const stmt = db.prepare("INSERT INTO categories (code, name, type, operation_type, is_active, created_at) VALUES (?, ?, ?, ?, 1, datetime('now', 'localtime'))");
     const res = stmt.run(code.trim().toUpperCase(), name.trim(), type, opType);
     logger.info(`Created category: ${name} (${code}) [${opType}]`);
     return { id: res.lastInsertRowid, code, name, type, operation_type: opType, isActive: 1 };
@@ -130,7 +130,7 @@ class AdminService {
       if (is_default === 1) {
         tDb.prepare('UPDATE warehouses SET is_default = 0').run();
       }
-      const stmt = tDb.prepare('INSERT INTO warehouses (code, name, location, is_default, operation_type, is_active) VALUES (?, ?, ?, ?, ?, 1)');
+      const stmt = tDb.prepare("INSERT INTO warehouses (code, name, location, is_default, operation_type, is_active, created_at) VALUES (?, ?, ?, ?, ?, 1, datetime('now', 'localtime'))");
       const res = stmt.run(code.trim().toUpperCase(), name.trim(), location.trim(), is_default, opType);
       logger.info(`Created warehouse: ${name} (${code}) [${opType}]`);
       return { id: res.lastInsertRowid, code, name, location, isDefault: is_default, operation_type: opType };
@@ -462,8 +462,8 @@ class AdminService {
     return TransactionHelper.runInTransaction(db, (tDb) => {
       const stmt = tDb.prepare(`
         INSERT INTO settings (key, value, description, updated_at)
-        VALUES (?, ?, 'سياسة تأجير معتمدة', datetime('now'))
-        ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = datetime('now')
+        VALUES (?, ?, 'سياسة تأجير معتمدة', datetime('now', 'localtime'))
+        ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = datetime('now', 'localtime')
       `);
 
       for (const [k, v] of Object.entries(policies)) {

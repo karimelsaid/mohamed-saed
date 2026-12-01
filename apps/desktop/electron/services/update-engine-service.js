@@ -5,6 +5,7 @@ const { dbConnection } = require('../database/connection');
 const { BackupEngineService } = require('./backup-engine-service');
 const { MigrationRunner } = require('../database/migration-runner');
 const { logger } = require('../logging/logger');
+const { toLocalDate, toLocalDateTime } = require('../utils/local-time');
 
 class UpdateEngineService {
   constructor(dbConn = dbConnection, backupService = null, migrationRunner = null) {
@@ -135,7 +136,7 @@ class UpdateEngineService {
 
       releaseManifest = {
         version: nextVer,
-        releaseDate: manifestCandidate.releaseDate || new Date().toISOString().slice(0, 10),
+        releaseDate: manifestCandidate.releaseDate || toLocalDate(),
         releaseNotes: manifestCandidate.releaseNotes || 'تحديث جديد للنظام يتضمن تحسينات ومزايا جديدة.',
         downloadUrl: manifestCandidate.downloadUrl || `https://github.com/karimelsaid/mohamed-saed/releases/download/v${nextVer}/suit-store-update-${nextVer}.exe`,
         fileSizeBytes: manifestCandidate.fileSizeBytes || 45284100,
@@ -148,7 +149,7 @@ class UpdateEngineService {
       // التطبيق محدث ولا توجد تحديثات جديدة منشورة
       releaseManifest = {
         version: baseVersion,
-        releaseDate: new Date().toISOString().slice(0, 10),
+        releaseDate: toLocalDate(),
         releaseNotes: 'أنت تعمل حالياً بأحدث إصدار مستقر من البرنامج.',
         downloadUrl: null,
         fileSizeBytes: 0,
@@ -157,7 +158,7 @@ class UpdateEngineService {
       };
     }
 
-    this.lastCheckedAt = new Date().toISOString();
+    this.lastCheckedAt = toLocalDateTime();
     const isAvailable = this.isNewerVersion(releaseManifest.version, baseVersion);
 
     if (isAvailable) {
@@ -334,7 +335,7 @@ class UpdateEngineService {
       db.prepare(`
         INSERT OR REPLACE INTO settings (key, value)
         VALUES ('last_applied_update_version', ?), ('last_update_applied_at', ?)
-      `).run(targetVer, new Date().toISOString());
+      `).run(targetVer, toLocalDateTime());
     } catch (_) {}
 
     this.state = 'UP_TO_DATE';
@@ -396,7 +397,7 @@ del "%~f0"
       migrationsApplied: migrationResult.appliedCount || 0,
       launchedInstaller,
       readyToRestart: true,
-      appliedAt: new Date().toISOString()
+      appliedAt: toLocalDateTime()
     };
   }
 

@@ -65,8 +65,8 @@ class DatabaseConnection {
       const whRow = db.prepare('SELECT COUNT(*) as count FROM warehouses').get();
       if (!whRow || whRow.count === 0) {
         db.prepare(`
-          INSERT INTO warehouses (code, name, location, is_default, is_active)
-          VALUES ('MAIN', 'المخزن الرئيسي', 'الفرع الرئيسي', 1, 1)
+          INSERT INTO warehouses (code, name, location, is_default, is_active, created_at)
+          VALUES ('MAIN', 'المخزن الرئيسي', 'الفرع الرئيسي', 1, 1, datetime('now', 'localtime'))
         `).run();
         logger.info('Seeded default warehouse: MAIN');
       }
@@ -75,8 +75,8 @@ class DatabaseConnection {
       const ownerRow = db.prepare('SELECT COUNT(*) as count FROM owner_account').get();
       if (!ownerRow || ownerRow.count === 0) {
         db.prepare(`
-          INSERT INTO owner_account (username, password_hash, pin_code, full_name, phone)
-          VALUES ('admin', 'admin', '1234', 'محمد السعيد', '01000000000')
+          INSERT INTO owner_account (username, password_hash, pin_code, full_name, phone, created_at)
+          VALUES ('admin', 'admin', '1234', 'محمد السعيد', '01000000000', datetime('now', 'localtime'))
         `).run();
         logger.info('Seeded default owner account');
       }
@@ -95,7 +95,7 @@ class DatabaseConnection {
       for (const [key, val, desc] of defaultStoreSettings) {
         const row = db.prepare('SELECT key FROM settings WHERE key = ?').get(key);
         if (!row) {
-          db.prepare('INSERT INTO settings (key, value, description) VALUES (?, ?, ?)').run(key, val, desc);
+          db.prepare("INSERT INTO settings (key, value, description, updated_at) VALUES (?, ?, ?, datetime('now', 'localtime'))").run(key, val, desc);
         }
       }
 
@@ -194,6 +194,139 @@ class DatabaseConnection {
         if (!cashTxCols.includes('operation_type')) {
           db.exec("ALTER TABLE cash_transactions ADD COLUMN operation_type TEXT DEFAULT 'RENTAL';");
           logger.info('Added column operation_type to cash_transactions table');
+        }
+
+        const salesCols = db.prepare("PRAGMA table_info(sales)").all().map(c => c.name);
+        if (!salesCols.includes('booking_id')) {
+          db.exec("ALTER TABLE sales ADD COLUMN booking_id INTEGER DEFAULT NULL;");
+          logger.info('Added column booking_id to sales table');
+        }
+
+        const bItemCols2 = db.prepare("PRAGMA table_info(booking_items)").all().map(c => c.name);
+        if (!bItemCols2.includes('quantity')) {
+          db.exec("ALTER TABLE booking_items ADD COLUMN quantity INTEGER DEFAULT 1;");
+          logger.info('Added column quantity to booking_items table');
+        }
+
+        // 8. Individual unit tracking for quantity products:
+        // suit_models.product_id links an auto-generated model to its product;
+        // suit_units.product_variant_id records which variant each physical piece belongs to.
+        const smCols = db.prepare("PRAGMA table_info(suit_models)").all().map(c => c.name);
+        if (!smCols.includes('product_id')) {
+          db.exec("ALTER TABLE suit_models ADD COLUMN product_id INTEGER DEFAULT NULL REFERENCES products(id);");
+          logger.info('Added column product_id to suit_models table');
+        }
+        const suCols = db.prepare("PRAGMA table_info(suit_units)").all().map(c => c.name);
+        if (!suCols.includes('product_variant_id')) {
+          db.exec("ALTER TABLE suit_units ADD COLUMN product_variant_id INTEGER DEFAULT NULL REFERENCES product_variants(id);");
+          logger.info('Added column product_variant_id to suit_units table');
+        }
+
+        // 7. One-time idempotent migration: separate legacy sale items out of booking_items into sales/sale_items
+        const legacySaleBookings = db.prepare("SELECT DISTINCT booking_id FROM booking_items WHERE is_sale = 1").all();
+        if (legacySaleBookings.length > 0) {
+          db.exec('BEGIN TRANSACTION');
+          try {
+            for (const row of legacySaleBookings) {
+              const bId = row.booking_id;
+              const b = db.prepare("SELECT * FROM bookings WHERE id = ?").get(bId);
+              if (!b) continue;
+              const allItems = db.prepare("SELECT * FROM booking_items WHERE booking_id = ?").all(bId);
+              const saleItems = allItems.filter(it => Number(it.is_sale) === 1);
+              const rentalItems = allItems.filter(it => Number(it.is_sale) !== 1);
+              if (saleItems.length === 0) continue;
+
+              const existingPay = db.prepare("SELECT cash_session_id, payment_method FROM payments WHERE reference_type = 'BOOKING' AND reference_id = ? LIMIT 1").get(bId);
+              const fallbackSes = db.prepare("SELECT id FROM cash_sessions ORDER BY id DESC LIMIT 1").get();
+              const sesId = existingPay?.cash_session_id || fallbackSes?.id || null;
+              const payMethod = existingPay?.payment_method || 'CASH';
+
+              const saleSubtotal = saleItems.reduce((sum, it) => {
+                const qty = Number(it.quantity) || 1;
+                const unitP = Number(it.sale_price !== null && it.sale_price !== undefined ? it.sale_price : it.rental_price) || 0;
+                return sum + (unitP * qty);
+              }, 0);
+
+              if (rentalItems.length > 0) {
+                // Mixed booking: extract sales into a linked sales record
+                const alreadyLinked = db.prepare("SELECT id FROM sales WHERE booking_id = ?").get(bId);
+                if (!alreadyLinked) {
+                  const saleNum = `SALE-${b.booking_number || bId}`;
+                  const salePaid = Math.min(saleSubtotal, Number(b.paid_amount) || 0);
+                  const sRes = db.prepare(`
+                    INSERT INTO sales (sale_number, customer_id, subtotal, discount, tax, total_amount, paid_amount, change_amount, payment_method, cash_session_id, booking_id, created_at)
+                    VALUES (?, ?, ?, 0, 0, ?, ?, 0, ?, ?, ?, ?)
+                  `).run(saleNum, b.customer_id, saleSubtotal, saleSubtotal, salePaid, payMethod, sesId, bId, b.created_at);
+                  const saleId = sRes.lastInsertRowid;
+
+                  for (const si of saleItems) {
+                    const qty = Number(si.quantity) || 1;
+                    const unitP = Number(si.sale_price !== null && si.sale_price !== undefined ? si.sale_price : si.rental_price) || 0;
+                    db.prepare(`
+                      INSERT INTO sale_items (sale_id, product_variant_id, suit_unit_id, quantity, unit_price, discount, total_price, booking_id)
+                      VALUES (?, ?, ?, ?, ?, 0, ?, ?)
+                    `).run(saleId, si.product_variant_id || null, si.suit_unit_id || null, qty, unitP, unitP * qty, bId);
+                  }
+
+                  const invNum = `INV-S-MIG-${bId}`;
+                  db.prepare(`
+                    INSERT OR IGNORE INTO invoices (invoice_number, invoice_type, reference_id, customer_id, subtotal, discount, total, paid, due, created_at)
+                    VALUES (?, 'SALE', ?, ?, ?, 0, ?, ?, ?, ?)
+                  `).run(invNum, saleId, b.customer_id, saleSubtotal, saleSubtotal, salePaid, Math.max(0, saleSubtotal - salePaid), b.created_at);
+
+                  const rentalSubtotal = rentalItems.reduce((sum, it) => sum + (Number(it.rental_price) || 0), 0);
+                  const rentalDiscount = Math.min(rentalSubtotal, Number(b.discount_amount) || 0);
+                  const rentalFinal = Math.max(0, rentalSubtotal - rentalDiscount);
+                  const rentalPaid = Math.max(0, (Number(b.paid_amount) || 0) - salePaid);
+                  db.prepare(`
+                    UPDATE bookings
+                    SET total_rental_amount = ?, discount_amount = ?, final_amount = ?, paid_amount = ?
+                    WHERE id = ?
+                  `).run(rentalSubtotal, rentalDiscount, rentalFinal, rentalPaid, bId);
+                }
+                db.prepare("DELETE FROM booking_items WHERE booking_id = ? AND is_sale = 1").run(bId);
+              } else {
+                // Sale-only booking: convert to pure sales record and remove booking record
+                const saleNum = `SALE-${b.booking_number || bId}`;
+                const saleDiscount = Math.min(saleSubtotal, Number(b.discount_amount) || 0);
+                const saleFinal = Math.max(0, saleSubtotal - saleDiscount);
+                const salePaid = Math.min(saleFinal, Number(b.paid_amount) || 0);
+                const sRes = db.prepare(`
+                  INSERT INTO sales (sale_number, customer_id, subtotal, discount, tax, total_amount, paid_amount, change_amount, payment_method, cash_session_id, booking_id, created_at)
+                  VALUES (?, ?, ?, ?, 0, ?, ?, 0, ?, ?, NULL, ?)
+                `).run(saleNum, b.customer_id, saleSubtotal, saleDiscount, saleFinal, salePaid, payMethod, sesId, b.created_at);
+                const saleId = sRes.lastInsertRowid;
+
+                for (const si of saleItems) {
+                  const qty = Number(si.quantity) || 1;
+                  const unitP = Number(si.sale_price !== null && si.sale_price !== undefined ? si.sale_price : si.rental_price) || 0;
+                  db.prepare(`
+                    INSERT INTO sale_items (sale_id, product_variant_id, suit_unit_id, quantity, unit_price, discount, total_price, booking_id)
+                    VALUES (?, ?, ?, ?, ?, 0, ?, NULL)
+                  `).run(saleId, si.product_variant_id || null, si.suit_unit_id || null, qty, unitP, unitP * qty);
+                }
+
+                const invNum = `INV-S-MIG-${bId}`;
+                db.prepare(`
+                  INSERT OR IGNORE INTO invoices (invoice_number, invoice_type, reference_id, customer_id, subtotal, discount, total, paid, due, created_at)
+                  VALUES (?, 'SALE', ?, ?, ?, ?, ?, ?, ?, ?)
+                `).run(invNum, saleId, b.customer_id, saleSubtotal, saleDiscount, saleFinal, salePaid, Math.max(0, saleFinal - salePaid), b.created_at);
+
+                db.prepare("UPDATE payments SET reference_type = 'SALE', reference_id = ?, payment_type = 'SALE' WHERE reference_type = 'BOOKING' AND reference_id = ?").run(saleId, bId);
+                db.prepare("UPDATE cash_transactions SET reference_type = 'SALE', reference_id = ?, category = 'SALE', operation_type = 'SALE' WHERE reference_type = 'BOOKING' AND reference_id = ?").run(saleId, bId);
+                db.prepare("DELETE FROM tasks WHERE booking_id = ?").run(bId);
+                db.prepare("DELETE FROM rental_contracts WHERE booking_id = ?").run(bId);
+                db.prepare("DELETE FROM booking_status_history WHERE booking_id = ?").run(bId);
+                db.prepare("DELETE FROM booking_items WHERE booking_id = ?").run(bId);
+                db.prepare("DELETE FROM bookings WHERE id = ?").run(bId);
+              }
+            }
+            db.exec('COMMIT');
+            logger.info(`Migrated ${legacySaleBookings.length} legacy sale-in-booking record(s) into sales ledger.`);
+          } catch (migErr) {
+            db.exec('ROLLBACK');
+            logger.warn(`Non-fatal error migrating legacy sale bookings: ${migErr.message}`);
+          }
         }
       } catch (alterErr) {
         logger.warn(`Non-fatal error updating schema: ${alterErr.message}`);

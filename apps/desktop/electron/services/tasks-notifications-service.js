@@ -1,6 +1,7 @@
 const { dbConnection } = require('../database/connection');
 const { TransactionHelper } = require('../database/transaction-helper');
 const { logger } = require('../logging/logger');
+const { toLocalDate, toLocalDateTime } = require('../utils/local-time');
 
 class TasksNotificationsService {
   constructor(dbConn = dbConnection) {
@@ -22,23 +23,25 @@ class TasksNotificationsService {
              c.name as customer_name,
              c.phone as customer_phone,
              u.unit_barcode,
-             m.name as suit_name,
+             COALESCE(m.name, up.name, 'قطعة') as suit_name,
              (SELECT MAX(created_at) FROM notification_logs nl 
               WHERE (nl.customer_id = c.id OR (c.phone IS NOT NULL AND nl.phone LIKE '%' || SUBSTR(REPLACE(REPLACE(c.phone, '+', ''), ' ', ''), -9)))
               AND nl.sent_status = 'SENT') as last_sent_at,
              (SELECT COUNT(*) FROM notification_logs nl 
               WHERE (nl.customer_id = c.id OR (c.phone IS NOT NULL AND nl.phone LIKE '%' || SUBSTR(REPLACE(REPLACE(c.phone, '+', ''), ' ', ''), -9)))
-              AND nl.sent_status = 'SENT' AND date(nl.created_at) = date('now')) as sent_today_count
+              AND nl.sent_status = 'SENT' AND date(nl.created_at) = date('now', 'localtime')) as sent_today_count
       FROM tasks t
       LEFT JOIN bookings b ON t.booking_id = b.id
       LEFT JOIN customers c ON b.customer_id = c.id
       LEFT JOIN suit_units u ON t.suit_unit_id = u.id
       LEFT JOIN suit_models m ON u.suit_model_id = m.id
+      LEFT JOIN product_variants upv ON u.product_variant_id = upv.id
+      LEFT JOIN products up ON upv.product_id = up.id
       WHERE 1=1
     `;
     const params = [];
 
-    const todayStr = new Date().toISOString().slice(0, 10);
+    const todayStr = toLocalDate();
 
     if (filter === 'TODAY') {
       sql += " AND date(t.due_date) = date(?) AND t.status != 'COMPLETED'";
@@ -131,7 +134,7 @@ class TasksNotificationsService {
     const db = this.dbConn.getDb();
     return TransactionHelper.runInTransaction(db, (tDb) => {
       let createdCount = 0;
-      const todayStr = new Date().toISOString().slice(0, 10);
+      const todayStr = toLocalDate();
 
       // 1. Fetch active bookings (CONFIRMED, PREPARED, DELIVERED)
       const activeBookings = tDb.prepare(`
@@ -185,7 +188,7 @@ class TasksNotificationsService {
         // D. Return Reminder Task (Due today or tomorrow)
         const tomorrowDate = new Date();
         tomorrowDate.setDate(tomorrowDate.getDate() + 1);
-        const tomorrowStr = tomorrowDate.toISOString().slice(0, 10);
+        const tomorrowStr = toLocalDate(tomorrowDate);
 
         if (['DELIVERED', 'CONFIRMED', 'PREPARED'].includes(b.status) && (b.return_due_date === todayStr || b.return_due_date === tomorrowStr)) {
           const hasReminder = existingTasksStmt.get(b.id, 'RETURN_REMINDER');
@@ -213,7 +216,7 @@ class TasksNotificationsService {
    * جلب المنتجات والبدل المستحقة للإرجاع والمتأخرة
    */
   getReturnsDue() {
-    const todayStr = new Date().toISOString().slice(0, 10);
+    const todayStr = toLocalDate();
     const sql = `
       SELECT b.id as booking_id,
              b.booking_number,
@@ -226,10 +229,12 @@ class TasksNotificationsService {
              c.id as customer_id,
              c.name as customer_name,
              c.phone as customer_phone,
-             (SELECT GROUP_CONCAT(COALESCE(m.name, 'بدلة') || ' (' || COALESCE(s.name, '-') || ') [' || COALESCE(u.unit_barcode, '-') || ']')
+             (SELECT GROUP_CONCAT(COALESCE(m.name, up.name, 'بدلة') || ' (' || COALESCE(s.name, '-') || ') [' || COALESCE(u.unit_barcode, '-') || ']')
               FROM booking_items bi
               LEFT JOIN suit_units u ON bi.suit_unit_id = u.id
               LEFT JOIN suit_models m ON u.suit_model_id = m.id
+              LEFT JOIN product_variants upv ON u.product_variant_id = upv.id
+              LEFT JOIN products up ON upv.product_id = up.id
               LEFT JOIN sizes s ON u.size_id = s.id
               WHERE bi.booking_id = b.id) as items_summary,
              CAST(ROUND(julianday(date(?)) - julianday(date(b.return_due_date))) AS INTEGER) as days_overdue,
@@ -261,7 +266,7 @@ class TasksNotificationsService {
   }
 
   getPickupsDueToday() {
-    const todayStr = new Date().toISOString().slice(0, 10);
+    const todayStr = toLocalDate();
     const sql = `
       SELECT b.id as booking_id,
              b.booking_number,
@@ -273,10 +278,12 @@ class TasksNotificationsService {
              c.id as customer_id,
              c.name as customer_name,
              c.phone as customer_phone,
-             (SELECT GROUP_CONCAT(COALESCE(m.name, 'بدلة') || ' (' || COALESCE(s.name, '-') || ')')
+             (SELECT GROUP_CONCAT(COALESCE(m.name, up.name, 'بدلة') || ' (' || COALESCE(s.name, '-') || ')')
               FROM booking_items bi
               LEFT JOIN suit_units u ON bi.suit_unit_id = u.id
               LEFT JOIN suit_models m ON u.suit_model_id = m.id
+              LEFT JOIN product_variants upv ON u.product_variant_id = upv.id
+              LEFT JOIN products up ON upv.product_id = up.id
               LEFT JOIN sizes s ON u.size_id = s.id
               WHERE bi.booking_id = b.id) as items_summary,
              (SELECT COUNT(*) FROM notification_logs nl 
@@ -296,7 +303,7 @@ class TasksNotificationsService {
   // =========================================================================
 
   getAlerts() {
-    const todayStr = new Date().toISOString().slice(0, 10);
+    const todayStr = toLocalDate();
 
     // 1. Overdue Bookings Count
     const overdueCount = this.dbConn.get(`
@@ -394,12 +401,12 @@ class TasksNotificationsService {
           id INTEGER PRIMARY KEY AUTOINCREMENT,
           reference_type TEXT,
           reference_id TEXT,
-          created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+          created_at DATETIME DEFAULT (datetime('now', 'localtime'))
         );
         CREATE INDEX IF NOT EXISTS idx_dismissed_ref ON dismissed_notifications(reference_type, reference_id);
       `);
 
-      const todayStr = new Date().toISOString().slice(0, 10);
+      const todayStr = toLocalDate();
 
       // 1. مزامنة البدل المتأخرة عن الإرجاع
       const overdueBookings = this.dbConn.all(`
@@ -484,7 +491,7 @@ class TasksNotificationsService {
       is_read: 0,
       reference_type,
       reference_id,
-      created_at: new Date().toISOString()
+      created_at: toLocalDateTime()
     };
   }
 
@@ -528,6 +535,271 @@ class TasksNotificationsService {
   // 3. WHATSAPP TEMPLATES & CLICK-TO-CHAT ENGINE (محرك رسائل الواتساب)
   // =========================================================================
 
+  /**
+   * بناء كل متغيرات القوالب من بيانات الحجز/البيع/العميل في قاعدة البيانات.
+   * يضمن أن أي placeholder مثل {return_date} أو {items} يُستبدل دائماً بقيمة حقيقية.
+   */
+  buildWhatsAppParams({ booking_id = null, sale_id = null, customer_id = null } = {}) {
+    const params = {};
+    const todayStr = toLocalDate();
+    try {
+      if (booking_id) {
+        const b = this.dbConn.get(`
+          SELECT b.id, b.booking_number, b.customer_id, b.pickup_date, b.return_due_date,
+                 b.final_amount, b.paid_amount, b.total_rental_amount, b.discount_amount,
+                 b.total_deposit_amount, b.deposit_paid,
+                 c.name as customer_name, c.phone as customer_phone
+          FROM bookings b
+          LEFT JOIN customers c ON c.id = b.customer_id
+          WHERE b.id = ?
+        `, [booking_id]);
+
+        if (b) {
+          const finalAmount = Number(b.final_amount) || 0;
+          const paidAmount = Number(b.paid_amount) || 0;
+          const returnDue = b.return_due_date || '';
+          let daysLate = 0;
+          if (returnDue) {
+            const diff = Math.round((new Date(todayStr + 'T00:00:00') - new Date(String(returnDue).slice(0, 10) + 'T00:00:00')) / 86400000);
+            daysLate = Math.max(0, diff);
+          }
+
+          Object.assign(params, {
+            customer_id: b.customer_id || customer_id || null,
+            customer_name: b.customer_name || '',
+            customer_phone: b.customer_phone || '',
+            booking_number: b.booking_number || '',
+            pickup_date: b.pickup_date || '',
+            return_due_date: returnDue,
+            return_date: returnDue,
+            event_date: returnDue || todayStr,
+            date: returnDue || todayStr,
+            days_late: daysLate,
+            daysLate,
+            final_amount: finalAmount,
+            paid_amount: paidAmount,
+            remaining: Math.max(0, finalAmount - paidAmount),
+            deposit: Number(b.total_deposit_amount) || 0,
+            deposit_paid: Number(b.deposit_paid) || 0,
+            amount: finalAmount
+          });
+
+          // الأصناف المؤجرة + أصناف البيع المرحّلة داخل الحجز — كل صنف في سطر
+          const bItems = this.dbConn.all(`
+            SELECT bi.item_type, bi.is_sale, bi.quantity,
+                   COALESCE(m.name, up.name, p.name, bi.item_type, 'صنف') as model_name,
+                   COALESCE(s.name, ps.name, ups.name, '') as size_name,
+                   COALESCE(col.name, pcol.name, '') as color_name
+            FROM booking_items bi
+            LEFT JOIN suit_units u ON bi.suit_unit_id = u.id
+            LEFT JOIN suit_models m ON u.suit_model_id = m.id
+            LEFT JOIN sizes s ON u.size_id = s.id
+            LEFT JOIN colors col ON COALESCE(u.color_id, m.color_id) = col.id
+            LEFT JOIN product_variants upv ON u.product_variant_id = upv.id
+            LEFT JOIN products up ON upv.product_id = up.id
+            LEFT JOIN sizes ups ON upv.size_id = ups.id
+            LEFT JOIN product_variants pv ON bi.product_variant_id = pv.id
+            LEFT JOIN products p ON pv.product_id = p.id
+            LEFT JOIN sizes ps ON pv.size_id = ps.id
+            LEFT JOIN colors pcol ON pv.color_id = pcol.id
+            WHERE bi.booking_id = ?
+          `, [booking_id]);
+
+          const itemLabel = (it) => {
+            const name = String(it.model_name || 'صنف').trim();
+            let size = String(it.size_name || '').trim();
+            const color = String(it.color_name || '').trim();
+            const parts = [name];
+            if (size && size !== '—' && size !== '-') {
+              if (!size.startsWith('مقاس')) size = `مقاس ${size}`;
+              parts.push(size);
+            }
+            if (color && color !== '—' && color !== '-') parts.push(color);
+            return parts.join(' - ');
+          };
+
+          const rentalLines = (bItems || []).filter(it => !Number(it.is_sale)).map(it => `• إيجار: ${itemLabel(it)}`);
+          const stagedSaleLines = (bItems || []).filter(it => Number(it.is_sale)).map(it => {
+            const qty = Number(it.quantity) || 1;
+            return `• بيع: ${itemLabel(it)}${qty > 1 ? ` (×${qty})` : ''}`;
+          });
+
+          // الفاتورة المدمجة مع الحجز (بيع مستقل مرتبط)
+          const saleRow = this.dbConn.get(`SELECT * FROM sales WHERE booking_id = ? LIMIT 1`, [booking_id]);
+          let linkedSaleLines = [];
+          let saleSubtotal = 0, saleDiscount = 0, saleTotalAmt = 0, salePaidAmt = 0;
+          if (saleRow) {
+            params.sale_number = saleRow.sale_number || '';
+            params.invoice_number = saleRow.sale_number || '';
+            saleSubtotal = Number(saleRow.subtotal) || 0;
+            saleDiscount = Number(saleRow.discount) || 0;
+            saleTotalAmt = Number(saleRow.total_amount) || 0;
+            salePaidAmt = Number(saleRow.paid_amount) || 0;
+            params.sale_total = saleTotalAmt;
+            params.sale_remaining = Math.max(0, saleTotalAmt - salePaidAmt);
+
+            const saleItems = this.dbConn.all(`
+              SELECT si.quantity,
+                     COALESCE(p.name, up.name, m.name, 'صنف بيع') as model_name,
+                     COALESCE(s.name, su_s.name, ups.name, '') as size_name,
+                     COALESCE(col.name, su_col.name, '') as color_name
+              FROM sale_items si
+              LEFT JOIN product_variants pv ON si.product_variant_id = pv.id
+              LEFT JOIN products p ON pv.product_id = p.id
+              LEFT JOIN sizes s ON pv.size_id = s.id
+              LEFT JOIN colors col ON pv.color_id = col.id
+              LEFT JOIN suit_units u ON si.suit_unit_id = u.id
+              LEFT JOIN suit_models m ON u.suit_model_id = m.id
+              LEFT JOIN product_variants upv ON u.product_variant_id = upv.id
+              LEFT JOIN products up ON upv.product_id = up.id
+              LEFT JOIN sizes ups ON upv.size_id = ups.id
+              LEFT JOIN sizes su_s ON u.size_id = su_s.id
+              LEFT JOIN colors su_col ON COALESCE(u.color_id, m.color_id, upv.color_id) = su_col.id
+              WHERE si.sale_id = ?
+            `, [saleRow.id]);
+            linkedSaleLines = (saleItems || []).map(it => {
+              const qty = Number(it.quantity) || 1;
+              return `• بيع: ${itemLabel(it)}${qty > 1 ? ` (×${qty})` : ''}`;
+            });
+          }
+
+          const saleLines = linkedSaleLines.length ? linkedSaleLines : stagedSaleLines;
+          params.rental_items = rentalLines.join('\n');
+          params.sale_items = saleLines.join('\n');
+          params.items = [...rentalLines, ...saleLines].join('\n');
+
+          // ملخص مالي موحّد كالفاتورة: إجمالي قبل الخصم / خصم / صافي / مدفوع / باقي
+          const rentalSubtotal = Number(b.total_rental_amount) || 0;
+          const rentalDiscount = Number(b.discount_amount) || 0;
+          const netTotal = finalAmount + saleTotalAmt;
+          const totalPaid = paidAmount + salePaidAmt;
+          params.rental_total = finalAmount;
+          params.subtotal = rentalSubtotal + saleSubtotal;
+          params.discount = rentalDiscount + saleDiscount;
+          params.final_amount = netTotal;
+          params.paid_amount = totalPaid;
+          params.remaining = Math.max(0, netTotal - totalPaid);
+          params.amount = netTotal;
+        }
+      } else if (sale_id) {
+        const s = this.dbConn.get(`
+          SELECT s.id, s.sale_number, s.customer_id, s.booking_id,
+                 s.subtotal, s.discount, s.total_amount, s.paid_amount,
+                 c.name as customer_name, c.phone as customer_phone
+          FROM sales s
+          LEFT JOIN customers c ON c.id = s.customer_id
+          WHERE s.id = ?
+        `, [sale_id]);
+        if (s) {
+          const total = Number(s.total_amount) || 0;
+          const paid = Number(s.paid_amount) || 0;
+          const saleItems = this.dbConn.all(`
+            SELECT si.quantity,
+                   COALESCE(p.name, up.name, m.name, 'صنف بيع') as model_name,
+                   COALESCE(s.name, su_s.name, ups.name, '') as size_name,
+                   COALESCE(col.name, su_col.name, '') as color_name
+            FROM sale_items si
+            LEFT JOIN product_variants pv ON si.product_variant_id = pv.id
+            LEFT JOIN products p ON pv.product_id = p.id
+            LEFT JOIN sizes s ON pv.size_id = s.id
+            LEFT JOIN colors col ON pv.color_id = col.id
+            LEFT JOIN suit_units u ON si.suit_unit_id = u.id
+            LEFT JOIN suit_models m ON u.suit_model_id = m.id
+            LEFT JOIN product_variants upv ON u.product_variant_id = upv.id
+            LEFT JOIN products up ON upv.product_id = up.id
+            LEFT JOIN sizes ups ON upv.size_id = ups.id
+            LEFT JOIN sizes su_s ON u.size_id = su_s.id
+            LEFT JOIN colors su_col ON COALESCE(u.color_id, m.color_id, upv.color_id) = su_col.id
+            WHERE si.sale_id = ?
+          `, [sale_id]);
+
+          const itemLabel = (it) => {
+            const name = String(it.model_name || 'صنف').trim();
+            let size = String(it.size_name || '').trim();
+            const color = String(it.color_name || '').trim();
+            const parts = [name];
+            if (size && size !== '—' && size !== '-') {
+              if (!size.startsWith('مقاس')) size = `مقاس ${size}`;
+              parts.push(size);
+            }
+            if (color && color !== '—' && color !== '-') parts.push(color);
+            return parts.join(' - ');
+          };
+          const saleLines = (saleItems || []).map(it => {
+            const qty = Number(it.quantity) || 1;
+            return `• بيع: ${itemLabel(it)}${qty > 1 ? ` (×${qty})` : ''}`;
+          });
+
+          Object.assign(params, {
+            customer_id: s.customer_id || customer_id || null,
+            customer_name: s.customer_name || '',
+            customer_phone: s.customer_phone || '',
+            sale_number: s.sale_number || '',
+            invoice_number: s.sale_number || '',
+            sale_total: total,
+            sale_remaining: Math.max(0, total - paid),
+            subtotal: Number(s.subtotal) || total,
+            discount: Number(s.discount) || 0,
+            amount: total,
+            final_amount: total,
+            paid_amount: paid,
+            remaining: Math.max(0, total - paid),
+            date: todayStr,
+            pickup_date: todayStr,
+            sale_items: saleLines.join('\n'),
+            items: saleLines.join('\n')
+          });
+
+          // بيع مدمج مع حجز — أجلب بيانات الحجز أيضاً
+          if (s.booking_id) {
+            const bp = this.buildWhatsAppParams({ booking_id: s.booking_id });
+            for (const [k, v] of Object.entries(bp)) {
+              if (v !== undefined && v !== null && v !== '') params[k] = v;
+            }
+            params.sale_number = s.sale_number || params.sale_number || '';
+            params.invoice_number = s.sale_number || params.invoice_number || '';
+            params.sale_total = total;
+            params.sale_items = saleLines.join('\n');
+            params.items = [...(params.rental_items ? params.rental_items.split('\n').filter(Boolean) : []), ...saleLines].join('\n');
+          }
+        }
+      }
+
+      if (customer_id && !params.customer_name) {
+        const c = this.dbConn.get('SELECT name, phone FROM customers WHERE id = ?', [customer_id]);
+        if (c) {
+          params.customer_name = c.name || '';
+          params.customer_phone = c.phone || '';
+          params.customer_id = customer_id;
+        }
+      }
+    } catch (e) {
+      logger.warn(`buildWhatsAppParams failed: ${e.message}`);
+    }
+    return params;
+  }
+
+  /**
+   * استبدال متغيرات {placeholder} داخل نص قالب — أي متغير بلا قيمة يُحذف نهائياً
+   */
+  _renderWhatsAppText(template, params = {}) {
+    let msg = String(template || '');
+    const merged = { ...params };
+    // Aliases لضمان عمل كل الصيغ مهما كان القالب
+    if (merged.return_date === undefined) merged.return_date = merged.return_due_date ?? '';
+    if (merged.return_due_date === undefined) merged.return_due_date = merged.return_date ?? '';
+    if (merged.date === undefined) merged.date = merged.return_due_date || merged.pickup_date || toLocalDate();
+    if (merged.days_late === undefined) merged.days_late = merged.daysLate ?? 0;
+    if (!merged.customer_name) merged.customer_name = 'العميل العزيز';
+    if (merged.name === undefined) merged.name = merged.customer_name;
+
+    for (const [key, val] of Object.entries(merged)) {
+      if (val === undefined || val === null) continue;
+      msg = msg.replaceAll(`{${key}}`, String(val));
+    }
+    return msg.replace(/\{[a-zA-Z_][a-zA-Z0-9_]*\}/g, '');
+  }
+
   getWhatsAppTemplates(storeName = 'محمد السعيد') {
     let customTpls = {};
     try {
@@ -544,32 +816,32 @@ class TasksNotificationsService {
       BOOKING_CONFIRMATION: {
         key: 'BOOKING_CONFIRMATION',
         title: 'تأكيد الحجز الجديد',
-        template: customTpls.BOOKING_CONFIRMATION || `مرحباً {customer_name}، تم تأكيد حجزكم رقم #{booking_number} بنجاح لدى [${storeName}]. موعد الاستلام المقرر: {pickup_date} وموعد الإرجاع: {return_date}. يسعدنا خدمتكم!`
+        template: customTpls.BOOKING_CONFIRMATION || `مرحباً أستاذ {customer_name} 👔✨\nنتشرف بخدمتكم في محل [${storeName}]، ونفيدكم بتأكيد حجزكم بنجاح:\n\n📋 رقم الحجز: #{booking_number}\n📦 الأصناف:\n{items}\n📅 موعد الاستلام: {pickup_date}\n📅 موعد الإرجاع: {return_due_date}\n\n🧾 القيمة المالية:\n• الإجمالي قبل الخصم: {subtotal} ج.م\n• الخصم: {discount} ج.م\n• الصافي بعد الخصم: {final_amount} ج.م\n• المدفوع / العربون: {paid_amount} ج.م\n• الباقي المستحق: {remaining} ج.م\n• مبلغ التأمين المسترد: {deposit} ج.م\n\nنتمنى لكم مناسبة سعيدة وتألقاً مميزاً دائماً! 🌟`
       },
       PICKUP_HANDOVER: {
         key: 'PICKUP_HANDOVER',
         title: 'تسليم واستلام البدلة',
-        template: customTpls.PICKUP_HANDOVER || `مرحباً {customer_name}، تم تسليم حجزكم رقم #{booking_number} من [${storeName}]. نتمنى لكم مناسبة سعيدة وتألقاً رائعاً! موعد الإرجاع المحدد: {return_date}.`
+        template: customTpls.PICKUP_HANDOVER || `أهلاً بحضرتك أستاذ {customer_name} 🤝🤵\nتم تسليم البدلة وملحقاتها (ومشترياتكم إن وجدت) لحضرتكم بنجاح من محل [${storeName}].\n\n📦 الأصناف المستلمة:\n{items}\n\n🧾 القيمة المالية:\n• الإجمالي قبل الخصم: {subtotal} ج.م\n• الخصم: {discount} ج.م\n• الصافي: {final_amount} ج.م\n• المدفوع: {paid_amount} ج.م\n• الباقي: {remaining} ج.م\n\n📅 موعد إعادة البدلة: {return_due_date} — تأمين محفوظ: {deposit} ج.م (يُسترد بالكامل عند الإرجاع)\n\nنتمنى لك إطلالة متميزة ومناسبة سعيدة تليق بك! 🎉`
       },
       RETURN_REMINDER: {
         key: 'RETURN_REMINDER',
         title: 'تذكير بموعد إرجاع البدلة',
-        template: customTpls.RETURN_REMINDER || `مرحباً {customer_name}، نود تذكيركم بموعد إرجاع البدلة رقم #{booking_number} غداً {return_date} لمحل [${storeName}] لضمان استرداد كامل مبلغ التأمين (الأمانات). شكراً لتعاملكم معنا.`
+        template: customTpls.RETURN_REMINDER || `مرحباً أستاذ {customer_name} ⏰👔\nنود تذكيركم بموعد إعادة البدلة الخاصة بالحجز #{booking_number} والمحدد له تاريخ ({return_due_date}).\n\n📦 الأصناف المطلوب إرجاعها:\n{items}\n\n⚠️ نرجو الالتزام بالموعد المحدد تفادياً لغرامات التأخير وحرصاً على مواعيد الحجوزات التالية.\nشاكرين لحضرتك دوام التعاون والالتزام، ونسعد بزيارتك دائماً! 🤝`
       },
       POST_RETURN_THANKS: {
         key: 'POST_RETURN_THANKS',
         title: 'شكر وطلب تقييم بعد الإرجاع',
-        template: customTpls.POST_RETURN_THANKS || `شكراً لزيارتكم [${storeName}] {customer_name}! سعدنا جداً بخدمتكم في حجز رقم #{booking_number}، ويسعدنا دائماً مشاركتكم تقييمكم وتجربتكم معنا. نتطلع لرؤيتكم مجدداً في مناسباتكم القادمة!`
+        template: customTpls.POST_RETURN_THANKS || `شكراً جزيلاً لزيارتكم أستاذ {customer_name} 🌟\nتم استلام البدلة المرتجعة للحجز #{booking_number} ورد التأمين كاملاً.\n\n📦 الأصناف التي تم إرجاعها:\n{items}\n\nسعدنا بأن نكون جزءاً من مناسبتكم السعيدة، ونتطلع لتشريفكم لنا دائماً!\nدمتم بكامل الأناقة والتألق ✨👔`
       },
       READY_FOR_PICKUP: {
         key: 'READY_FOR_PICKUP',
         title: 'تنبيه جاهزية البدلة للاستلام',
-        template: customTpls.READY_FOR_PICKUP || `مرحباً {customer_name}، بدلتكم جاهزة ومكوية للاستلام اليوم في محل [${storeName}]. يرجى إحضار إيصال الحجز عند الحضور.`
+        template: customTpls.READY_FOR_PICKUP || `مرحباً {customer_name} 👔، نود إعلامك بأن البدلة وملحقاتها أصبحت جاهزة تماماً للاستلام اليوم ({pickup_date}) في محل [${storeName}].\n\n📦 الأصناف الجاهزة:\n{items}\n\nيرجى إحضار إيصال الحجز عند الحضور. نتشرف بزيارتك!`
       },
       OVERDUE_ALERT: {
         key: 'OVERDUE_ALERT',
         title: 'تنبيه عاجل لمتأخرات الإرجاع',
-        template: customTpls.OVERDUE_ALERT || `عاجل: مرحباً {customer_name}، نود تذكيركم بأن موعد إرجاع البدلة لمحل [${storeName}] قد تجاوز الوقت المحدد ({days_late} يوم تأخير). يرجى التوجه للمحل لتسليمها وتجنب زيادة غرامات التأخير اليومية.`
+        template: customTpls.OVERDUE_ALERT || `⚠️ تنبيه عاجل لتأخير الإرجاع | [${storeName}]\nأستاذ {customer_name} المحترم،\nنحيطكم علماً بأن موعد إرجاع البدلة للحجز #{booking_number} قد تجاوز التاريخ المحدد ({return_due_date}) بـ ({days_late}) يوم.\n\n📦 الأصناف المتأخرة:\n{items}\n\nيرجى التكرم بتسليم البدلة فوراً تفادياً لاحتساب غرامات التأخير اليومية.\nشاكرين تفهمكم وتعاونكم السريع.`
       },
       FITTING_REMINDER: {
         key: 'FITTING_REMINDER',
@@ -579,7 +851,7 @@ class TasksNotificationsService {
       INVOICE_THANKS: {
         key: 'INVOICE_THANKS',
         title: 'إيصال الفاتورة وشكر العميل',
-        template: customTpls.INVOICE_THANKS || `شكراً لاختياركم [${storeName}]! تم إصدار فاتورتكم رقم {invoice_number} بإجمالي {amount} ج.م. نتمنى لكم مناسبة سعيدة وتألق دائم!`
+        template: customTpls.INVOICE_THANKS || `شكراً لاختياركم [${storeName}] {customer_name}! تم إصدار فاتورتكم رقم {invoice_number} بإجمالي {amount} ج.م.\n\n🧾 الأصناف:\n{items}\n\nنتمنى لكم مناسبة سعيدة وتألق دائم!`
       }
     };
   }
@@ -632,6 +904,27 @@ class TasksNotificationsService {
     const returns = this.getReturnsDue();
     const storeProfile = settingsService.getStoreProfile();
     const storeName = storeProfile.storeName || 'محل البدل';
+    const templates = this.getWhatsAppTemplates(storeName);
+
+    const renderAuto = (tplKey, fallbackText, row) => {
+      const built = this.buildWhatsAppParams({ booking_id: row.booking_id, customer_id: row.customer_id });
+      const merged = {
+        store_name: storeName,
+        ...built,
+        customer_name: row.customer_name || built.customer_name || '',
+        customer_phone: row.customer_phone || built.customer_phone || '',
+        booking_number: row.booking_number || built.booking_number || '',
+        pickup_date: row.pickup_date || built.pickup_date || '',
+        return_due_date: row.return_due_date || built.return_due_date || '',
+        return_date: row.return_due_date || built.return_due_date || '',
+        days_late: row.days_overdue ?? built.days_late ?? 0,
+        deposit: row.total_deposit_amount ?? built.deposit ?? 0,
+        deposit_paid: row.deposit_paid ?? built.deposit_paid ?? 0,
+        final_amount: row.final_amount ?? built.final_amount ?? 0
+      };
+      const rendered = this._renderWhatsAppText(templates[tplKey]?.template || fallbackText, merged).trim();
+      return rendered || fallbackText;
+    };
 
     let sentCount = 0;
     let skippedCount = 0;
@@ -650,12 +943,14 @@ class TasksNotificationsService {
 
       // 1. تنبيه المتأخرات
       if (r.is_overdue && waSettings.autoSendOverdue) {
-        message = `عاجل: مرحباً ${r.customer_name}، نود تذكيركم بأن موعد إرجاع البدلة (حجز #${r.booking_number}) لمحل [${storeName}] قد تجاوز الموعد المحدد (${r.days_overdue} يوم تأخير). يرجى التوجه للمحل لتسليمها وتجنب زيادة غرامات التأخير. شكراً لتعاونكم!`;
+        const fallback = `عاجل: مرحباً ${r.customer_name}، نود تذكيركم بأن موعد إرجاع البدلة (حجز #${r.booking_number}) لمحل [${storeName}] قد تجاوز الموعد المحدد (${r.days_overdue} يوم تأخير). يرجى التوجه للمحل لتسليمها وتجنب زيادة غرامات التأخير. شكراً لتعاونكم!`;
+        message = renderAuto('OVERDUE_ALERT', fallback, r);
       }
       // 2. تذكير بموعد الإرجاع (اليوم أو غداً)
       else if ((r.is_today || r.days_overdue === -1) && waSettings.autoSendReturns) {
         const whenText = r.is_today ? 'اليوم' : 'غداً';
-        message = `مرحباً ${r.customer_name}، نود تذكيركم بموعد إرجاع البدلة (حجز #${r.booking_number}) لمحل [${storeName}] ${whenText} بتاريخ ${r.return_due_date} لضمان استرداد كامل مبلغ التأمين (الأمانات). نسعد بخدمتكم دائماً!`;
+        const fallback = `مرحباً ${r.customer_name}، نود تذكيركم بموعد إرجاع البدلة (حجز #${r.booking_number}) لمحل [${storeName}] ${whenText} بتاريخ ${r.return_due_date} لضمان استرداد كامل مبلغ التأمين (الأمانات). نسعد بخدمتكم دائماً!`;
+        message = renderAuto('RETURN_REMINDER', fallback, r);
       }
 
       if (message) {
@@ -686,7 +981,8 @@ class TasksNotificationsService {
           continue;
         }
 
-        const pickupMsg = `مرحباً ${p.customer_name}، نود تذكيركم بأن موعد استلام بدلتكم (حجز #${p.booking_number}) لمحل [${storeName}] هو اليوم (${p.pickup_date})! البدلة جاهزة ومجهزة بانتظار تشريفكم. نسعد بخدمتكم دائماً! 🎉`;
+        const pickupFallback = `مرحباً ${p.customer_name}، نود تذكيركم بأن موعد استلام بدلتكم (حجز #${p.booking_number}) لمحل [${storeName}] هو اليوم (${p.pickup_date})! البدلة جاهزة ومجهزة بانتظار تشريفكم. نسعد بخدمتكم دائماً! 🎉`;
+        const pickupMsg = renderAuto('READY_FOR_PICKUP', pickupFallback, { ...p, days_overdue: 0 });
         try {
           logger.info(`Auto-sending WhatsApp pickup reminder to ${p.customer_name} (${p.customer_phone})...`);
           await whatsappDirectService.sendMessage({
@@ -716,7 +1012,7 @@ class TasksNotificationsService {
   /**
    * تطبيع رقم الهاتف المصري (01xxxxxxxxx -> 201xxxxxxxxx) وتوليد رابط Click-to-Chat
    */
-  generateWhatsAppLink({ customer_id = null, phone, template_key, params = {} }) {
+  generateWhatsAppLink({ customer_id = null, phone, template_key, params = {}, booking_id = null, sale_id = null }) {
     if (!phone) throw new Error('رقم هاتف العميل مطلوب.');
 
     // 1. Normalize Egyptian Phone
@@ -727,16 +1023,19 @@ class TasksNotificationsService {
       cleanPhone = `20${cleanPhone}`;
     }
 
-    // 2. Render Template
+    // 2. Build rich params from DB (booking/sale/customer) — explicit params override
+    const builtParams = this.buildWhatsAppParams({ booking_id, sale_id, customer_id: customer_id || params.customer_id || null });
+    const mergedParams = { ...builtParams, ...params };
+    if (!customer_id && builtParams.customer_id) customer_id = builtParams.customer_id;
+
+    // 3. Render Template (custom_message = النص النهائي الجاهز يُرسل كما هو)
     const templates = this.getWhatsAppTemplates();
     const tplObj = templates[template_key] || {
       template: params.custom_message || 'مرحباً بكم من محل mohamed saed.'
     };
 
-    let renderedText = tplObj.template;
-    for (const [key, val] of Object.entries(params)) {
-      renderedText = renderedText.replaceAll(`{${key}}`, String(val));
-    }
+    const sourceText = params.custom_message || tplObj.template;
+    const renderedText = this._renderWhatsAppText(sourceText, mergedParams);
 
     // 3. Generate Link
     const encoded = encodeURIComponent(renderedText);

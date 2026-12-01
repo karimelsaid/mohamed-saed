@@ -3,6 +3,7 @@ const { TransactionHelper } = require('../database/transaction-helper');
 const { FinanceRepository } = require('../database/repositories/finance-repo');
 const { InventoryEngineService } = require('./inventory-engine-service');
 const { logger } = require('../logging/logger');
+const { toLocalDateCompact } = require('../utils/local-time');
 
 class PosSalesService {
   constructor(dbConn = dbConnection, inventorySvc = null, financeRepo = null) {
@@ -68,7 +69,14 @@ class PosSalesService {
       JOIN categories c ON p.category_id = c.id
       LEFT JOIN sizes s ON pv.size_id = s.id
       LEFT JOIN colors col ON pv.color_id = col.id
-      LEFT JOIN stock_balances b ON b.product_variant_id = pv.id AND b.warehouse_id = 1
+      LEFT JOIN (
+        SELECT product_variant_id,
+               SUM(COALESCE(quantity_on_hand, 0)) as quantity_on_hand,
+               SUM(COALESCE(quantity_reserved, 0)) as quantity_reserved,
+               MIN(warehouse_id) as warehouse_id
+        FROM stock_balances
+        GROUP BY product_variant_id
+      ) b ON b.product_variant_id = pv.id
       WHERE p.is_active = 1 AND pv.is_active = 1
         AND COALESCE(c.operation_type, 'RENTAL') = 'SALE'
     `;
@@ -93,27 +101,29 @@ class PosSalesService {
       SELECT u.id as suit_unit_id,
              m.id as model_id,
              m.code as model_code,
-             m.name as model_name,
+             COALESCE(m.name, pr.name, 'قطعة') as model_name,
              c.name as category_name,
              c.type as category_type,
              s.name as size_name,
              col.name as color_name,
              u.unit_barcode as barcode,
              u.unit_barcode as sku,
-             COALESCE(NULLIF(u.sale_price, 0), NULLIF(m.sale_price, 0), u.rental_price * 2, m.rental_price * 2, u.rental_price, m.rental_price, 0) as unit_price,
+             COALESCE(NULLIF(u.sale_price, 0), NULLIF(m.sale_price, 0), NULLIF(u.rental_price, 0) * 2, NULLIF(m.rental_price, 0) * 2, u.rental_price, m.rental_price, upv.sale_price, pr.sale_price, 0) as unit_price,
              1 as quantity_on_hand,
              0 as quantity_reserved,
              1 as available_quantity,
              u.warehouse_id,
              'SUIT_UNIT' as item_type
       FROM suit_units u
-      JOIN suit_models m ON u.suit_model_id = m.id
-      JOIN categories c ON m.category_id = c.id
+      LEFT JOIN suit_models m ON u.suit_model_id = m.id
+      LEFT JOIN product_variants upv ON u.product_variant_id = upv.id
+      LEFT JOIN products pr ON upv.product_id = pr.id
+      JOIN categories c ON COALESCE(m.category_id, pr.category_id) = c.id
       LEFT JOIN sizes s ON u.size_id = s.id
-      LEFT JOIN colors col ON m.color_id = col.id
+      LEFT JOIN colors col ON COALESCE(u.color_id, m.color_id, upv.color_id) = col.id
       WHERE u.status = 'AVAILABLE'
         AND COALESCE(c.operation_type, 'RENTAL') = 'SALE'
-        AND (COALESCE(u.sale_price, m.sale_price, 0) > 0 OR COALESCE(u.rental_price, m.rental_price, 0) > 0)
+        AND (COALESCE(u.sale_price, m.sale_price, upv.sale_price, pr.sale_price, 0) > 0 OR COALESCE(u.rental_price, m.rental_price, upv.rental_price, pr.rental_price, 0) > 0)
     `;
     const suitParams = [];
     if (!isAll) {
@@ -160,7 +170,14 @@ class PosSalesService {
       JOIN categories c ON p.category_id = c.id
       LEFT JOIN sizes s ON pv.size_id = s.id
       LEFT JOIN colors col ON pv.color_id = col.id
-      LEFT JOIN stock_balances b ON b.product_variant_id = pv.id AND b.warehouse_id = 1
+      LEFT JOIN (
+        SELECT product_variant_id,
+               SUM(COALESCE(quantity_on_hand, 0)) as quantity_on_hand,
+               SUM(COALESCE(quantity_reserved, 0)) as quantity_reserved,
+               MIN(warehouse_id) as warehouse_id
+        FROM stock_balances
+        GROUP BY product_variant_id
+      ) b ON b.product_variant_id = pv.id
       WHERE (pv.barcode = ? OR pv.sku = ? OR p.code = ?)
         AND p.is_active = 1 AND pv.is_active = 1
         AND COALESCE(c.operation_type, 'RENTAL') = 'SALE'
@@ -174,24 +191,26 @@ class PosSalesService {
       SELECT u.id as suit_unit_id,
              m.id as model_id,
              m.code as model_code,
-             m.name as model_name,
+             COALESCE(m.name, pr.name, 'قطعة') as model_name,
              c.name as category_name,
              c.type as category_type,
              s.name as size_name,
              col.name as color_name,
              u.unit_barcode as barcode,
              u.unit_barcode as sku,
-             COALESCE(NULLIF(m.sale_price, 0), m.rental_price * 2, m.rental_price, 0) as unit_price,
+             COALESCE(NULLIF(u.sale_price, 0), NULLIF(m.sale_price, 0), NULLIF(upv.sale_price, 0), NULLIF(pr.sale_price, 0), u.rental_price, m.rental_price, 0) as unit_price,
              1 as quantity_on_hand,
              (CASE WHEN u.status = 'AVAILABLE' THEN 1 ELSE 0 END) as available_quantity,
              u.warehouse_id,
              u.status,
              'SUIT_UNIT' as item_type
       FROM suit_units u
-      JOIN suit_models m ON u.suit_model_id = m.id
-      JOIN categories c ON m.category_id = c.id
+      LEFT JOIN suit_models m ON u.suit_model_id = m.id
+      LEFT JOIN product_variants upv ON u.product_variant_id = upv.id
+      LEFT JOIN products pr ON upv.product_id = pr.id
+      JOIN categories c ON COALESCE(m.category_id, pr.category_id) = c.id
       LEFT JOIN sizes s ON u.size_id = s.id
-      LEFT JOIN colors col ON m.color_id = col.id
+      LEFT JOIN colors col ON COALESCE(u.color_id, m.color_id, upv.color_id) = col.id
       WHERE u.unit_barcode = ?
         AND COALESCE(c.operation_type, 'RENTAL') = 'SALE'
       LIMIT 1
@@ -257,14 +276,26 @@ class PosSalesService {
 
           // Check stock balance
           let bal = tDb.prepare(`
-            SELECT quantity_on_hand, quantity_reserved
+            SELECT warehouse_id, quantity_on_hand, quantity_reserved
             FROM stock_balances
             WHERE warehouse_id = ? AND product_variant_id = ?
           `).get(warehouse_id, item.product_variant_id);
 
+          // If not available in default warehouse, check if any warehouse has available stock
+          if (!bal || (bal.quantity_on_hand - bal.quantity_reserved) < qty) {
+            const anyBal = tDb.prepare(`
+              SELECT warehouse_id, quantity_on_hand, quantity_reserved
+              FROM stock_balances
+              WHERE product_variant_id = ? AND (quantity_on_hand - quantity_reserved) >= ?
+              ORDER BY (quantity_on_hand - quantity_reserved) DESC LIMIT 1
+            `).get(item.product_variant_id, qty);
+            if (anyBal) bal = anyBal;
+          }
+
           const onHand = bal ? bal.quantity_on_hand : 0;
           const reserved = bal ? bal.quantity_reserved : 0;
           const available = onHand - reserved;
+          const targetWh = bal ? bal.warehouse_id : warehouse_id;
 
           if (available < qty) {
             throw new Error(`عجز في المخزون: لا توجد كمية كافية للبيع. الرصيد المتاح [${available}] والمطلوب [${qty}]. يمنع الرصيد السالب.`);
@@ -277,6 +308,7 @@ class PosSalesService {
 
           validatedItems.push({
             product_variant_id: item.product_variant_id,
+            warehouse_id: targetWh,
             suit_unit_id: null,
             quantity: qty,
             unit_price: unitPrice,
@@ -288,8 +320,10 @@ class PosSalesService {
           const suitCatCheck = tDb.prepare(`
             SELECT c.operation_type
             FROM suit_units u
-            JOIN suit_models m ON u.suit_model_id = m.id
-            JOIN categories c ON m.category_id = c.id
+            LEFT JOIN suit_models m ON u.suit_model_id = m.id
+            LEFT JOIN product_variants upv ON u.product_variant_id = upv.id
+            LEFT JOIN products pr ON upv.product_id = pr.id
+            JOIN categories c ON COALESCE(m.category_id, pr.category_id) = c.id
             WHERE u.id = ?
           `).get(item.suit_unit_id);
           if (suitCatCheck && suitCatCheck.operation_type === 'RENTAL') {
@@ -328,7 +362,7 @@ class PosSalesService {
       const change = Math.max(0, paid - finalTotal);
 
       // 4. Generate unique sale number
-      const saleNumber = `SALE-${new Date().toISOString().slice(0, 10).replace(/-/g, '')}-${Date.now().toString().slice(-4)}`;
+      const saleNumber = `SALE-${toLocalDateCompact()}-${Date.now().toString().slice(-4)}`;
 
       // 5. Insert Sale Header
       const saleRes = tDb.prepare(`
@@ -354,18 +388,19 @@ class PosSalesService {
 
         if (vi.product_variant_id) {
           // Deduct from stock_balances
+          const deductWh = vi.warehouse_id || warehouse_id;
           tDb.prepare(`
             UPDATE stock_balances
             SET quantity_on_hand = quantity_on_hand - ?,
                 updated_at = datetime('now', 'localtime')
             WHERE warehouse_id = ? AND product_variant_id = ?
-          `).run(vi.quantity, warehouse_id, vi.product_variant_id);
+          `).run(vi.quantity, deductWh, vi.product_variant_id);
 
           // Record in stock_movements ledger
           tDb.prepare(`
-            INSERT INTO stock_movements (warehouse_id, product_variant_id, movement_type, quantity, reference_type, reference_id, notes)
-            VALUES (?, ?, 'SALE', ?, 'SALE', ?, ?)
-          `).run(warehouse_id, vi.product_variant_id, -vi.quantity, saleId, `مبيعات فاتورة #${saleNumber}`);
+            INSERT INTO stock_movements (warehouse_id, product_variant_id, movement_type, quantity, reference_type, reference_id, notes, created_at)
+            VALUES (?, ?, 'SALE', ?, 'SALE', ?, ?, datetime('now', 'localtime'))
+          `).run(deductWh, vi.product_variant_id, -vi.quantity, saleId, `مبيعات فاتورة #${saleNumber}`);
         } else if (vi.suit_unit_id) {
           // Mark suit unit as SOLD
           tDb.prepare(`
@@ -376,14 +411,14 @@ class PosSalesService {
 
           // Record in unit status history
           tDb.prepare(`
-            INSERT INTO unit_status_history (suit_unit_id, old_status, new_status, reason, reference_type, reference_id)
-            VALUES (?, 'AVAILABLE', 'SOLD', 'بيع مباشر للبدلة', 'SALE', ?)
+            INSERT INTO unit_status_history (suit_unit_id, old_status, new_status, reason, reference_type, reference_id, created_at)
+            VALUES (?, 'AVAILABLE', 'SOLD', 'بيع مباشر للبدلة', 'SALE', ?, datetime('now', 'localtime'))
           `).run(vi.suit_unit_id, saleId);
         }
       }
 
       // 7. Generate Invoice
-      const invoiceNumber = `INV-S-${new Date().toISOString().slice(0, 10).replace(/-/g, '')}-${Date.now().toString().slice(-4)}`;
+      const invoiceNumber = `INV-S-${toLocalDateCompact()}-${Date.now().toString().slice(-4)}`;
       const invRes = tDb.prepare(`
         INSERT INTO invoices (invoice_number, invoice_type, reference_id, customer_id, subtotal, discount, total, paid, due, created_at)
         VALUES (?, 'SALE', ?, ?, ?, ?, ?, ?, 0, datetime('now', 'localtime'))
@@ -409,8 +444,8 @@ class PosSalesService {
 
       if (payment_method === 'CASH') {
         tDb.prepare(`
-          INSERT INTO cash_transactions (cash_session_id, transaction_type, category, amount, reference_type, reference_id, operation_type, notes)
-          VALUES (?, 'IN', 'SALE', ?, 'SALE', ?, 'SALE', ?)
+          INSERT INTO cash_transactions (cash_session_id, transaction_type, category, amount, reference_type, reference_id, operation_type, notes, created_at)
+          VALUES (?, 'IN', 'SALE', ?, 'SALE', ?, 'SALE', ?, datetime('now', 'localtime'))
         `).run(cashSession.id, finalTotal, saleId, `مبيعات نقدية فاتورة #${saleNumber}`);
 
         tDb.prepare(`
@@ -500,7 +535,7 @@ class PosSalesService {
       const cashSession = this.financeRepo.getActiveCashSession() || { id: sale.cash_session_id };
 
       // 3. Create Return Record
-      const returnNumber = `RET-${new Date().toISOString().slice(0, 10).replace(/-/g, '')}-${Date.now().toString().slice(-4)}`;
+      const returnNumber = `RET-${toLocalDateCompact()}-${Date.now().toString().slice(-4)}`;
       const retRes = tDb.prepare(`
         INSERT INTO sales_returns (return_number, sale_id, total_refund, reason, cash_session_id, created_at)
         VALUES (?, ?, ?, ?, ?, datetime('now', 'localtime'))
@@ -527,23 +562,23 @@ class PosSalesService {
             `).run(vr.quantity, vr.product_variant_id);
 
             tDb.prepare(`
-              INSERT INTO stock_movements (warehouse_id, product_variant_id, movement_type, quantity, reference_type, reference_id, notes)
-              VALUES (1, ?, 'SALE_RETURN', ?, 'SALE_RETURN', ?, ?)
+              INSERT INTO stock_movements (warehouse_id, product_variant_id, movement_type, quantity, reference_type, reference_id, notes, created_at)
+              VALUES (1, ?, 'SALE_RETURN', ?, 'SALE_RETURN', ?, ?, datetime('now', 'localtime'))
             `).run(vr.product_variant_id, vr.quantity, returnId, `مرتجع مبيعات إشعار #${returnNumber}`);
           } else {
             // Damaged goods movement
             tDb.prepare(`
-              INSERT INTO stock_movements (warehouse_id, product_variant_id, movement_type, quantity, reference_type, reference_id, notes)
-              VALUES (1, ?, 'DAMAGE', ?, 'SALE_RETURN_DAMAGED', ?, ?)
+              INSERT INTO stock_movements (warehouse_id, product_variant_id, movement_type, quantity, reference_type, reference_id, notes, created_at)
+              VALUES (1, ?, 'DAMAGE', ?, 'SALE_RETURN_DAMAGED', ?, ?, datetime('now', 'localtime'))
             `).run(vr.product_variant_id, -vr.quantity, returnId, `مرتجع مبيعات تالف #${returnNumber}`);
           }
         } else if (vr.suit_unit_id) {
           const newStatus = vr.condition === 'GOOD' ? 'AVAILABLE' : 'DAMAGED';
-          tDb.prepare('UPDATE suit_units SET status = ?, updated_at = datetime(\'now\') WHERE id = ?').run(newStatus, vr.suit_unit_id);
+          tDb.prepare('UPDATE suit_units SET status = ?, updated_at = datetime(\'now\', \'localtime\') WHERE id = ?').run(newStatus, vr.suit_unit_id);
 
           tDb.prepare(`
-            INSERT INTO unit_status_history (suit_unit_id, old_status, new_status, reason, reference_type, reference_id)
-            VALUES (?, 'SOLD', ?, 'مرتجع بيع بدلة', 'SALE_RETURN', ?)
+            INSERT INTO unit_status_history (suit_unit_id, old_status, new_status, reason, reference_type, reference_id, created_at)
+            VALUES (?, 'SOLD', ?, 'مرتجع بيع بدلة', 'SALE_RETURN', ?, datetime('now', 'localtime'))
           `).run(vr.suit_unit_id, newStatus, returnId);
         }
       }
@@ -558,8 +593,8 @@ class PosSalesService {
       // 6. Record Cash Refund Outflow
       if (finalRefund > 0 && cashSession && cashSession.id) {
         tDb.prepare(`
-          INSERT INTO cash_transactions (cash_session_id, transaction_type, category, amount, reference_type, reference_id, notes)
-          VALUES (?, 'OUT', 'SALE', ?, 'SALE_RETURN', ?, ?)
+          INSERT INTO cash_transactions (cash_session_id, transaction_type, category, amount, reference_type, reference_id, notes, created_at)
+          VALUES (?, 'OUT', 'SALE', ?, 'SALE_RETURN', ?, ?, datetime('now', 'localtime'))
         `).run(cashSession.id, finalRefund, returnId, `رد قيمة مرتجع مبيعات #${returnNumber}`);
 
         tDb.prepare(`
@@ -589,19 +624,35 @@ class PosSalesService {
       SELECT s.*,
              c.name as customer_name,
              c.phone as customer_phone,
+             b.booking_number as linked_booking_number,
+             b.final_amount as linked_booking_amount,
+             b.paid_amount as linked_booking_paid,
+             b.total_deposit_amount as linked_booking_deposit,
+             b.pickup_date as linked_pickup_date,
+             b.return_due_date as linked_return_date,
              (SELECT COUNT(*) FROM sale_items si WHERE si.sale_id = s.id) as item_count,
+             (SELECT GROUP_CONCAT(COALESCE(p.name, up.name, m.name, 'صنف') || CASE WHEN si.quantity > 1 THEN ' (×' || si.quantity || ')' ELSE '' END)
+              FROM sale_items si
+              LEFT JOIN product_variants pv ON si.product_variant_id = pv.id
+              LEFT JOIN products p ON pv.product_id = p.id
+              LEFT JOIN suit_units u ON si.suit_unit_id = u.id
+              LEFT JOIN suit_models m ON u.suit_model_id = m.id
+              LEFT JOIN product_variants upv ON u.product_variant_id = upv.id
+              LEFT JOIN products up ON upv.product_id = up.id
+              WHERE si.sale_id = s.id) as items_summary,
              (SELECT COUNT(*) FROM sales_returns sr WHERE sr.sale_id = s.id) as return_count,
              (SELECT COALESCE(SUM(total_refund), 0) FROM sales_returns sr WHERE sr.sale_id = s.id) as total_refunded
       FROM sales s
       LEFT JOIN customers c ON s.customer_id = c.id
+      LEFT JOIN bookings b ON s.booking_id = b.id
       WHERE 1=1
     `;
     const params = [];
 
     if (search) {
-      sql += ' AND (s.sale_number LIKE ? OR c.name LIKE ? OR c.phone LIKE ?)';
+      sql += ' AND (s.sale_number LIKE ? OR c.name LIKE ? OR c.phone LIKE ? OR b.booking_number LIKE ?)';
       const term = `%${search.trim()}%`;
-      params.push(term, term, term);
+      params.push(term, term, term, term);
     }
 
     sql += ' ORDER BY s.id DESC LIMIT ? OFFSET ?';
@@ -612,7 +663,7 @@ class PosSalesService {
 
   getSaleDetails(saleId) {
     const sale = this.dbConn.get(`
-      SELECT s.*, c.name as customer_name, c.phone as customer_phone, c.address as customer_address
+      SELECT s.*, c.name as customer_name, c.phone as customer_phone, c.address as customer_address, c.national_id as customer_national_id
       FROM sales s
       LEFT JOIN customers c ON s.customer_id = c.id
       WHERE s.id = ?
@@ -622,21 +673,32 @@ class PosSalesService {
 
     const items = this.dbConn.all(`
       SELECT si.*,
-             COALESCE(p.name, m.name) as item_name,
-             COALESCE(p.code, m.code) as item_code,
-             COALESCE(pv.barcode, u.unit_barcode) as barcode,
-             COALESCE(s.name, su_s.name) as size_name,
-             COALESCE(col.name, su_col.name) as color_name,
+             COALESCE(p.name, up.name, m.name, 'صنف بيع') as item_name,
+             COALESCE(p.code, up.code, m.code, '') as item_code,
+             COALESCE(pv.barcode, pv.sku, u.unit_barcode, p.code, upv.sku, m.code, '') as barcode,
+             COALESCE(s.name, su_s.name, ups.name, '—') as size_name,
+             COALESCE(col.name, su_col.name, '—') as color_name,
+             COALESCE(c.name, upcat.name, mcat.name, 'مبيعات') as category_name,
+             COALESCE(w.name, pw.name, 'مخزن البيع') as warehouse_name,
              (SELECT COALESCE(SUM(sri.quantity), 0) FROM sale_return_items sri WHERE sri.sale_item_id = si.id) as returned_quantity
       FROM sale_items si
       LEFT JOIN product_variants pv ON si.product_variant_id = pv.id
       LEFT JOIN products p ON pv.product_id = p.id
+      LEFT JOIN categories c ON p.category_id = c.id
       LEFT JOIN sizes s ON pv.size_id = s.id
       LEFT JOIN colors col ON pv.color_id = col.id
+      LEFT JOIN (SELECT product_variant_id, MIN(warehouse_id) as warehouse_id FROM stock_balances GROUP BY product_variant_id) sb ON sb.product_variant_id = pv.id
+      LEFT JOIN warehouses pw ON sb.warehouse_id = pw.id
       LEFT JOIN suit_units u ON si.suit_unit_id = u.id
       LEFT JOIN suit_models m ON u.suit_model_id = m.id
+      LEFT JOIN categories mcat ON m.category_id = mcat.id
+      LEFT JOIN product_variants upv ON u.product_variant_id = upv.id
+      LEFT JOIN products up ON upv.product_id = up.id
+      LEFT JOIN categories upcat ON up.category_id = upcat.id
+      LEFT JOIN sizes ups ON upv.size_id = ups.id
       LEFT JOIN sizes su_s ON u.size_id = su_s.id
-      LEFT JOIN colors su_col ON m.color_id = su_col.id
+      LEFT JOIN colors su_col ON COALESCE(u.color_id, m.color_id, upv.color_id) = su_col.id
+      LEFT JOIN warehouses w ON u.warehouse_id = w.id
       WHERE si.sale_id = ?
     `, [saleId]);
 
@@ -652,7 +714,50 @@ class PosSalesService {
       SELECT * FROM invoices WHERE reference_id = ? AND invoice_type = 'SALE' LIMIT 1
     `, [saleId]);
 
-    return { ...sale, items, returns, invoice };
+    let linkedBooking = null;
+    if (sale.booking_id) {
+      try {
+        const bRow = this.dbConn.get(`
+          SELECT b.*, c.name as customer_name, c.phone as customer_phone, c.address as customer_address, c.national_id as customer_national_id
+          FROM bookings b
+          LEFT JOIN customers c ON b.customer_id = c.id
+          WHERE b.id = ?
+        `, [sale.booking_id]);
+        if (bRow) {
+          const bItems = this.dbConn.all(`
+            SELECT bi.*,
+                   COALESCE(u.unit_barcode, pv.barcode, pv.sku, '') as unit_barcode,
+                   COALESCE(m.name, up.name, p.name, bi.item_type) as model_name,
+                   COALESCE(cat.name, upcat.name, pcat.name, bi.item_type) as category_name,
+                   COALESCE(w.name, 'المخزن الرئيسي') as warehouse_name,
+                   COALESCE(s.name, ups.name, ps.name, '—') as size_name,
+                   COALESCE(col.name, pcol.name, '—') as color_name
+            FROM booking_items bi
+            LEFT JOIN suit_units u ON bi.suit_unit_id = u.id
+            LEFT JOIN suit_models m ON u.suit_model_id = m.id
+            LEFT JOIN categories cat ON m.category_id = cat.id
+            LEFT JOIN warehouses w ON u.warehouse_id = w.id
+            LEFT JOIN sizes s ON u.size_id = s.id
+            LEFT JOIN colors col ON COALESCE(u.color_id, m.color_id) = col.id
+            LEFT JOIN product_variants upv ON u.product_variant_id = upv.id
+            LEFT JOIN products up ON upv.product_id = up.id
+            LEFT JOIN categories upcat ON up.category_id = upcat.id
+            LEFT JOIN sizes ups ON upv.size_id = ups.id
+            LEFT JOIN product_variants pv ON bi.product_variant_id = pv.id
+            LEFT JOIN products p ON pv.product_id = p.id
+            LEFT JOIN categories pcat ON p.category_id = pcat.id
+            LEFT JOIN sizes ps ON pv.size_id = ps.id
+            LEFT JOIN colors pcol ON pv.color_id = pcol.id
+            WHERE bi.booking_id = ? AND COALESCE(bi.is_sale, 0) = 0
+          `, [bRow.id]);
+          linkedBooking = { ...bRow, items: bItems };
+        }
+      } catch (e) {
+        logger.warn(`Failed to load linkedBooking for sale #${saleId}: ${e.message}`);
+      }
+    }
+
+    return { ...sale, items, returns, invoice, linkedBooking };
   }
 }
 

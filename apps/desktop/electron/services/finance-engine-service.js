@@ -2,6 +2,7 @@ const { dbConnection } = require('../database/connection');
 const { TransactionHelper } = require('../database/transaction-helper');
 const { FinanceRepository } = require('../database/repositories/finance-repo');
 const { logger } = require('../logging/logger');
+const { toLocalDateCompact, toLocalDateTime } = require('../utils/local-time');
 
 class FinanceEngineService {
   constructor(dbConn = dbConnection, financeRepo = null) {
@@ -43,6 +44,7 @@ class FinanceEngineService {
     // محاولة استخراج معرّف الحجز إذا لم يكن مسجلاً في reference_id مباشرة
     let bookingId = (t.reference_type === 'BOOKING') ? t.reference_id : null;
     let saleId = (t.reference_type === 'SALE') ? t.reference_id : null;
+    let saleReturnId = (t.reference_type === 'SALE_RETURN') ? t.reference_id : null;
     let expenseId = (t.reference_type === 'EXPENSE') ? t.reference_id : null;
 
     if (!bookingId && !saleId && !expenseId && t.notes) {
@@ -84,14 +86,17 @@ class FinanceEngineService {
           // جلب القطع والمنتجات المحجوزة في هذا العقد مع أسمائها ومقاساتها الحقيقية
           const bItems = this.dbConn.all(`
             SELECT bi.id, bi.item_type, bi.rental_price, bi.tailoring_notes,
-                   COALESCE(sm.name, p.name, 'قطعة حجز') as model_name,
-                   COALESCE(su_s.name, pv_s.name, '') as size,
+                   COALESCE(sm.name, up.name, p.name, 'قطعة حجز') as model_name,
+                   COALESCE(su_s.name, pv_s.name, ups.name, '') as size,
                    COALESCE(col.name, pv_col.name, '') as color
             FROM booking_items bi
             LEFT JOIN suit_units su ON su.id = bi.suit_unit_id
             LEFT JOIN suit_models sm ON sm.id = su.suit_model_id
             LEFT JOIN sizes su_s ON su_s.id = su.size_id
-            LEFT JOIN colors col ON col.id = sm.color_id
+            LEFT JOIN colors col ON col.id = COALESCE(su.color_id, sm.color_id)
+            LEFT JOIN product_variants upv ON upv.id = su.product_variant_id
+            LEFT JOIN products up ON up.id = upv.product_id
+            LEFT JOIN sizes ups ON ups.id = upv.size_id
             LEFT JOIN product_variants pv ON pv.id = bi.product_variant_id
             LEFT JOIN products p ON p.id = pv.product_id
             LEFT JOIN sizes pv_s ON pv_s.id = pv.size_id
@@ -114,25 +119,37 @@ class FinanceEngineService {
     else if (saleId) {
       try {
         const s = this.dbConn.get(`
-          SELECT s.id, s.sale_number, s.customer_id, s.payment_method,
-                 c.name as cust_name, c.phone as cust_phone
+          SELECT s.id, s.sale_number, s.customer_id, s.booking_id, s.payment_method,
+                 c.name as cust_name, c.phone as cust_phone,
+                 b.booking_number, b.pickup_date, b.return_due_date,
+                 bc.name as b_cust_name, bc.phone as b_cust_phone
           FROM sales s
           LEFT JOIN customers c ON c.id = s.customer_id
+          LEFT JOIN bookings b ON s.booking_id = b.id
+          LEFT JOIN customers bc ON bc.id = b.customer_id
           WHERE s.id = ?
         `, [saleId]);
 
         if (s) {
+          // العميل قد يكون فارغاً في فاتورة البيع المدمجة مع حجز — نرجع لعميل الحجز
           refNumber = s.sale_number ? `#${s.sale_number}` : `#${s.id}`;
-          customerName = s.cust_name || 'عميل نقدي';
-          customerPhone = s.cust_phone || '';
+          customerName = s.cust_name || s.b_cust_name || 'عميل نقدي';
+          customerPhone = s.cust_phone || s.b_cust_phone || '';
+          if (s.booking_number) {
+            refNumber += ` (حجز #${s.booking_number})`;
+            if (!pickupDate) pickupDate = s.pickup_date || '';
+            if (!returnDate) returnDate = s.return_due_date || '';
+          }
           if (s.payment_method) paymentMethod = s.payment_method;
 
           const sItems = this.dbConn.all(`
             SELECT si.quantity, si.unit_price, si.total_price,
-                   COALESCE(sm.name, p.name, 'صنف مباع') as item_name
+                   COALESCE(sm.name, up.name, p.name, 'صنف مباع') as item_name
             FROM sale_items si
             LEFT JOIN suit_units su ON su.id = si.suit_unit_id
             LEFT JOIN suit_models sm ON sm.id = su.suit_model_id
+            LEFT JOIN product_variants upv ON upv.id = su.product_variant_id
+            LEFT JOIN products up ON up.id = upv.product_id
             LEFT JOIN product_variants pv ON pv.id = si.product_variant_id
             LEFT JOIN products p ON p.id = pv.product_id
             WHERE si.sale_id = ?
@@ -147,6 +164,67 @@ class FinanceEngineService {
             qty: it.quantity || 1,
             notes: `الكمية: ${it.quantity || 1}`
           }));
+
+          // في الفاتورة المدمجة مع حجز: نُظهر أيضاً الأصناف المؤجرة ضمن نفس الحركة
+          if (s.booking_id) {
+            const bItems = this.dbConn.all(`
+              SELECT bi.id, bi.item_type, bi.rental_price, bi.tailoring_notes,
+                     COALESCE(sm.name, up.name, p.name, 'قطعة حجز') as model_name,
+                     COALESCE(su_s.name, pv_s.name, ups.name, '') as size,
+                     COALESCE(col.name, pv_col.name, '') as color
+              FROM booking_items bi
+              LEFT JOIN suit_units su ON su.id = bi.suit_unit_id
+              LEFT JOIN suit_models sm ON sm.id = su.suit_model_id
+              LEFT JOIN sizes su_s ON su_s.id = su.size_id
+              LEFT JOIN colors col ON col.id = COALESCE(su.color_id, sm.color_id)
+              LEFT JOIN product_variants upv ON upv.id = su.product_variant_id
+              LEFT JOIN products up ON up.id = upv.product_id
+              LEFT JOIN sizes ups ON ups.id = upv.size_id
+              LEFT JOIN product_variants pv ON pv.id = bi.product_variant_id
+              LEFT JOIN products p ON p.id = pv.product_id
+              LEFT JOIN sizes pv_s ON pv_s.id = pv.size_id
+              LEFT JOIN colors pv_col ON pv_col.id = pv.color_id
+              WHERE bi.booking_id = ?
+            `, [s.booking_id]);
+
+            items = items.concat((bItems || []).map(it => ({
+              type: it.item_type === 'SUIT' ? 'بدلة كاملة (إيجار)' : (it.item_type === 'SHOE' ? 'حذاء (إيجار)' : (it.item_type || 'قطعة') + ' (إيجار)'),
+              name: it.model_name || 'موديل بدلة',
+              size: it.size || '',
+              color: it.color || '',
+              price: it.rental_price || 0,
+              notes: it.tailoring_notes || ''
+            })));
+          }
+        }
+      } catch (_) {}
+    }
+    // جلب بيانات مرتجع المبيعات — قد يكون مرتبطاً بفاتورة بيع مدمجة مع حجز
+    else if (saleReturnId) {
+      try {
+        const sr = this.dbConn.get(`
+          SELECT sr.id, sr.return_number, sr.sale_id,
+                 s.sale_number, s.customer_id, s.booking_id, s.payment_method,
+                 c.name as cust_name, c.phone as cust_phone,
+                 b.booking_number, b.pickup_date, b.return_due_date,
+                 bc.name as b_cust_name, bc.phone as b_cust_phone
+          FROM sales_returns sr
+          JOIN sales s ON sr.sale_id = s.id
+          LEFT JOIN customers c ON c.id = s.customer_id
+          LEFT JOIN bookings b ON s.booking_id = b.id
+          LEFT JOIN customers bc ON bc.id = b.customer_id
+          WHERE sr.id = ?
+        `, [saleReturnId]);
+
+        if (sr) {
+          refNumber = sr.return_number ? `#${sr.return_number}` : `#RET-${sr.id}`;
+          if (sr.sale_number) refNumber += ` (بيع #${sr.sale_number})`;
+          if (sr.booking_number) refNumber += ` (حجز #${sr.booking_number})`;
+          customerName = sr.cust_name || sr.b_cust_name || 'عميل نقدي';
+          customerPhone = sr.cust_phone || sr.b_cust_phone || '';
+          if (!pickupDate) pickupDate = sr.pickup_date || '';
+          if (!returnDate) returnDate = sr.return_due_date || '';
+          if (sr.payment_method) paymentMethod = sr.payment_method;
         }
       } catch (_) {}
     }
@@ -169,7 +247,10 @@ class FinanceEngineService {
     }
 
     // مطابقة العميل وطريقة الدفع من جدول المدفوعات (payments) كطبقة أمان إضافية
-    if ((!customerName || customerName === '-') && t.reference_type && t.reference_id) {
+    // (تُطبَّق أيضاً عندما يكون الاسم مجرد قيمة افتراضية مثل "عميل نقدي" أو "عميل حجز")
+    const isGenericCustomer = !customerName || customerName === '-' ||
+      ['عميل نقدي', 'عميل حجز', 'مصروف تشغيلي'].includes(customerName);
+    if (isGenericCustomer && t.reference_type && t.reference_id) {
       try {
         const payCust = this.dbConn.get(`
           SELECT c.name, c.phone, p.payment_method
@@ -506,7 +587,7 @@ class FinanceEngineService {
     }
 
     const opBal = Math.max(0, Number(openingBalance) || 0);
-    const code = sessionCode || `SES-${new Date().toISOString().slice(0, 10).replace(/-/g, '')}-${Date.now().toString().slice(-4)}`;
+    const code = sessionCode || `SES-${toLocalDateCompact()}-${Date.now().toString().slice(-4)}`;
 
     const db = this.dbConn.getDb();
     return TransactionHelper.runInTransaction(db, (tDb) => {
@@ -519,8 +600,8 @@ class FinanceEngineService {
 
       if (opBal > 0) {
         tDb.prepare(`
-          INSERT INTO cash_transactions (cash_session_id, transaction_type, category, amount, reference_type, notes)
-          VALUES (?, 'IN', 'MANUAL_IN', ?, 'OPENING_BALANCE', 'رصيد افتتاحي للدرج عند فتح الوردية')
+          INSERT INTO cash_transactions (cash_session_id, transaction_type, category, amount, reference_type, notes, created_at)
+          VALUES (?, 'IN', 'MANUAL_IN', ?, 'OPENING_BALANCE', 'رصيد افتتاحي للدرج عند فتح الوردية', datetime('now', 'localtime'))
         `).run(sessionId, opBal);
       }
 
@@ -529,7 +610,7 @@ class FinanceEngineService {
         id: sessionId,
         sessionCode: code,
         openingBalance: opBal,
-        openedAt: new Date().toISOString()
+        openedAt: toLocalDateTime()
       };
     });
   }
@@ -585,7 +666,7 @@ class FinanceEngineService {
         actualBalance: actual,
         difference,
         discrepancyText,
-        closedAt: new Date().toISOString()
+        closedAt: toLocalDateTime()
       };
     });
   }
@@ -663,7 +744,7 @@ class FinanceEngineService {
       }
 
       // 3. Generate expense number
-      const expenseNumber = `EXP-${new Date().toISOString().slice(0, 10).replace(/-/g, '')}-${Date.now().toString().slice(-4)}`;
+      const expenseNumber = `EXP-${toLocalDateCompact()}-${Date.now().toString().slice(-4)}`;
 
       // 4. Insert into expenses
       const expRes = tDb.prepare(`
@@ -675,8 +756,8 @@ class FinanceEngineService {
       // 5. If CASH, deduct from active drawer session
       if (payment_method === 'CASH' && cashSession) {
         tDb.prepare(`
-          INSERT INTO cash_transactions (cash_session_id, transaction_type, category, amount, reference_type, reference_id, notes)
-          VALUES (?, 'OUT', 'EXPENSE', ?, 'EXPENSE', ?, ?)
+          INSERT INTO cash_transactions (cash_session_id, transaction_type, category, amount, reference_type, reference_id, notes, created_at)
+          VALUES (?, 'OUT', 'EXPENSE', ?, 'EXPENSE', ?, ?, datetime('now', 'localtime'))
         `).run(cashSession.id, expAmount, expenseId, `مصروف: ${cat.name} - ${description.trim()}`);
 
         tDb.prepare(`
@@ -743,8 +824,8 @@ class FinanceEngineService {
       }
 
       tDb.prepare(`
-        INSERT INTO cash_transactions (cash_session_id, transaction_type, category, amount, reference_type, notes)
-        VALUES (?, ?, ?, ?, 'MANUAL_ADJUSTMENT', ?)
+        INSERT INTO cash_transactions (cash_session_id, transaction_type, category, amount, reference_type, notes, created_at)
+        VALUES (?, ?, ?, ?, 'MANUAL_ADJUSTMENT', ?, datetime('now', 'localtime'))
       `).run(session.id, cleanType, category, adjAmount, reason.trim());
 
       if (cleanType === 'IN') {

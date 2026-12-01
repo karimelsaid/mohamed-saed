@@ -1,4 +1,5 @@
 const { logger } = require('../logging/logger');
+const { toLocalDateTime } = require('../utils/local-time');
 
 class DatabaseIntegrity {
   constructor(dbConnection) {
@@ -22,7 +23,7 @@ class DatabaseIntegrity {
       foreignKeysOk: fkErrors.length === 0,
       foreignKeyViolations: fkErrors,
       tableStats: stats,
-      checkedAt: new Date().toISOString()
+      checkedAt: toLocalDateTime()
     };
   }
 

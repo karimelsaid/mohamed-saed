@@ -15,7 +15,7 @@ class MigrationRunner {
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         filename TEXT NOT NULL UNIQUE,
         checksum TEXT,
-        applied_at TEXT NOT NULL DEFAULT (datetime('now'))
+        applied_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))
       );
     `);
   }

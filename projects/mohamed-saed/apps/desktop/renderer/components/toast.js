@@ -42,6 +42,7 @@ class ToastManager {
       const toastEl = document.createElement('div');
       toastEl.id = id;
       toastEl.className = `toast toast-${type}`;
+      toastEl.dataset.ts = String(Date.now());
       toastEl.innerHTML = `
         <span class="toast-icon">${toastData.icon}</span>
         <div class="toast-body">${displayMsg}</div>

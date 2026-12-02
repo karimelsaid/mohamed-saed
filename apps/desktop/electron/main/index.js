@@ -86,6 +86,8 @@ function registerCoreHandlers() {
       security: settingsService.getSecuritySettings(),
       whatsapp: settingsService.getWhatsAppSettings(),
       shortcuts: settingsService.getKeyboardShortcuts(),
+      navOrder: settingsService.getNavOrder(),
+      navInventoryOrder: settingsService.getNavInventoryOrder(),
       appVersion: getAppVersion()
     };
   });
@@ -97,6 +99,8 @@ function registerCoreHandlers() {
     if (payload?.protectedPages) settingsService.setProtectedPages(payload.protectedPages);
     if (payload?.whatsapp) settingsService.updateWhatsAppSettings(payload.whatsapp);
     if (payload?.shortcuts) settingsService.updateKeyboardShortcuts(payload.shortcuts);
+    if (payload?.navOrder !== undefined) settingsService.setNavOrder(payload.navOrder);
+    if (payload?.navInventoryOrder !== undefined) settingsService.setNavInventoryOrder(payload.navInventoryOrder);
     return { success: true };
   });
 
@@ -355,6 +359,10 @@ function registerCoreHandlers() {
 
   ipcRouter.register('booking:cancel', async (payload) => {
     return bookingEngineService.cancelBooking(payload.bookingId, payload.reason, payload.refundAdvance);
+  });
+
+  ipcRouter.register('booking:delete', async (payload) => {
+    return bookingEngineService.deleteCancelledBooking(payload.bookingId);
   });
 
   // POS & Direct Sales Handlers (Phase 8)
@@ -683,13 +691,36 @@ function registerCoreHandlers() {
   ipcRouter.register('backup:gdrive-start-auth', async () => {
     const authUrl = googleDriveService.getAuthUrl();
     if (shell && shell.openExternal) {
-      shell.openExternal(authUrl);
+      shell.openExternal(authUrl).catch(err => {
+        logger.warn(`Failed to open Google auth URL externally: ${err.message}`);
+      });
     }
-    return googleDriveService.startOAuthFlow();
+    // شغّلflow في الخلفية — الواجهة بتتابع عبر gdrive-get-status
+    googleDriveService.startOAuthFlow()
+      .then(res => logger.info(`Google Drive auth flow finished: ${JSON.stringify(res)}`))
+      .catch(err => logger.warn(`Google Drive auth flow ended: ${err.message}`));
+    return { started: true };
   });
 
   ipcRouter.register('backup:gdrive-disconnect', async () => {
     return googleDriveService.disconnect();
+  });
+
+  ipcRouter.register('backup:test-gdrive-upload', async () => {
+    return googleDriveService.testConnection();
+  });
+
+  ipcRouter.register('backup:connect-gdrive', async () => {
+    const authUrl = googleDriveService.getAuthUrl();
+    if (shell && shell.openExternal) {
+      shell.openExternal(authUrl).catch(err => {
+        logger.warn(`Failed to open Google auth URL externally: ${err.message}`);
+      });
+    }
+    googleDriveService.startOAuthFlow()
+      .then(res => logger.info(`Google Drive auth flow finished: ${JSON.stringify(res)}`))
+      .catch(err => logger.warn(`Google Drive auth flow ended: ${err.message}`));
+    return { started: true };
   });
 
   ipcRouter.register('backup:get-info', async () => {

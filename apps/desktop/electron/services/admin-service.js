@@ -379,7 +379,8 @@ class AdminService {
       applyLateFee: true,          // هل تطبق غرامة التأخير
       lateFeePerDay: 300,          // 300 EGP per day
       allowGracePeriod: true,      // هل توجد فترة سماح
-      allowGracePeriodHours: 4     // 4 hours grace before late fee
+      allowGracePeriodHours: 4,    // 4 hours grace before late fee
+      minProfitMargin: 0           // الحد الأدنى لنسبة الربح % (0 = بدون حد)
     };
 
     const booleanKeys = new Set(['enableSecurityDeposit', 'applyLateFee', 'allowGracePeriod']);

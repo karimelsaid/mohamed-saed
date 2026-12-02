@@ -511,6 +511,7 @@ body {
   flex: 1;
   padding: 24px;
   overflow-y: auto;
+  overflow-x: auto;
 }
 
 /* Loading & Empty States */
@@ -594,11 +595,11 @@ body {
   border-radius: var(--radius-md);
   padding: 20px;
   box-shadow: var(--shadow-sm);
-  overflow-x: hidden !important;
+  overflow-x: auto;
 }
 
 .table-responsive, .table-container, .table-wrapper {
-  overflow-x: hidden !important;
+  overflow-x: auto !important;
   width: 100%;
 }
 
@@ -616,10 +617,10 @@ body {
 
 .app-table {
   width: 100% !important;
+  min-width: max-content;
   border-collapse: collapse;
   text-align: right;
   table-layout: auto;
-  word-break: break-word;
 }
 
 .app-table th {
@@ -637,10 +638,18 @@ body {
   font-size: var(--font-size-base);
   border-bottom: 1px solid var(--border-color);
   color: var(--text-primary);
+  overflow-wrap: break-word;
 }
 
 .app-table tbody tr:hover {
   background-color: var(--bg-card-hover);
+}
+
+@media (max-width: 1100px) {
+  .app-table th, .app-table td {
+    padding: 8px 8px;
+    font-size: 12px;
+  }
 }
 
 /* Badges */
@@ -778,6 +787,7 @@ body {
   padding: 24px;
   max-height: 70vh;
   overflow-y: auto;
+  overflow-x: auto;
 }
 
 .modal-footer {

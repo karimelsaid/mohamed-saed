@@ -27,6 +27,14 @@
         </div>
 
         <nav class="nav-menu" id="main-nav-menu">
+          <button type="button" id="btn-nav-reorder" title="ترتيب عناصر القائمة الجانبية بالسحب والإفلات" style="display: flex; align-items: center; gap: 10px; width: 100%; padding: 10px 14px; margin-bottom: 6px; background: rgba(212,175,55,0.08); border: 1px dashed rgba(212,175,55,0.4); border-radius: 8px; color: var(--color-gold-400); font-size: 12px; font-weight: 700; cursor: pointer; font-family: inherit;">
+            <span style="font-size: 15px;">⚙️</span>
+            <span class="label">ترتيب عناصر القائمة</span>
+          </button>
+          <div id="nav-reorder-toolbar" style="display: none; gap: 8px; margin-bottom: 8px;">
+            <button type="button" id="btn-nav-reorder-save" class="btn-accent-action" style="flex: 1; padding: 7px 10px; font-size: 12px;">💾 حفظ الترتيب</button>
+            <button type="button" id="btn-nav-reorder-cancel" class="btn-secondary" style="flex: 1; padding: 7px 10px; font-size: 12px;">✖ إلغاء</button>
+          </div>
           <a href="#dashboard" class="nav-item active" data-page="dashboard">
             <span class="icon">📊</span>
             <span class="label">لوحة التحكم</span>
@@ -106,7 +114,7 @@
             <span id="system-status-text">متصل محلياً (Offline)</span>
           </div>
           <div style="font-size: 10.5px; color: var(--color-gold-400); margin-top: 6px; font-weight: 600; text-align: center;">
-            الإصدار: <strong id="sidebar-app-version">v1.0.11</strong> 🌟
+            الإصدار: <strong id="sidebar-app-version">v1.0.12</strong> 🌟
           </div>
           <div class="developer-mini-card" style="margin-top: 10px; padding: 7px 10px; background: rgba(212,175,55,0.08); border: 1px solid rgba(212,175,55,0.25); border-radius: 8px; display: flex; align-items: center; justify-content: center; gap: 8px; cursor: pointer; transition: all 0.2s ease;" onclick="window.location.hash='developer'" title="تواصل مع المطور (01094612729)">
             <img src="developer-avatar.jpg" alt="المطور" style="width: 26px; height: 26px; border-radius: 50%; object-fit: cover; border: 1.5px solid var(--color-gold-400); flex-shrink: 0;">
@@ -167,6 +175,7 @@
   <script src="components/modal.js"></script>
   <script src="components/drawer.js"></script>
   <script src="components/states.js"></script>
+  <script src="lib/xlsx.full.min.js"></script>
   <script src="renderer.js"></script>
 </body>
 

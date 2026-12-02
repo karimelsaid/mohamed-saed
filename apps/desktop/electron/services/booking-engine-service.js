@@ -180,7 +180,7 @@ class BookingEngineService {
     let sql = `
       SELECT b.*, c.name as customer_name, c.phone as customer_phone,
              (SELECT COUNT(*) FROM booking_items bi WHERE bi.booking_id = b.id AND COALESCE(bi.is_sale, 0) = 0) as items_count,
-             (SELECT GROUP_CONCAT(COALESCE(m.name, up.name, p.name, bi.item_type, 'صنف')) FROM booking_items bi LEFT JOIN suit_units u ON bi.suit_unit_id = u.id LEFT JOIN suit_models m ON u.suit_model_id = m.id LEFT JOIN product_variants upv ON u.product_variant_id = upv.id LEFT JOIN products up ON upv.product_id = up.id LEFT JOIN product_variants pv ON bi.product_variant_id = pv.id LEFT JOIN products p ON pv.product_id = p.id WHERE bi.booking_id = b.id AND COALESCE(bi.is_sale, 0) = 0) as items_summary,
+             (SELECT GROUP_CONCAT(CASE WHEN COALESCE(bi.is_sale, 0) = 1 THEN '🛍️ ' ELSE '' END || COALESCE(m.name, up.name, p.name, bi.item_type, 'صنف') || CASE WHEN COALESCE(bi.quantity, 1) > 1 THEN ' ×' || bi.quantity ELSE '' END, '، ') FROM booking_items bi LEFT JOIN suit_units u ON bi.suit_unit_id = u.id LEFT JOIN suit_models m ON u.suit_model_id = m.id LEFT JOIN product_variants upv ON u.product_variant_id = upv.id LEFT JOIN products up ON upv.product_id = up.id LEFT JOIN product_variants pv ON bi.product_variant_id = pv.id LEFT JOIN products p ON pv.product_id = p.id WHERE bi.booking_id = b.id) as items_summary,
              (SELECT s.id FROM sales s WHERE s.booking_id = b.id LIMIT 1) as linked_sale_id,
              (SELECT s.sale_number FROM sales s WHERE s.booking_id = b.id LIMIT 1) as linked_sale_number,
              (SELECT COALESCE(SUM(s.total_amount), 0) FROM sales s WHERE s.booking_id = b.id) as linked_sale_amount,
@@ -312,6 +312,43 @@ class BookingEngineService {
     return { ...booking, items, payments, history, linkedSale };
   }
 
+  // يتحقق أن الخصم لا يُسقط هامش الربح عن الحد الأدنى المضبوط في سياسات التأجير
+  _assertDiscountWithinProfitMargin(tDb, saleItems, rentalSubtotal, saleSubtotal, rentalDiscount, saleDiscount) {
+    const polRow = tDb.prepare("SELECT value FROM settings WHERE key = 'rental_policy_minProfitMargin'").get();
+    const minProfitPct = polRow ? (Number(polRow.value) || 0) : 0;
+    if (minProfitPct <= 0) return; // غير مفعّل
+
+    // تكلفة المبيعات فقط (الإيجار لا يستهلك القطعة)
+    let saleCost = 0;
+    for (const it of saleItems) {
+      const qty = Number(it.quantity) || 1;
+      const variantId = it.product_variant_id || it.variant_id || null;
+      const unitId = it.suit_unit_id || it.unit_id || null;
+      let cost = 0;
+      if (variantId) {
+        cost = tDb.prepare('SELECT COALESCE(cost_price, 0) AS c FROM product_variants WHERE id = ?').get(variantId)?.c || 0;
+      } else if (unitId) {
+        cost = tDb.prepare('SELECT COALESCE(purchase_cost, 0) AS c FROM suit_units WHERE id = ?').get(unitId)?.c || 0;
+      }
+      saleCost += cost * qty;
+    }
+
+    const p = minProfitPct / 100;
+    const maxRentalDiscount = Math.max(0, Math.round(rentalSubtotal * (1 - p)));
+    const maxSaleDiscount = Math.max(0, Math.round(saleSubtotal * (1 - p) - saleCost));
+
+    const violations = [];
+    if (rentalDiscount > maxRentalDiscount) {
+      violations.push(`الإيجار: خصم ${rentalDiscount} ج.م يتجاوز الحد الأقصى المسموح ${maxRentalDiscount} ج.م`);
+    }
+    if (saleDiscount > maxSaleDiscount) {
+      violations.push(`المبيعات: خصم ${saleDiscount} ج.م يتجاوز الحد الأقصى المسموح ${maxSaleDiscount} ج.م`);
+    }
+    if (violations.length > 0) {
+      throw new Error(`الخصم يتجاوز الحد المسموح به! الحد الأدنى للربح المعتمد ${minProfitPct}% — ${violations.join(' | ')}. يرجى تقليل الخصم وحفظ العقد مرة أخرى.`);
+    }
+  }
+
   createBooking({
     customer_id,
     event_date,
@@ -319,7 +356,9 @@ class BookingEngineService {
     return_due_date,
     items = [], // [{ suit_unit_id, rental_price, deposit_price, tailoring_notes }]
     discount_amount = 0,
+    sale_discount_amount = 0,
     paid_advance = 0,
+    sale_payment = 0,
     payment_method = 'CASH',
     notes = ''
   }) {
@@ -387,37 +426,31 @@ class BookingEngineService {
         saleSubtotal += price * qty;
       }
 
+      // خصم الإيجار وخصم المبيعات كلٌّ في سجله؛ لو أحد القسمين غير موجود ينضم خصمه للآخر
       const discountNum = Math.max(0, Number(discount_amount) || 0);
-      const combinedSubtotal = rentalSubtotal + saleSubtotal;
-
-      let rentalDiscount = 0;
-      let saleDiscount = 0;
-      if (rentalItems.length === 0) {
-        saleDiscount = Math.min(saleSubtotal, discountNum);
-      } else if (saleItems.length === 0) {
-        rentalDiscount = Math.min(rentalSubtotal, discountNum);
-      } else if (combinedSubtotal > 0) {
-        rentalDiscount = Math.min(rentalSubtotal, Math.round((discountNum * rentalSubtotal) / combinedSubtotal));
-        saleDiscount = Math.min(saleSubtotal, Math.max(0, discountNum - rentalDiscount));
-      }
+      const saleDiscountNum = Math.max(0, Number(sale_discount_amount === undefined || sale_discount_amount === null ? 0 : sale_discount_amount) || 0);
+      let rentalDiscountReq = discountNum;
+      let saleDiscountReq = saleDiscountNum;
+      if (rentalItems.length === 0) { saleDiscountReq += rentalDiscountReq; rentalDiscountReq = 0; }
+      if (saleItems.length === 0) { rentalDiscountReq += saleDiscountReq; saleDiscountReq = 0; }
+      const rentalDiscount = Math.min(rentalSubtotal, rentalDiscountReq);
+      const saleDiscount = Math.min(saleSubtotal, saleDiscountReq);
 
       const rentalFinal = Math.max(0, rentalSubtotal - rentalDiscount);
       const saleFinal = Math.max(0, saleSubtotal - saleDiscount);
       const combinedFinal = rentalFinal + saleFinal;
 
-      const paidAdvanceNum = Math.max(0, Number(paid_advance) || 0);
-      const cappedPaid = Math.min(combinedFinal, paidAdvanceNum);
+      this._assertDiscountWithinProfitMargin(tDb, saleItems, rentalSubtotal, saleSubtotal, rentalDiscount, saleDiscount);
 
-      let salePaid = 0;
-      let rentalPaid = 0;
-      if (rentalItems.length === 0) {
-        salePaid = Math.min(saleFinal, cappedPaid);
-      } else if (saleItems.length === 0) {
-        rentalPaid = Math.min(rentalFinal, cappedPaid);
-      } else {
-        salePaid = Math.min(saleFinal, cappedPaid);
-        rentalPaid = Math.min(rentalFinal, Math.max(0, cappedPaid - salePaid));
-      }
+      const paidAdvanceNum = Math.max(0, Number(paid_advance) || 0);
+      const salePayNum = Math.max(0, Number(sale_payment) || 0);
+
+      // Dedicated pools: عربون covers rental first, دفعة المشتريات covers sale first;
+      // any leftover from one pool spills into the other.
+      let rentalPaid = Math.min(rentalFinal, paidAdvanceNum);
+      let salePaid = Math.min(saleFinal, salePayNum);
+      salePaid = Math.min(saleFinal, salePaid + Math.max(0, paidAdvanceNum - rentalPaid));
+      rentalPaid = Math.min(rentalFinal, rentalPaid + Math.max(0, salePayNum - salePaid));
 
       const cleanMethod = String(payment_method || 'CASH').trim().toUpperCase();
 
@@ -636,7 +669,9 @@ class BookingEngineService {
     return_due_date,
     items = [], // [{ suit_unit_id, rental_price, deposit_price, tailoring_notes }]
     discount_amount = 0,
+    sale_discount_amount = 0,
     paid_advance = null,
+    sale_payment = 0,
     payment_method = 'CASH',
     notes = ''
   }) {
@@ -726,8 +761,28 @@ class BookingEngineService {
         totalDeposit += Number(it.deposit_price !== undefined ? it.deposit_price : it.security_deposit) || 0;
       }
 
-      const discountNum = Number(discount_amount) || 0;
-      const finalAmount = Math.max(0, totalRental - discountNum);
+      // خصم الإيجار وخصم المبيعات كلٌّ في سجله (نفس قاعدة الإنشاء)
+      const discountNum = Math.max(0, Number(discount_amount) || 0);
+      const saleDiscountNum = Math.max(0, Number(sale_discount_amount === undefined || sale_discount_amount === null ? 0 : sale_discount_amount) || 0);
+      let rentalDiscountReq = discountNum;
+      let saleDiscountReq = saleDiscountNum;
+      if (rentalItems.length === 0) { saleDiscountReq += rentalDiscountReq; rentalDiscountReq = 0; }
+      if (saleItems.length === 0) { rentalDiscountReq += saleDiscountReq; saleDiscountReq = 0; }
+
+      let saleSubtotal = 0;
+      for (const it of saleItems) {
+        const qty = Number(it.quantity) || 1;
+        const price = Number(it.sale_price !== undefined && it.sale_price !== null ? it.sale_price : (it.unit_price || it.rental_price)) || 0;
+        saleSubtotal += price * qty;
+      }
+      const rentalDiscount = Math.min(totalRental, rentalDiscountReq);
+      const saleDiscount = Math.min(saleSubtotal, saleDiscountReq);
+      const finalAmount = Math.max(0, totalRental - rentalDiscount);
+      const saleFinal = Math.max(0, saleSubtotal - saleDiscount);
+      const salePayNum = Math.max(0, Number(sale_payment) || 0);
+      const salePaid = Math.min(saleFinal, salePayNum);
+
+      this._assertDiscountWithinProfitMargin(tDb, saleItems, totalRental, saleSubtotal, rentalDiscount, saleDiscount);
 
       // Handle advance payments if specified
       let newPaidAmount = existing.paid_amount;
@@ -800,17 +855,48 @@ class BookingEngineService {
           let activeSes = tDb.prepare("SELECT id FROM cash_sessions WHERE status = 'OPEN' LIMIT 1").get();
           const datePart = toLocalDateCompact();
           const saleNumber = `SALE-${datePart}-${Date.now().toString().slice(-4)}`;
-          let saleSubtotal = 0;
-          for (const si of saleItems) {
-            const qty = Number(si.quantity) || 1;
-            const p = Number(si.sale_price !== undefined && si.sale_price !== null ? si.sale_price : (si.unit_price || si.rental_price)) || 0;
-            saleSubtotal += p * qty;
-          }
           const sRes = tDb.prepare(`
             INSERT INTO sales (sale_number, customer_id, subtotal, discount, tax, total_amount, paid_amount, change_amount, payment_method, cash_session_id, booking_id, created_at)
-            VALUES (?, ?, ?, 0, 0, ?, ?, 0, ?, ?, ?, datetime('now', 'localtime'))
-          `).run(saleNumber, customer_id || existing.customer_id, saleSubtotal, saleSubtotal, saleSubtotal, cleanMethod, activeSes?.id || null, bookingId);
+            VALUES (?, ?, ?, ?, 0, ?, ?, 0, ?, ?, ?, datetime('now', 'localtime'))
+          `).run(saleNumber, customer_id || existing.customer_id, saleSubtotal, saleDiscount, saleFinal, salePaid, cleanMethod, activeSes?.id || null, bookingId);
           const saleId = sRes.lastInsertRowid;
+
+          const invNumber = `INV-S-${datePart}-${Date.now().toString().slice(-4)}`;
+          tDb.prepare(`
+            INSERT INTO invoices (invoice_number, invoice_type, reference_id, customer_id, subtotal, discount, total, paid, due, created_at)
+            VALUES (?, 'SALE', ?, ?, ?, ?, ?, ?, ?, datetime('now', 'localtime'))
+          `).run(invNumber, saleId, customer_id || existing.customer_id, saleSubtotal, saleDiscount, saleFinal, salePaid, Math.max(0, saleFinal - salePaid));
+
+          if (salePaid > 0) {
+            if (!activeSes) {
+              const sessionCode = `SES-AUTO-${Date.now().toString().slice(-6)}`;
+              const autoRes = tDb.prepare(`
+                INSERT INTO cash_sessions (session_code, status, opening_balance, calculated_balance, total_cash_in, total_cash_out, opened_at)
+                VALUES (?, 'OPEN', 0, 0, 0, 0, datetime('now', 'localtime'))
+              `).run(sessionCode);
+              activeSes = { id: autoRes.lastInsertRowid };
+            }
+            const payNumS = `PAY-S-${Date.now().toString().slice(-7)}`;
+            tDb.prepare(`
+              INSERT INTO payments (payment_number, cash_session_id, customer_id, reference_type, reference_id, payment_type, amount, payment_method, created_at)
+              VALUES (?, ?, ?, 'SALE', ?, 'SALE', ?, ?, datetime('now', 'localtime'))
+            `).run(payNumS, activeSes.id, customer_id || existing.customer_id, saleId, salePaid, cleanMethod);
+
+            const categoryS = cleanMethod === 'CASH' ? 'SALE' : cleanMethod;
+            tDb.prepare(`
+              INSERT INTO cash_transactions (cash_session_id, transaction_type, category, amount, reference_type, reference_id, operation_type, notes, created_at)
+              VALUES (?, 'IN', ?, ?, 'SALE', ?, 'SALE', ?, datetime('now', 'localtime'))
+            `).run(activeSes.id, categoryS, salePaid, saleId, `دفعة مبيعات بتعديل حجز #${existing.booking_number} (${saleNumber})`);
+
+            if (cleanMethod === 'CASH') {
+              tDb.prepare(`
+                UPDATE cash_sessions
+                SET total_cash_in = total_cash_in + ?,
+                    calculated_balance = calculated_balance + ?
+                WHERE id = ?
+              `).run(salePaid, salePaid, activeSes.id);
+            }
+          }
 
           const sItStmt = tDb.prepare(`
             INSERT INTO sale_items (sale_id, product_variant_id, suit_unit_id, quantity, unit_price, discount, total_price, booking_id)
@@ -859,7 +945,7 @@ class BookingEngineService {
         return_due_date,
         totalRental,
         totalDeposit,
-        discountNum,
+        rentalDiscount,
         finalAmount,
         newPaidAmount,
         notes !== undefined ? notes : existing.notes,
@@ -1253,6 +1339,60 @@ class BookingEngineService {
       `).run(bookingId, booking.status, reason + (refundAdvance ? ' (تم استرداد العربون وحذفه من الخزينة)' : ' (لم يتم استرداد العربون وبقي في الخزينة)'));
 
       logger.info(`Booking #${bookingId} cancelled: ${reason}, refundAdvance=${refundAdvance}`);
+      return true;
+    });
+  }
+
+  /**
+   * حذف نهائي لحجز ملغي فقط — يمسح الحجز وعناصره وسداداته وحركات الخزينة المرتبطة
+   * مع عكس أثرها على أرصدة جلسات الصندوق. يرفض لو الحجز مرتبط بفاتورة مبيعات.
+   */
+  deleteCancelledBooking(bookingId) {
+    const db = this.dbConn.getDb();
+    return TransactionHelper.runInTransaction(db, (tDb) => {
+      const booking = tDb.prepare('SELECT id, booking_number, status FROM bookings WHERE id = ?').get(bookingId);
+      if (!booking) {
+        throw new Error('الحجز غير موجود.');
+      }
+      if (booking.status !== 'CANCELLED') {
+        throw new Error('لا يمكن الحذف نهائياً إلا للحجوزات الملغية (CANCELLED) فقط.');
+      }
+
+      const linkedSale = tDb.prepare('SELECT id, sale_number FROM sales WHERE booking_id = ? LIMIT 1').get(bookingId);
+      if (linkedSale) {
+        throw new Error(`لا يمكن الحذف نهائياً — الحجز مرتبط بفاتورة مبيعات ${linkedSale.sale_number}. ألغِ أو عدّل الفاتورة أولاً.`);
+      }
+
+      // عكس حركات الخزينة المرتبطة ثم حذفها
+      const txs = tDb.prepare("SELECT * FROM cash_transactions WHERE reference_type = 'BOOKING' AND reference_id = ?").all(bookingId);
+      for (const tx of txs) {
+        if (tx.transaction_type === 'IN' && (tx.category === 'RENTAL' || tx.category === 'CASH')) {
+          tDb.prepare(`
+            UPDATE cash_sessions
+            SET total_cash_in = MAX(0, total_cash_in - ?),
+                calculated_balance = calculated_balance - ?
+            WHERE id = ?
+          `).run(tx.amount, tx.amount, tx.cash_session_id);
+        }
+        tDb.prepare('DELETE FROM cash_transactions WHERE id = ?').run(tx.id);
+      }
+
+      // حذف عكسات المالية المرتبطة بمدفوعات الحجز ثم المدفوعات نفسها
+      const payIds = tDb.prepare("SELECT id FROM payments WHERE reference_type = 'BOOKING' AND reference_id = ?").all(bookingId).map(r => r.id);
+      if (payIds.length > 0) {
+        const placeholders = payIds.map(() => '?').join(',');
+        tDb.prepare(`DELETE FROM financial_reversals WHERE original_payment_id IN (${placeholders})`).run(...payIds);
+      }
+      tDb.prepare("DELETE FROM payments WHERE reference_type = 'BOOKING' AND reference_id = ?").run(bookingId);
+
+      // حذف المهام والفواتير الإيجارية المرتبطة
+      tDb.prepare('DELETE FROM tasks WHERE booking_id = ?').run(bookingId);
+      tDb.prepare("DELETE FROM invoices WHERE invoice_type = 'RENTAL' AND reference_id = ?").run(bookingId);
+
+      // حذف الحجز نفسه — booking_items / booking_status_history / rental_contracts تُحذف تلقائياً (CASCADE)
+      tDb.prepare('DELETE FROM bookings WHERE id = ?').run(bookingId);
+
+      logger.info(`Permanently deleted cancelled booking #${bookingId} (${booking.booking_number})`);
       return true;
     });
   }

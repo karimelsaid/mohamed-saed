@@ -1304,6 +1304,67 @@
           }
         }
 
+        // Record sale payment in cash drawer if provided
+        const salePayAmount = Number(payload.sale_payment) || 0;
+        if (salePayAmount > 0) {
+          const payments = webStore.get('payments', []);
+          const payId = webStore.nextId('payment');
+          const cleanMethod = String(payload.payment_method || 'CASH').toUpperCase();
+          payments.push({
+            id: payId,
+            payment_number: `PAY-SALE-${1000 + payId}`,
+            customer_id: item.customer_id,
+            reference_type: 'BOOKING',
+            reference_id: id,
+            payment_type: 'SALE',
+            amount: salePayAmount,
+            payment_method: cleanMethod,
+            created_at: _nowStr()
+          });
+          webStore.set('payments', payments);
+
+          if (cleanMethod === 'CASH') {
+            let session = webStore.get('active_cash_session', null);
+            if (!session) {
+              const sesId = webStore.nextId('cash_session');
+              const code = `SES-AUTO-${1000 + sesId}`;
+              session = {
+                id: sesId,
+                session_code: code,
+                opened_at: _nowStr(),
+                opening_balance: 0,
+                total_cash_in: 0,
+                total_cash_out: 0,
+                calculated_balance: 0,
+                status: 'OPEN',
+                notes: 'جلسة تلقائية',
+                transaction_count: 0,
+                breakdown: { rentalIn: 0, saleIn: 0, depositIn: 0, depositRefundOut: 0, expenseOut: 0, manualIn: 0, manualOut: 0 },
+                recent_transactions: []
+              };
+              const sessions = webStore.get('cash_sessions', []);
+              sessions.push({ ...session, closed_at: null, actual_balance: null, difference: 0 });
+              webStore.set('cash_sessions', sessions);
+            }
+            session.total_cash_in = (session.total_cash_in || 0) + salePayAmount;
+            session.calculated_balance = (session.calculated_balance || 0) + salePayAmount;
+            if (session.breakdown) session.breakdown.saleIn = (session.breakdown.saleIn || 0) + salePayAmount;
+            session.transaction_count = (session.transaction_count || 0) + 1;
+            if (!session.recent_transactions) session.recent_transactions = [];
+            session.recent_transactions.unshift({
+              id: Date.now(),
+              transaction_type: 'IN',
+              category: 'SALE',
+              amount: salePayAmount,
+              reference_type: 'BOOKING',
+              reference_id: id,
+              notes: `دفعة مبيعات حجز #${bkNum} (CASH)`,
+              created_at: _nowStr()
+            });
+            webStore.set('active_cash_session', session);
+          }
+        }
+
         // Mark suit unit as BOOKED if provided
         if (payload.suit_unit_id) {
           const units = webStore.get('suit_units', []);
@@ -2303,7 +2364,7 @@
   const pageContent = document.getElementById('page-content');
   const unlockedPagesSession = new Set();
   let cachedAppSettings = null;
-  let currentAppVersion = '1.0.11';
+  let currentAppVersion = '1.0.12';
 
   const PAGE_TITLES = {
     dashboard: 'لوحة التحكم',
@@ -2410,6 +2471,7 @@
               <a href="#admin" class="btn-secondary" style="font-size: 10px; padding: 3px 8px; color: #10b981; display: inline-block;">➕ أضف قسم بيع</a>
             </div>
           `;
+          window._onInventoryNavRendered?.();
         } else {
           container.innerHTML = `
             <a href="#suits" class="nav-item" data-page="suits">
@@ -2425,6 +2487,7 @@
               <span class="label">الإكسسوارات</span>
             </a>
           `;
+          window._onInventoryNavRendered?.();
         }
         return;
       }
@@ -2461,6 +2524,7 @@
       });
 
       container.innerHTML = html;
+      window._onInventoryNavRendered?.();
     } catch (err) {
       console.warn('Failed to build dynamic inventory nav:', err);
     }
@@ -3285,7 +3349,7 @@
           <h3 style="font-size: 15px; font-weight: 700; margin-bottom: 6px; color: var(--text-primary);">قسم [${pageTitle}] محمي</h3>
           <p style="font-size: 12px; color: var(--text-secondary); margin-bottom: 16px;">يرجى إدخال رمز PIN المكون من 4 أرقام أو أكثر للمتابعة والوصول.</p>
           <div style="max-width: 200px; margin: 0 auto;">
-            <input type="password" id="input-verify-page-pin" class="form-control" placeholder="••••" maxlength="8" autofocus style="text-align: center; font-size: 24px; letter-spacing: 6px; height: 48px; font-weight: bold;">
+            <input type="password" id="input-verify-page-pin" class="form-control" placeholder="••••" maxlength="8" autofocus autocomplete="off" style="text-align: center; font-size: 24px; letter-spacing: 6px; height: 48px; font-weight: bold;">
           </div>
           <div id="pin-error-msg" style="color: var(--color-danger); font-size: 12px; margin-top: 10px; font-weight: bold; display: none;">رمز PIN غير صحيح، حاول مجدداً ❌</div>
         </div>
@@ -3370,6 +3434,299 @@
   if (btnModeSale) {
     btnModeSale.addEventListener('click', () => window.setAppMode('SALE'));
   }
+
+  // ══════════════════════════════════════════════════════════════════════════
+  // SIDEBAR NAV REORDER (ترتيب عناصر القائمة الجانبية بالسحب والإفلات)
+  // ══════════════════════════════════════════════════════════════════════════
+  (function initNavReorder() {
+    const navMenu = document.getElementById('main-nav-menu');
+    const reorderBtn = document.getElementById('btn-nav-reorder');
+    const toolbar = document.getElementById('nav-reorder-toolbar');
+    const saveBtn = document.getElementById('btn-nav-reorder-save');
+    const cancelBtn = document.getElementById('btn-nav-reorder-cancel');
+    if (!navMenu || !reorderBtn) return;
+
+    const UNIT_SELECTOR = '.nav-item, #nav-inventory-categories, #nav-mode-switcher-container';
+    const IGNORED_IDS = new Set(['btn-nav-reorder', 'nav-reorder-toolbar']);
+    const invContainer = document.getElementById('nav-inventory-categories');
+    let reorderMode = false;
+    let dragKey = null;
+    let savedOrderSnapshot = null;
+    let savedInventoryOrder = null;
+
+    // الوحدات الرئيسية = الأبناء المباشرون للقائمة
+    const getTopUnits = () => Array.from(navMenu.children).filter(el =>
+      el.nodeType === 1 && !IGNORED_IDS.has(el.id) && el.matches(UNIT_SELECTOR)
+    );
+
+    // كل الوحدات القابلة للترتيب = الرئيسية + أصناف المخزون الداخلية
+    const getAllUnits = () => {
+      const top = getTopUnits();
+      const inner = invContainer
+        ? Array.from(invContainer.querySelectorAll('.nav-item'))
+        : [];
+      return top.concat(inner);
+    };
+
+    const getUnitKey = (el) => {
+      if (el.id === 'nav-inventory-categories') return 'block:inventory-categories';
+      if (el.id === 'nav-mode-switcher-container') return 'block:mode-switcher';
+      if (el.parentElement === invContainer) return 'inv:' + (el.getAttribute('data-page') || '');
+      return 'page:' + (el.getAttribute('data-page') || el.id || '');
+    };
+
+    const applyNavOrder = (order) => {
+      if (!Array.isArray(order) || order.length === 0) return;
+      const units = getTopUnits();
+      const byKey = new Map(units.map(u => [getUnitKey(u), u]));
+      const ordered = [];
+      const seen = new Set();
+      for (const key of order) {
+        const el = byKey.get(key);
+        if (el && !seen.has(key)) { ordered.push(el); seen.add(key); }
+      }
+      for (const u of units) {
+        const k = getUnitKey(u);
+        if (!seen.has(k)) { ordered.push(u); seen.add(k); }
+      }
+      ordered.forEach(el => navMenu.appendChild(el));
+    };
+
+    // ترتيب أصناف المخزون داخل بلوك الأقسام
+    const applyInventoryNavOrder = (slugs) => {
+      if (!invContainer || !Array.isArray(slugs) || slugs.length === 0) return;
+      const items = Array.from(invContainer.querySelectorAll('.nav-item'));
+      if (items.length === 0) return;
+      const bySlug = new Map(items.map(u => [u.getAttribute('data-page'), u]));
+      const ordered = [];
+      const seen = new Set();
+      for (const slug of slugs) {
+        const el = bySlug.get(slug);
+        if (el && !seen.has(slug)) { ordered.push(el); seen.add(slug); }
+      }
+      for (const u of items) {
+        const s = u.getAttribute('data-page');
+        if (!seen.has(s)) { ordered.push(u); seen.add(s); }
+      }
+      ordered.forEach(el => invContainer.appendChild(el));
+    };
+    window._applyInventoryNavOrder = applyInventoryNavOrder;
+
+    const collectOrder = () => ({
+      order: getTopUnits().map(getUnitKey),
+      inventoryOrder: invContainer
+        ? Array.from(invContainer.querySelectorAll('.nav-item')).map(u => u.getAttribute('data-page'))
+        : []
+    });
+
+    // تحميل الترتيب المحفوظ عند بدء التطبيق
+    (async () => {
+      try {
+        const res = await electronApi.invoke('settings:get');
+        const data = res?.data || res || {};
+        if (Array.isArray(data.navOrder) && data.navOrder.length) applyNavOrder(data.navOrder);
+        if (Array.isArray(data.navInventoryOrder) && data.navInventoryOrder.length) {
+          savedInventoryOrder = data.navInventoryOrder;
+          applyInventoryNavOrder(savedInventoryOrder);
+        }
+      } catch (_) {}
+    })();
+
+    // تنسيقات وضع الترتيب
+    const styleEl = document.createElement('style');
+    styleEl.textContent = `
+      .nav-reorder-active .nav-item,
+      .nav-reorder-active #nav-inventory-categories,
+      .nav-reorder-active #nav-mode-switcher-container {
+        position: relative !important;
+        cursor: grab !important;
+        user-select: none;
+        border: 1px dashed rgba(212,175,55,0.45) !important;
+        border-radius: 8px;
+        margin: 3px 0;
+      }
+      .nav-reorder-active .nav-item:active,
+      .nav-reorder-active #nav-inventory-categories:active,
+      .nav-reorder-active #nav-mode-switcher-container:active { cursor: grabbing; }
+      .nav-reorder-active .nav-item.nav-dragging,
+      .nav-reorder-active #nav-inventory-categories.nav-dragging,
+      .nav-reorder-active #nav-mode-switcher-container.nav-dragging { opacity: 0.45; }
+      .nav-reorder-active .nav-item.nav-drag-over,
+      .nav-reorder-active #nav-inventory-categories.nav-drag-over,
+      .nav-reorder-active #nav-mode-switcher-container.nav-drag-over {
+        outline: 2px solid var(--color-gold-400);
+        outline-offset: -2px;
+        background: rgba(212,175,55,0.10) !important;
+      }
+      .nav-drag-handle {
+        position: absolute;
+        left: 2px;
+        top: 50%;
+        transform: translateY(-50%);
+        font-size: 14px;
+        color: var(--color-gold-400);
+        opacity: 0.85;
+        pointer-events: none;
+        z-index: 2;
+      }
+      .nav-reorder-active #btn-nav-reorder { border-style: solid !important; background: rgba(212,175,55,0.18) !important; }
+    `;
+    document.head.appendChild(styleEl);
+
+    const setReorderMode = (active) => {
+      reorderMode = active;
+      navMenu.classList.toggle('nav-reorder-active', active);
+      reorderBtn.style.borderStyle = active ? 'solid' : 'dashed';
+      reorderBtn.style.background = active ? 'rgba(212,175,55,0.18)' : 'rgba(212,175,55,0.08)';
+      reorderBtn.querySelector('.label').textContent = active ? 'إنهاء الترتيب' : 'ترتيب عناصر القائمة';
+      toolbar.style.display = active ? 'flex' : 'none';
+      reorderBtn.style.display = active ? 'none' : 'flex';
+
+      // حقن/إزالة أيقونة السحب على كل الوحدات (الرئيسية + أصناف المخزون)
+      document.querySelectorAll('.nav-drag-handle').forEach(h => h.remove());
+      if (active) {
+        getAllUnits().forEach(el => {
+          if (!el.querySelector(':scope > .nav-drag-handle')) {
+            const handle = document.createElement('span');
+            handle.className = 'nav-drag-handle';
+            handle.textContent = '⠿';
+            el.appendChild(handle);
+          }
+          el.setAttribute('draggable', 'true');
+        });
+      } else {
+        getAllUnits().forEach(el => el.removeAttribute('draggable'));
+      }
+    };
+
+    // يُستدعى بعد إعادة بناء أصناف المخزون (تبديل الوضع إيجار/بيع)
+    window._onInventoryNavRendered = () => {
+      if (savedInventoryOrder) applyInventoryNavOrder(savedInventoryOrder);
+      if (reorderMode && invContainer) {
+        invContainer.querySelectorAll('.nav-item').forEach(el => {
+          if (!el.querySelector(':scope > .nav-drag-handle')) {
+            const handle = document.createElement('span');
+            handle.className = 'nav-drag-handle';
+            handle.textContent = '⠿';
+            el.appendChild(handle);
+          }
+          el.setAttribute('draggable', 'true');
+        });
+      }
+    };
+
+    // منع التنقل أثناء وضع الترتيب
+    navMenu.addEventListener('click', (e) => {
+      if (!reorderMode) return;
+      if (e.target.closest('#btn-nav-reorder') || e.target.closest('#nav-reorder-toolbar')) return;
+      const unit = e.target.closest(UNIT_SELECTOR);
+      if (unit && unit !== navMenu) { e.preventDefault(); e.stopPropagation(); }
+    }, true);
+
+    // إيجاد الوحدة القابلة للترتيب التي يقع عليها الحدث
+    const resolveUnit = (target) => {
+      if (invContainer && invContainer.contains(target)) {
+        const inner = target.closest('.nav-item');
+        if (inner && invContainer.contains(inner)) return inner;
+        return invContainer;
+      }
+      return getTopUnits().find(u => u === target || u.contains(target)) || null;
+    };
+
+    // أحداث السحب والإفلات
+    navMenu.addEventListener('dragstart', (e) => {
+      if (!reorderMode) { e.preventDefault(); return; }
+      const unit = resolveUnit(e.target);
+      if (!unit || !unit.hasAttribute('draggable')) { e.preventDefault(); return; }
+      dragKey = getUnitKey(unit);
+      e.dataTransfer.setData('text/plain', dragKey);
+      e.dataTransfer.effectAllowed = 'move';
+      setTimeout(() => unit.classList.add('nav-dragging'), 0);
+    });
+
+    navMenu.addEventListener('dragover', (e) => {
+      if (!reorderMode) return;
+      const unit = resolveUnit(e.target);
+      if (!unit) return;
+      const dragEl = dragKey ? getAllUnits().find(u => getUnitKey(u) === dragKey) : null;
+      // السماح بالإفلات فقط داخل نفس الحاوية (رئيسية مع رئيسية، مخزون مع مخزون)
+      const sameParent = dragEl && (dragEl.parentElement === unit.parentElement ||
+        (dragEl.parentElement === invContainer && unit === invContainer));
+      if (!sameParent) return;
+      e.preventDefault();
+      e.dataTransfer.dropEffect = 'move';
+      navMenu.querySelectorAll('.nav-drag-over').forEach(el => el.classList.remove('nav-drag-over'));
+      if (!unit.classList.contains('nav-dragging')) unit.classList.add('nav-drag-over');
+    });
+
+    navMenu.addEventListener('dragleave', (e) => {
+      const unit = resolveUnit(e.target);
+      if (unit) unit.classList.remove('nav-drag-over');
+    });
+
+    navMenu.addEventListener('drop', (e) => {
+      if (!reorderMode) return;
+      const unit = resolveUnit(e.target);
+      if (!unit) return;
+      const dragEl = getAllUnits().find(u => getUnitKey(u) === dragKey);
+      if (!dragEl) { cleanupDrag(); return; }
+
+      // الإفلات على حاوية المخزون نفسها → إلحاق عنصر مخزون في النهاية
+      if (unit === invContainer) {
+        if (dragEl.parentElement === invContainer) invContainer.appendChild(dragEl);
+        cleanupDrag();
+        return;
+      }
+      if (dragEl.parentElement !== unit.parentElement) { cleanupDrag(); return; }
+      if (dragEl === unit) { cleanupDrag(); return; }
+
+      const rect = unit.getBoundingClientRect();
+      const after = (e.clientY - rect.top) > rect.height / 2;
+      unit.parentElement.insertBefore(dragEl, after ? unit.nextSibling : unit);
+      cleanupDrag();
+    });
+
+    navMenu.addEventListener('dragend', cleanupDrag);
+
+    function cleanupDrag() {
+      navMenu.querySelectorAll('.nav-dragging, .nav-drag-over').forEach(el => {
+        el.classList.remove('nav-dragging', 'nav-drag-over');
+      });
+      dragKey = null;
+    }
+
+    reorderBtn.addEventListener('click', () => {
+      if (reorderMode) { setReorderMode(false); return; }
+      savedOrderSnapshot = collectOrder();
+      setReorderMode(true);
+      if (window.AppToast) window.AppToast.info('وضع الترتيب مفعل — اسحب العناصر بـ ⠿ (الرئيسية والمخزون كلٌ على حدة) ثم اضغط "حفظ الترتيب" 💾', 3500);
+    });
+
+    saveBtn?.addEventListener('click', async () => {
+      const snap = collectOrder();
+      try {
+        await electronApi.invoke('settings:update', {
+          navOrder: snap.order,
+          navInventoryOrder: snap.inventoryOrder
+        });
+        savedOrderSnapshot = snap;
+        savedInventoryOrder = snap.inventoryOrder;
+        setReorderMode(false);
+        if (window.AppToast) window.AppToast.success('تم حفظ ترتيب القائمة الجانبية بنجاح 💾');
+      } catch (err) {
+        if (window.AppToast) window.AppToast.error('فشل حفظ الترتيب: ' + (err?.message || err));
+      }
+    });
+
+    cancelBtn?.addEventListener('click', () => {
+      if (savedOrderSnapshot) {
+        applyNavOrder(savedOrderSnapshot.order);
+        applyInventoryNavOrder(savedOrderSnapshot.inventoryOrder);
+      }
+      setReorderMode(false);
+      if (window.AppToast) window.AppToast.info('تم إلغاء الترتيب بدون حفظ');
+    });
+  })();
 
   // 4. Quick Actions
   const btnQuickPos = document.getElementById('btn-quick-pos');
@@ -3476,7 +3833,10 @@
         contractNotes: '',
         items: [],
         discount: 0,
+        saleDiscount: 0,
         advance: 0,
+        salePay: 0,
+        salePayAuto: true,
         isEditMode: false,
         editingBookingId: null,
         editingBookingNumber: null
@@ -3772,8 +4132,12 @@
                     <strong style="font-size: 16px; color: var(--color-warning);" id="cbk-stat-total-deposit">0 ج.م</strong>
                   </div>
                   <div>
-                    <span style="font-size: 11px; color: var(--text-secondary); display: block;">الخصم الممنوح:</span>
+                    <span style="font-size: 11px; color: var(--text-secondary); display: block;">خصم الإيجار:</span>
                     <input type="number" id="cbk-input-discount" value="0" min="0" class="form-control" style="width: 90px; height: 32px; font-size: 13px; font-weight: 700; padding: 4px 8px;">
+                  </div>
+                  <div>
+                    <span style="font-size: 11px; color: #34d399; display: block;">خصم المبيعات (اختياري):</span>
+                    <input type="number" id="cbk-input-sale-discount" value="0" min="0" class="form-control" style="width: 90px; height: 32px; font-size: 13px; font-weight: 700; padding: 4px 8px; color: #34d399;">
                   </div>
                   <div style="width: 1px; height: 32px; background: var(--border-color);"></div>
                   <div>
@@ -3781,8 +4145,12 @@
                     <strong style="font-size: 18px; color: var(--color-gold-400); font-weight: 800;" id="cbk-stat-final-amount">0 ج.م</strong>
                   </div>
                   <div>
-                    <span style="font-size: 11px; color: var(--color-success); display: block; font-weight: 600;">العربون المدفوع:</span>
+                    <span style="font-size: 11px; color: var(--color-success); display: block; font-weight: 600;">العربون المدفوع (إيجار):</span>
                     <input type="number" id="cbk-input-advance" value="0" min="0" class="form-control" style="width: 100px; height: 32px; font-size: 13px; font-weight: 800; color: var(--color-success); padding: 4px 8px;">
+                  </div>
+                  <div>
+                    <span style="font-size: 11px; color: #34d399; display: block; font-weight: 600;">دفعة المشتريات 🛍️ <span style="font-weight: 400; color: var(--text-muted);">(تلقائي = صافي البيع)</span>:</span>
+                    <input type="number" id="cbk-input-sale-pay" value="0" min="0" class="form-control" style="width: 100px; height: 32px; font-size: 13px; font-weight: 800; color: #34d399; padding: 4px 8px;" title="يتم تعبئتها تلقائياً بصافي المبيعات بعد الخصم — اكتب يدوياً لو العميل دفع جزءاً فقط">
                   </div>
                   <div>
                     <span style="font-size: 11px; color: var(--color-danger); display: block; font-weight: 600;">المتبقي عند الاستلام:</span>
@@ -3875,7 +4243,9 @@
       const payMethodInput = document.getElementById('cbk-payment-method');
       const notesInput = document.getElementById('cbk-contract-notes');
       const discInput = document.getElementById('cbk-input-discount');
+      const saleDiscInput = document.getElementById('cbk-input-sale-discount');
       const advInput = document.getElementById('cbk-input-advance');
+      const salePayInput = document.getElementById('cbk-input-sale-pay');
 
       if (pDateInput && pDateInput.value) {
         tab.pickupDate = pDateInput.value;
@@ -3891,7 +4261,9 @@
       if (payMethodInput) tab.paymentMethod = payMethodInput.value;
       if (notesInput) tab.contractNotes = notesInput.value;
       if (discInput) tab.discount = Number(discInput.value) || 0;
+      if (saleDiscInput) tab.saleDiscount = Number(saleDiscInput.value) || 0;
       if (advInput) tab.advance = Number(advInput.value) || 0;
+      if (salePayInput) tab.salePay = Number(salePayInput.value) || 0;
     },
 
     switchTab(targetTabId) {
@@ -3980,9 +4352,13 @@
 
       // Discount & Advance
       const discInput = document.getElementById('cbk-input-discount');
+      const saleDiscInput = document.getElementById('cbk-input-sale-discount');
       const advInput = document.getElementById('cbk-input-advance');
+      const salePayInput = document.getElementById('cbk-input-sale-pay');
       if (discInput) discInput.value = tab.discount || 0;
+      if (saleDiscInput) saleDiscInput.value = tab.saleDiscount || 0;
       if (advInput) advInput.value = tab.advance || 0;
+      if (salePayInput) salePayInput.value = tab.salePay || 0;
 
       // Render Items & Calculations
       this.renderItemsTable();
@@ -4169,15 +4545,33 @@
       const totalItemsAmount = totalRent + totalSale;
 
       const discInput = document.getElementById('cbk-input-discount');
+      const saleDiscInput = document.getElementById('cbk-input-sale-discount');
       const advInput = document.getElementById('cbk-input-advance');
+      const salePayInput = document.getElementById('cbk-input-sale-pay');
 
       const disc = Math.max(0, Number(discInput ? discInput.value : tab.discount) || 0);
-      const finalAmt = Math.max(0, totalItemsAmount - disc);
+      const saleDisc = Math.max(0, Number(saleDiscInput ? saleDiscInput.value : tab.saleDiscount) || 0);
+      const finalAmt = Math.max(0, totalItemsAmount - disc - saleDisc);
       const adv = Math.max(0, Number(advInput ? advInput.value : tab.advance) || 0);
-      const remaining = Math.max(0, finalAmt - adv);
+
+      // دفعة المشتريات: تلقائي = صافي المبيعات بعد خصمها (أو خصم العقد كله لو مفيش إيجار)
+      const hasRental = tab.items.some(it => !(it.is_sale || it.item_type === 'SALE'));
+      const hasSaleItems = tab.items.some(it => it.is_sale || it.item_type === 'SALE');
+      const effSaleDisc = saleDisc + (hasSaleItems && !hasRental ? disc : 0);
+      const autoSalePay = hasSaleItems ? Math.max(0, totalSale - effSaleDisc) : 0;
+      let salePay;
+      if (tab.salePayAuto !== false) {
+        salePay = autoSalePay;
+        if (salePayInput) salePayInput.value = salePay;
+      } else {
+        salePay = Math.max(0, Number(salePayInput ? salePayInput.value : tab.salePay) || 0);
+      }
+      const remaining = Math.max(0, finalAmt - adv - salePay);
 
       tab.discount = disc;
+      tab.saleDiscount = saleDisc;
       tab.advance = adv;
+      tab.salePay = salePay;
 
       const countEl = document.getElementById('cbk-stat-items-count');
       const rentEl = document.getElementById('cbk-stat-total-rent');
@@ -4253,7 +4647,7 @@
                 </select>
               </div>
               <div>
-                <button type="button" class="btn-accent-action cbk-row-add-btn" id="btn-cbk-add-${cat.id}" data-cat-id="${cat.id}" style="padding: 7px 16px; font-size: 12px; font-weight: 700; white-space: nowrap; height: 34px; display: flex; align-items: center; gap: 4px;">
+                <button type="button" class="btn-accent-action cbk-row-add-btn" id="btn-cbk-add-${cat.id}" data-cat-id="${cat.id}" data-no-autoclose title="إضافة للصنف إلى العقد بدون إغلاق مساحة العمل" style="padding: 7px 16px; font-size: 12px; font-weight: 700; white-space: nowrap; height: 34px; display: flex; align-items: center; gap: 4px;">
                   ➕ إضافة للعقد
                 </button>
               </div>
@@ -5070,7 +5464,17 @@
 
       // Discount & Advance Inputs
       document.getElementById('cbk-input-discount')?.addEventListener('input', () => this.recalculateTotals());
+      document.getElementById('cbk-input-sale-discount')?.addEventListener('input', () => this.recalculateTotals());
       document.getElementById('cbk-input-advance')?.addEventListener('input', () => this.recalculateTotals());
+      document.getElementById('cbk-input-sale-pay')?.addEventListener('input', (e) => {
+        const tab = this.getActiveTab();
+        if (tab) tab.salePayAuto = false; // إدخال يدوي — يوقف التحديث التلقائي
+        this.recalculateTotals();
+      });
+      document.getElementById('cbk-input-sale-pay')?.addEventListener('dblclick', () => {
+        const tab = this.getActiveTab();
+        if (tab) { tab.salePayAuto = true; this.recalculateTotals(); }
+      });
     },
 
     async openAddSaleProductModal() {
@@ -5194,7 +5598,7 @@
         contentHtml: modalHtml,
         footerHtml: `
           <button type="button" class="btn-secondary" id="btn-cancel-add-sale-to-tab">إلغاء والعودة للعقد</button>
-          <button type="button" class="btn-secondary" id="btn-stage-sale-item" style="border-color: var(--color-gold-400); color: var(--color-gold-400); font-weight: 700;">
+          <button type="button" class="btn-secondary" id="btn-stage-sale-item" data-no-autoclose style="border-color: var(--color-gold-400); color: var(--color-gold-400); font-weight: 700;">
             ➕ إضافة ومتابعة صنف آخر
           </button>
           <button type="button" class="btn-primary-action" id="btn-confirm-add-sale-to-tab" style="background: linear-gradient(135deg, #10b981 0%, #059669 100%);">
@@ -5596,8 +6000,10 @@
       });
 
       const disc = Math.max(0, Number(tab.discount) || 0);
-      const finalAmt = Math.max(0, totalRent - disc);
+      const saleDisc = Math.max(0, Number(tab.saleDiscount) || 0);
+      const finalAmt = Math.max(0, totalRent - disc - saleDisc);
       const adv = Math.max(0, Number(tab.advance) || 0);
+      const salePay = Math.max(0, Number(tab.salePay) || 0);
 
       const payload = {
         bookingId: tab.editingBookingId,
@@ -5628,9 +6034,11 @@
         return_due_date: tab.returnDate,
         event_date: tab.pickupDate,
         discount_amount: disc,
+        sale_discount_amount: saleDisc,
         final_amount: finalAmt,
         paid_advance: adv,
-        paid_amount: adv,
+        paid_amount: adv + salePay,
+        sale_payment: salePay,
         total_deposit_amount: totalDep,
         deposit_paid: 0,
         items_summary: itemsSummary,
@@ -5957,8 +6365,8 @@
 
     if (tab === 'categories') {
       window.adminCatFilter = window.adminCatFilter || (window.currentAppMode === 'SALE' ? 'SALE' : 'RENTAL');
-      const res = await electronApi.invoke('admin:get-categories');
-      const cats = (res.data || []).filter(c => c.is_active !== 0);
+      const res = await electronApi.invoke('admin:get-categories', { includeInactive: true });
+      const cats = res.data || [];
 
       const rentalCats = cats.filter(c => c.operation_type !== 'SALE');
       const saleCats = cats.filter(c => c.operation_type === 'SALE');
@@ -6694,6 +7102,7 @@
       const graceHoursVal = (pol.allowGracePeriodHours !== undefined && pol.allowGracePeriodHours !== null && !isNaN(Number(pol.allowGracePeriodHours))) ? Number(pol.allowGracePeriodHours) : 4;
       const rentalDaysVal = (pol.defaultRentalDays !== undefined && pol.defaultRentalDays !== null && !isNaN(Number(pol.defaultRentalDays))) ? Number(pol.defaultRentalDays) : 3;
       const bufferDaysVal = (pol.bufferCleaningDays !== undefined && pol.bufferCleaningDays !== null && !isNaN(Number(pol.bufferCleaningDays))) ? Number(pol.bufferCleaningDays) : 1;
+      const minProfitVal = (pol.minProfitMargin !== undefined && pol.minProfitMargin !== null && !isNaN(Number(pol.minProfitMargin))) ? Number(pol.minProfitMargin) : 0;
 
       container.innerHTML = `
         <div class="table-card" style="max-width: 680px;">
@@ -6795,6 +7204,14 @@
             </div>
           </div>
 
+          <!-- Minimum Profit Margin -->
+          <div style="background: var(--bg-card-hover); padding: 16px; border-radius: 8px; margin-bottom: 24px; border: 1px solid var(--border-color);">
+            <strong style="font-size: 14px; display: block; margin-bottom: 6px;">💹 الحد الأدنى للربح (%)</strong>
+            <div style="color: var(--text-secondary); font-size: 12px; margin-bottom: 10px;">أدنى نسبة ربح مقبولة على المبيعات (بعد خصم تكلفة الصنف). عند تجاوز الخصم للحد المسموح يظهر تنبيه بأقصى خصم مسموح. ضع 0 لتعطيل الحد.</div>
+            <input type="number" id="pol-min-profit" class="form-control" style="max-width: 160px;" min="0" max="100" step="0.5" value="${minProfitVal}">
+            <small style="color: var(--text-muted); font-size: 11px; display: block; margin-top: 6px;">مثال: 20% يعني لا يُسمح بخصم يدفع الربح تحت 20% من سعر البيع بعد التكلفة. على الإيجار يُحتسب على سعر الإيجار مباشرة.</small>
+          </div>
+
           <div style="display: flex; justify-content: flex-end; gap: 12px;">
             <button id="btn-save-policies" class="btn-accent-action" style="padding: 10px 24px; font-size: 14px;">💾 حفظ واعتماد سياسات التأجير</button>
           </div>
@@ -6856,6 +7273,7 @@
           const lateFeeRaw = Number(document.getElementById('pol-late-fee')?.value);
           const allowGraceVal = document.getElementById('pol-allow-grace')?.checked ?? true;
           const graceHoursRaw = Number(document.getElementById('pol-grace-hours')?.value);
+          const minProfitRaw = Number(document.getElementById('pol-min-profit')?.value);
 
           const payload = {
             defaultRentalDays: !isNaN(rentalDaysRaw) && rentalDaysRaw > 0 ? rentalDaysRaw : 3,
@@ -6865,7 +7283,8 @@
             applyLateFee: applyLateFeeVal,
             lateFeePerDay: !isNaN(lateFeeRaw) && lateFeeRaw >= 0 ? lateFeeRaw : 0,
             allowGracePeriod: allowGraceVal,
-            allowGracePeriodHours: !isNaN(graceHoursRaw) && graceHoursRaw >= 0 ? graceHoursRaw : 0
+            allowGracePeriodHours: !isNaN(graceHoursRaw) && graceHoursRaw >= 0 ? graceHoursRaw : 0,
+            minProfitMargin: !isNaN(minProfitRaw) && minProfitRaw >= 0 ? minProfitRaw : 0
           };
 
           try {
@@ -9263,11 +9682,37 @@
         try {
           if (window.AppToast) window.AppToast.info('تم فتح صفحة تسجيل الدخول في المتصفح، يرجى الموافقة على الربط... 🌐');
           const authRes = await electronApi.invoke('backup:gdrive-start-auth');
-          if (authRes && authRes.success) {
-            if (window.AppToast) window.AppToast.success(`تم تسجيل الدخول بنجاح! مرحباً ${authRes.user?.name || authRes.user?.email || ''} ☁️🎉`);
-            window._openGoogleDriveSyncModal(); // Refresh modal into connected state
+          const started = authRes?.data?.started || authRes?.started;
+          const immediateUser = authRes?.data?.user || authRes?.user;
+
+          if (started || immediateUser) {
+            // انتظر اكتمال ربط OAuth في المتصفح (polling حتى 3 دقائق)
+            if (btn) btn.innerHTML = '<span>⏳</span> في انتظار الموافقة في المتصفح...';
+            const deadline = Date.now() + 180000;
+            let connected = false;
+            let lastError = null;
+            while (Date.now() < deadline) {
+              await new Promise(r => setTimeout(r, 3000));
+              try {
+                const stRes = await electronApi.invoke('backup:gdrive-get-status');
+                const st = stRes?.data || stRes || {};
+                if (st.isConnected) { connected = true; break; }
+                if (st.authError || st.needsReauth) { lastError = st.authError || st.error; break; }
+              } catch (_) { /* تجاهل أخطاء الاستطلاع المؤقتة */ }
+            }
+
+            if (connected) {
+              if (window.AppToast) window.AppToast.success('تم تسجيل الدخول وربط Google Drive بنجاح! ☁️🎉');
+              window._openGoogleDriveSyncModal();
+            } else {
+              if (window.AppToast) window.AppToast.error(lastError || 'لم يكتمل الربط بعد. إذا أغلقت صفحة المتصفح أعد المحاولة.');
+              if (btn) {
+                btn.disabled = false;
+                btn.innerHTML = '<span>🔑</span> تسجيل الدخول بحساب Google';
+              }
+            }
           } else {
-            if (window.AppToast) window.AppToast.error(authRes?.error || 'فشل تسجيل الدخول.');
+            if (window.AppToast) window.AppToast.error(authRes?.error?.message || authRes?.error || 'فشل بدء تسجيل الدخول.');
             if (btn) {
               btn.disabled = false;
               btn.innerHTML = '<span>🔑</span> تسجيل الدخول بحساب Google';
@@ -9594,7 +10039,8 @@
           }
         } else {
           if (statusSpan) statusSpan.innerHTML = '<span style="color: var(--color-danger);">❌ فشل الاتصال</span>';
-          if (window.AppToast) window.AppToast.error(res?.error || 'فشل الاتصال بـ Google Drive');
+          const errMsg = res?.error?.message || res?.error || res?.data?.error || 'فشل الاتصال بـ Google Drive';
+          if (window.AppToast) window.AppToast.error(typeof errMsg === 'string' ? errMsg : JSON.stringify(errMsg));
         }
       } catch (err) {
         if (statusSpan) statusSpan.innerHTML = '<span style="color: var(--color-danger);">❌ خطأ</span>';
@@ -9606,19 +10052,68 @@
 
     // Connect Google Drive Account
     document.getElementById('btn-connect-gdrive')?.addEventListener('click', async () => {
+      const btn = document.getElementById('btn-connect-gdrive');
+      const originalHtml = btn ? btn.innerHTML : '';
       try {
         if (window.AppToast) window.AppToast.info('جاري فتح نافذة ربط حساب Google Drive... 🔗');
+        if (btn) { btn.disabled = true; btn.innerHTML = '⏳ في انتظار الموافقة في المتصفح...'; }
         const res = await electronApi.invoke('backup:connect-gdrive');
+        const started = res?.data?.started || res?.started;
 
-        if (res?.success) {
-          if (window.AppToast) window.AppToast.success('تم ربط حساب Google Drive بنجاح! ☁️✅');
+        if (started) {
+          // انتظر اكتمال OAuth في المتصفح
+          const deadline = Date.now() + 180000;
+          let connected = false;
+          let lastError = null;
+          while (Date.now() < deadline) {
+            await new Promise(r => setTimeout(r, 3000));
+            try {
+              const stRes = await electronApi.invoke('backup:gdrive-get-status');
+              const st = stRes?.data || stRes || {};
+              if (st.isConnected) { connected = true; break; }
+              if (st.authError || st.needsReauth) { lastError = st.authError || st.error; break; }
+            } catch (_) {}
+          }
+          if (connected) {
+            if (window.AppToast) window.AppToast.success('تم ربط حساب Google Drive بنجاح! ☁️✅');
+          } else {
+            if (window.AppToast) window.AppToast.error(lastError || 'لم يكتمل الربط بعد. أعد المحاولة إذا أغلقت صفحة المتصفح.');
+          }
         } else {
-          if (window.AppToast) window.AppToast.error(res?.error || 'فشل ربط حساب Google Drive');
+          if (window.AppToast) window.AppToast.error(res?.error?.message || 'فشل بدء ربط حساب Google Drive');
         }
       } catch (err) {
         if (window.AppToast) window.AppToast.error(`خطأ: ${err.message}`);
+      } finally {
+        if (btn) { btn.disabled = false; btn.innerHTML = originalHtml; }
       }
+      window._refreshGdriveConnectBtn?.();
     });
+
+    // يعرض حالة ربط حساب Google Drive على الزر (مربوط ✓ / غير مربوط)
+    window._refreshGdriveConnectBtn = async () => {
+      const btn = document.getElementById('btn-connect-gdrive');
+      if (!btn) return;
+      try {
+        const res = await electronApi.invoke('backup:gdrive-get-status');
+        const st = res?.data || res || {};
+        if (st.isConnected) {
+          const email = st.user?.email || st.user?.name || 'حساب Google';
+          btn.innerHTML = `<span>✅</span> مربوط: ${email}`;
+          btn.style.background = 'rgba(16,185,129,0.15)';
+          btn.style.borderColor = '#10b981';
+          btn.style.color = '#34d399';
+          btn.title = `الحساب ${email} مربوط — اضغط لإعادة الربط بحساب آخر`;
+        } else {
+          btn.innerHTML = '<span>🔗</span> ربط حساب Google Drive';
+          btn.style.background = '';
+          btn.style.borderColor = '';
+          btn.style.color = '';
+          btn.title = 'ربط حساب Google Drive';
+        }
+      } catch (_) {}
+    };
+    window._refreshGdriveConnectBtn();
 
     // Start Auto Backup Scheduler
     startAutoBackupScheduler();
@@ -14614,7 +15109,7 @@
       footerHtml: `
         <button class="btn-secondary" id="btn-close-bulk" onclick="AppModal.close()">إغلاق</button>
         <button class="btn-secondary" id="btn-stop-bulk" style="display: none; color: var(--color-danger); border-color: rgba(239,68,68,0.4);">⏸️ إيقاف الإرسال</button>
-        <button class="btn-primary-action" id="btn-start-bulk" style="background: #10B981; border-color: #10B981;">🚀 بدء الإرسال الآن</button>
+        <button class="btn-primary-action" id="btn-start-bulk" data-no-autoclose style="background: #10B981; border-color: #10B981;">🚀 بدء الإرسال الآن</button>
       `,
       width: '640px'
     });
@@ -14738,7 +15233,7 @@
     const res = await electronApi.invoke('customers:get-list', { limit: 100000, offset: 0 });
     const allCustomers = res.data || [];
 
-    const pageSize = 50;
+    const pageSize = Number.MAX_SAFE_INTEGER; // عرض كل العملاء في صفحة واحدة بدون تقسيم
     let curPage = 1;
     let searchTerm = '';
 
@@ -14749,6 +15244,10 @@
           <p style="color: var(--text-secondary); font-size: 13px;">بيانات العملاء، أرقام الهواتف، المقاسات المفصلة، وسجل الحجوزات السابقة.</p>
         </div>
         <div style="display: flex; gap: 10px; align-items: center;">
+          <input type="file" id="cust-csv-file" accept=".csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" style="display: none;">
+          <button id="btn-import-csv" class="btn-secondary" style="font-size: 13px; font-weight: 600; padding: 8px 16px;" title="استيراد عملاء من ملف CSV أو Excel (xlsx)">
+            <span>📥</span> استيراد CSV / Excel
+          </button>
           <button id="btn-bulk-broadcast-whatsapp" class="btn-secondary" style="font-size: 13px; font-weight: 600; color: #10B981; border-color: rgba(16,185,129,0.4); background: rgba(16,185,129,0.08); padding: 8px 16px;" title="إرسال رسالة ترويجية أو إشعار جماعي عبر الواتساب لكافة العملاء">
             <span>📢💬</span> إرسال رسالة مجمعة للعملاء (واتساب)
           </button>
@@ -14828,14 +15327,8 @@
       if (pagEl) {
         pagEl.innerHTML = `
           <div style="font-size: 12px; color: var(--text-secondary);">
-            ${searchTerm ? `نتائج البحث: ${filtered.length} عميل — ` : ''}صفحة ${curPage} من ${totalPages} (${filtered.length} عميل)
-          </div>
-          <div style="display: flex; gap: 8px; align-items: center;">
-            <button class="btn-secondary" id="cust-prev-page" ${curPage <= 1 ? 'disabled' : ''} style="padding: 5px 14px; font-size: 12px; ${curPage <= 1 ? 'opacity:0.4; cursor:not-allowed;' : ''}">◀ السابق</button>
-            <button class="btn-secondary" id="cust-next-page" ${curPage >= totalPages ? 'disabled' : ''} style="padding: 5px 14px; font-size: 12px; ${curPage >= totalPages ? 'opacity:0.4; cursor:not-allowed;' : ''}">التالي ▶</button>
+            ${searchTerm ? `نتائج البحث: ${filtered.length} عميل` : `${filtered.length} عميل`}
           </div>`;
-        document.getElementById('cust-prev-page')?.addEventListener('click', () => { if (curPage > 1) { curPage--; renderCustomersTable(); } });
-        document.getElementById('cust-next-page')?.addEventListener('click', () => { if (curPage < totalPages) { curPage++; renderCustomersTable(); } });
       }
     };
 
@@ -15016,6 +15509,284 @@
       } catch (err) {
         AppToast.error(err.message || 'فشل في تحديث بيانات العميل');
       }
+    };
+
+    // =========================================================================
+    // CSV IMPORT — استيراد العملاء من ملف CSV/Excel
+    // =========================================================================
+    const csvFileInput = document.getElementById('cust-csv-file');
+
+    const parseCsvText = (text) => {
+      text = String(text || '').replace(/^﻿/, '');
+      const lines = text.split(/\r?\n/).filter(l => l.trim() !== '');
+      if (!lines.length) return null;
+      const first = lines[0];
+      const counts = {
+        ',': (first.match(/,/g) || []).length,
+        ';': (first.match(/;/g) || []).length,
+        '\t': (first.match(/\t/g) || []).length
+      };
+      const delim = Object.keys(counts).reduce((a, b) => counts[a] >= counts[b] ? a : b, ',');
+
+      const parseLine = (line) => {
+        const out = [];
+        let cur = '', inQ = false;
+        for (let i = 0; i < line.length; i++) {
+          const ch = line[i];
+          if (inQ) {
+            if (ch === '"') {
+              if (line[i + 1] === '"') { cur += '"'; i++; }
+              else inQ = false;
+            } else cur += ch;
+          } else if (ch === '"') {
+            inQ = true;
+          } else if (ch === delim) {
+            out.push(cur.trim()); cur = '';
+          } else cur += ch;
+        }
+        out.push(cur.trim());
+        return out;
+      };
+
+      const matrix = lines.map(parseLine);
+      const maxCols = Math.max(...matrix.map(r => r.length), 1);
+      const norm = matrix.map(r => { while (r.length < maxCols) r.push(''); return r; });
+      return { headers: norm[0], rows: norm.slice(1) };
+    };
+
+    document.getElementById('btn-import-csv')?.addEventListener('click', () => csvFileInput?.click());
+
+    csvFileInput?.addEventListener('change', (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      const isXlsx = /\.xlsx$/i.test(file.name) || file.type === 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+
+      const openParsed = (headers, rows) => {
+        if (!headers.length) {
+          AppToast.error('لم يتم التعرف على بيانات في الملف.');
+        } else if (!rows.length) {
+          AppToast.error('الملف لا يحتوي على صفوف بيانات (الصف الأول يُعامل كعناوين أعمدة).');
+        } else {
+          window._openCsvImportModal(headers, rows);
+        }
+      };
+
+      if (isXlsx) {
+        const reader = new FileReader();
+        reader.onload = () => {
+          try {
+            if (typeof XLSX === 'undefined') throw new Error('مكتبة قراءة Excel غير محملة');
+            const wb = XLSX.read(reader.result, { type: 'array' });
+            const ws = wb.Sheets[wb.SheetNames[0]];
+            const matrix = XLSX.utils.sheet_to_json(ws, { header: 1, raw: false, defval: '' });
+            const norm = matrix.map(r => (r || []).map(c => String(c ?? '').trim()));
+            const maxCols = Math.max(...norm.map(r => r.length), 1);
+            const padded = norm.map(r => { while (r.length < maxCols) r.push(''); return r; });
+            const nonEmpty = padded.filter(r => r.some(c => String(c).trim() !== ''));
+            openParsed(nonEmpty[0] || [], nonEmpty.slice(1));
+          } catch (err) {
+            AppToast.error('فشل قراءة ملف Excel: ' + (err.message || err));
+          }
+          csvFileInput.value = '';
+        };
+        reader.readAsArrayBuffer(file);
+        return;
+      }
+
+      const reader = new FileReader();
+      reader.onload = () => {
+        try {
+          const parsed = parseCsvText(reader.result);
+          openParsed(parsed ? parsed.headers : [], parsed ? parsed.rows : []);
+        } catch (err) {
+          AppToast.error('فشل قراءة الملف: ' + (err.message || err));
+        }
+        csvFileInput.value = '';
+      };
+      reader.readAsText(file, 'utf-8');
+    });
+
+    window._openCsvImportModal = (headers, rows) => {
+      const FIELD_OPTIONS = [
+        ['name', '👤 الاسم'],
+        ['phone', '📱 الهاتف'],
+        ['address', '📍 العنوان'],
+        ['shoe', '👞 مقاس الحذاء'],
+        ['skip', '— تجاهل —']
+      ];
+
+      // Auto-guess column mapping from headers + sample values
+      const guessMapping = headers.map((h, idx) => {
+        const samples = rows.slice(0, 6).map(r => String(r[idx] || ''));
+        const text = `${h} ${samples.join(' ')}`.toLowerCase();
+        const digitSamples = samples.filter(v => /^[+\d][\d\s\-()]{8,}$/.test(v.trim())).length;
+        if (/هاتف|تليفون|موبايل|موبيل|جوال|phone|mobile|tel/.test(text) || digitSamples >= 3) return 'phone';
+        if (/حذاء|shoe|مقاس/.test(text) && !/اسم|name/.test(text)) return 'shoe';
+        if (/عنوان|address|محل|سكن|شارع/.test(text)) return 'address';
+        if (/اسم|name|العميل|customer|كود/.test(text)) return idx === 0 ? 'name' : 'name';
+        return idx === 0 ? 'name' : 'skip';
+      });
+      // Guarantee name & phone are assigned
+      if (!guessMapping.includes('name')) guessMapping[0] = 'name';
+      if (!guessMapping.includes('phone')) {
+        const alt = guessMapping.findIndex((m, i) => m === 'skip' && i !== guessMapping.indexOf('name'));
+        if (alt >= 0) guessMapping[alt] = 'phone';
+      }
+
+      const mapping = [...guessMapping];
+      const colLetter = (i) => 'أبجد'[i] || String(i + 1);
+
+      const getPreviewRows = () => {
+        const idxOf = (f) => mapping.indexOf(f);
+        const ni = idxOf('name'), pi = idxOf('phone'), ai = idxOf('address'), si = idxOf('shoe');
+        return rows.slice(0, 5).map(r => ({
+          name: ni >= 0 ? r[ni] : '—',
+          phone: pi >= 0 ? r[pi] : '—',
+          address: ai >= 0 ? r[ai] : '—',
+          shoe: si >= 0 ? r[si] : '—'
+        }));
+      };
+
+      const buildContent = () => {
+        const mappingRows = headers.map((h, i) => {
+          const samples = rows.slice(0, 3).map(r => String(r[i] || '').slice(0, 30)).filter(Boolean).join(' • ') || '—';
+          return `
+            <tr>
+              <td style="font-weight: 700; color: var(--color-gold-400);">${colLetter(i)}</td>
+              <td><strong>${h || '(بدون عنوان)'}</strong><div style="font-size: 10px; color: var(--text-muted); margin-top: 2px;">عينة: ${samples}</div></td>
+              <td style="width: 180px;">
+                <select class="form-control csv-map-select" data-col="${i}" style="padding: 4px 8px; font-size: 12px;">
+                  ${FIELD_OPTIONS.map(([v, l]) => `<option value="${v}" ${mapping[i] === v ? 'selected' : ''}>${l}</option>`).join('')}
+                </select>
+              </td>
+            </tr>`;
+        }).join('');
+
+        const previewRows = getPreviewRows().map(p => `
+          <tr>
+            <td><strong>${p.name || '—'}</strong></td>
+            <td dir="ltr" style="text-align: right;"><span dir="ltr" style="font-family: monospace;">${p.phone || '—'}</span></td>
+            <td>${p.address || '—'}</td>
+            <td>${p.shoe || '—'}</td>
+          </tr>`).join('');
+
+        return `
+          <div style="display: flex; flex-direction: column; gap: 14px;">
+            <div style="background: rgba(59,130,246,0.08); border: 1px solid rgba(59,130,246,0.3); border-radius: 8px; padding: 10px 14px; font-size: 12px; color: var(--text-secondary);">
+              📄 تم قراءة <strong>${rows.length}</strong> صف بيانات من <strong>${headers.length}</strong> أعمدة.
+              راجع ربط الأعمدة بالحقول ثم اضغط "بدء الاستيراد".
+            </div>
+
+            <div>
+              <div style="font-size: 13px; font-weight: 700; margin-bottom: 8px;">🔗 ربط أعمدة الملف بالحقول</div>
+              <div style="max-height: 220px; overflow-y: auto; border: 1px solid var(--border-color); border-radius: 8px;">
+                <table class="app-table" style="margin: 0; font-size: 12px;">
+                  <thead><tr><th style="width: 40px;">#</th><th>عمود الملف + عينة القيم</th><th>يُخزَّن كـ</th></tr></thead>
+                  <tbody>${mappingRows}</tbody>
+                </table>
+              </div>
+            </div>
+
+            <div>
+              <div style="font-size: 13px; font-weight: 700; margin-bottom: 8px;">👁️ معاينة أول 5 صفوف (بعد الربط)</div>
+              <div style="border: 1px solid var(--border-color); border-radius: 8px; overflow-x: auto;">
+                <table class="app-table" style="margin: 0; font-size: 12px;">
+                  <thead><tr><th>الاسم</th><th>الهاتف</th><th>العنوان</th><th>مقاس الحذاء</th></tr></thead>
+                  <tbody id="csv-preview-tbody">${previewRows}</tbody>
+                </table>
+              </div>
+            </div>
+
+            <div id="csv-import-status" style="font-size: 12px; color: var(--text-secondary); min-height: 18px;"></div>
+          </div>
+        `;
+      };
+
+      window.AppModal.open({
+        title: `📥 استيراد عملاء من CSV — ${rows.length} صف`,
+        contentHtml: buildContent(),
+        footerHtml: `
+          <button class="btn-secondary" onclick="AppModal.close()">إلغاء</button>
+          <button class="btn-accent-action" id="btn-run-csv-import" data-no-autoclose>🚀 بدء الاستيراد</button>
+        `,
+        width: '720px'
+      });
+
+      // Live re-map preview
+      document.querySelectorAll('.csv-map-select').forEach(sel => {
+        sel.addEventListener('change', () => {
+          mapping[Number(sel.getAttribute('data-col'))] = sel.value;
+          const tb = document.getElementById('csv-preview-tbody');
+          if (tb) tb.innerHTML = getPreviewRows().map(p => `
+            <tr>
+              <td><strong>${p.name || '—'}</strong></td>
+              <td dir="ltr" style="text-align: right;"><span dir="ltr" style="font-family: monospace;">${p.phone || '—'}</span></td>
+              <td>${p.address || '—'}</td>
+              <td>${p.shoe || '—'}</td>
+            </tr>`).join('');
+        });
+      });
+
+      document.getElementById('btn-run-csv-import')?.addEventListener('click', async () => {
+        const ni = mapping.indexOf('name');
+        const pi = mapping.indexOf('phone');
+        if (ni < 0 || pi < 0) {
+          AppToast.error('يجب ربط عمود الاسم وعمود الهاتف قبل الاستيراد.');
+          return;
+        }
+        const ai = mapping.indexOf('address');
+        const si = mapping.indexOf('shoe');
+        const statusEl = document.getElementById('csv-import-status');
+        const btn = document.getElementById('btn-run-csv-import');
+        btn.disabled = true;
+
+        // Normalize phone same as backend + preload existing phones to skip duplicates
+        const normPhone = (p) => {
+          let c = String(p || '').replace(/\D/g, '');
+          if (c.startsWith('0020') && c.length === 14) c = c.slice(4);
+          else if (c.startsWith('20') && c.length === 12) c = c.slice(2);
+          if (c.length === 10 && c.startsWith('1')) c = '0' + c;
+          return c;
+        };
+        const existingPhones = new Set(allCustomers.map(c => normPhone(c.phone)).filter(Boolean));
+
+        let created = 0, existing = 0, skipped = 0;
+        const errors = [];
+
+        for (let i = 0; i < rows.length; i++) {
+          const r = rows[i];
+          const name = String(r[ni] || '').trim();
+          const phone = String(r[pi] || '').trim();
+          const address = ai >= 0 ? String(r[ai] || '').trim() : '';
+          const shoeRaw = si >= 0 ? String(r[si] || '').trim() : '';
+          const shoe = shoeRaw && !isNaN(Number(shoeRaw)) ? Number(shoeRaw) : null;
+
+          if (statusEl) statusEl.textContent = `⏳ جاري الاستيراد... ${i + 1} / ${rows.length}`;
+
+          if (!name || !phone) { skipped++; continue; }
+
+          // Skip rows whose phone already exists in DB or was already imported in this run
+          const cleanPhone = normPhone(phone);
+          if (existingPhones.has(cleanPhone)) { existing++; continue; }
+
+          try {
+            const cres = await electronApi.invoke('customers:create', { name, phone, address, shoe_size: shoe });
+            existingPhones.add(normPhone(cres?.phone || phone));
+            if (cres?.is_existing) existing++; else created++;
+          } catch (err) {
+            if (errors.length < 10) errors.push(`صف ${i + 2}: ${name} — ${err.message || err}`);
+          }
+        }
+
+        if (statusEl) {
+          statusEl.innerHTML = `✅ اكتمل: <strong>${created}</strong> عميل جديد، <strong>${existing}</strong> موجود مسبقاً، <strong>${skipped}</strong> متخطى` +
+            (errors.length ? `<br><span style="color: var(--color-danger);">أخطاء: ${errors.join('<br>')}</span>` : '');
+        }
+        AppToast.success(`تم استيراد ${created} عميل جديد (${existing} موجود مسبقاً)`);
+        btn.disabled = false;
+        btn.textContent = '✅ تمت العملية — إغلاق';
+        renderCustomersPage();
+      });
     };
   }
 
@@ -16245,7 +17016,6 @@
                     <th>الإجمالي</th>
                     <th>التاريخ والوقت</th>
                     <th>الحالة</th>
-                    <th style="text-align: center;">الإجراءات</th>
                   </tr>
                 </thead>
                 <tbody id="sales-records-tbody">
@@ -16296,7 +17066,7 @@
         if (pageItems.length === 0) {
           tbody.innerHTML = `
             <tr>
-              <td colspan="9" style="text-align: center; padding: 35px 20px; color: var(--text-secondary);">
+              <td colspan="8" style="text-align: center; padding: 35px 20px; color: var(--text-secondary);">
                 <div style="font-size: 32px; margin-bottom: 6px;">📦</div>
                 <div style="font-weight: 700; color: var(--text-primary); margin-bottom: 4px;">لا توجد فواتير مبيعات مطابقة لمعايير البحث</div>
                 <div style="font-size: 12px; color: var(--text-muted);">يمكنك إنشاء فاتورة جديدة من شاشة نقطة البيع POS.</div>
@@ -16316,11 +17086,11 @@
           const payLabel = s.payment_method === 'CASH' ? 'كاش 💵' : (s.payment_method === 'CARD' ? 'فيزا 💳' : 'محفظة 📱');
           const dateFormatted = window.UiUtils ? window.UiUtils.formatDate(s.created_at, true) : s.created_at;
           const linkedBadge = s.booking_id && s.linked_booking_number
-            ? `<div style="margin-top: 3px;"><span class="badge badge-info" style="font-size: 10px;">👔 مرتبط بحجز #${s.linked_booking_number}</span></div>`
+            ? `<div style="margin-top: 3px;"><span class="badge badge-info" style="font-size: 10px;" title="فاتورة مرتبطة بحجز ${s.linked_booking_number}">👔 حجز</span></div>`
             : '';
 
           return `
-            <tr>
+            <tr onclick="window._openSaleActions(${s.id})" style="cursor: pointer;" title="اضغط لعرض إجراءات الفاتورة">
               <td>
                 <strong style="color: var(--color-gold-400);">#${s.sale_number}</strong>
                 ${linkedBadge}
@@ -16335,58 +17105,9 @@
               <td style="font-weight: 800; color: var(--color-gold-400);">${fmt(s.total_amount)}</td>
               <td><small style="color: var(--text-secondary); font-size: 11px;">${dateFormatted}</small></td>
               <td>${statusBadge}</td>
-              <td style="text-align: center;">
-                <div style="display: flex; gap: 4px; justify-content: center; flex-wrap: wrap;">
-                  <button class="btn-secondary btn-view-sale-invoice" data-id="${s.id}" style="padding: 4px 8px; font-size: 11px; font-weight: 700; color: #10b981; border-color: rgba(16,185,129,0.5);" title="${s.booking_id ? 'عرض صورة الفاتورة المدمجة الكاملة (بيع + إيجار)' : 'عرض وطباعة صورة الفاتورة A4'}">
-                    🧾 ${s.booking_id ? 'الفاتورة المدمجة' : 'صورة الفاتورة'}
-                  </button>
-                  <button class="btn-secondary btn-return-sale-action" data-id="${s.id}" style="padding: 4px 8px; font-size: 11px;" title="تسجيل مرتجع أصناف">
-                    ↩️ مرتجع
-                  </button>
-                  ${s.customer_phone ? `
-                    <button class="btn-secondary btn-wa-sale-action" data-phone="${s.customer_phone}" data-name="${s.customer_name || ''}" data-number="${s.sale_number}" data-total="${s.total_amount}" style="padding: 4px 7px; font-size: 11px; color: #25D366; border-color: rgba(37,211,102,0.4);" title="إرسال الفاتورة عبر واتساب">
-                      💬
-                    </button>
-                  ` : ''}
-                </div>
-              </td>
             </tr>
           `;
         }).join('');
-
-        // Wire Action Buttons
-        tbody.querySelectorAll('.btn-view-sale-invoice').forEach(btn => {
-          btn.addEventListener('click', async () => {
-            const sId = Number(btn.getAttribute('data-id'));
-            if (typeof window._viewSaleInvoice === 'function') {
-              await window._viewSaleInvoice(sId);
-            }
-          });
-        });
-
-        tbody.querySelectorAll('.btn-return-sale-action').forEach(btn => {
-          btn.addEventListener('click', async () => {
-            const sId = Number(btn.getAttribute('data-id'));
-            await openProcessReturnDialog(sId);
-          });
-        });
-
-        tbody.querySelectorAll('.btn-wa-sale-action').forEach(btn => {
-          btn.addEventListener('click', () => {
-            const phone = btn.getAttribute('data-phone');
-            const name = btn.getAttribute('data-name');
-            const num = btn.getAttribute('data-number');
-            const tot = btn.getAttribute('data-total');
-            openWhatsAppModal({
-              phone,
-              customer_name: name,
-              task_type: 'CUSTOM',
-              invoice_number: num,
-              amount: tot,
-              custom_message: `مرحباً أستاذ ${name} 🛍️✨\nنشكركم لتسوقكم من محل بدل محمد السعيد.\n\n🧾 إشعار فاتورة مبيعات:\n• رقم الفاتورة: #${num}\n• إجمالي المشتريات: ${tot} ج.م\n\nنسعد دائماً بخدمتكم ونتمنى لكم يوماً سعيداً! 🌟`
-            }, name);
-          });
-        });
 
         // Pagination UI
         if (totalPages > 1) {
@@ -16432,6 +17153,86 @@
       document.getElementById('btn-refresh-sales-records')?.addEventListener('click', () => {
         renderSalesRecordsPage();
       });
+
+      // Floating actions window — opens when clicking any sales invoice row
+      window._openSaleActions = (saleId) => {
+        const s = sales.find(x => x.id === saleId);
+        if (!s) return;
+
+        const hasReturn = s.return_count > 0;
+        const payLabel = s.payment_method === 'CASH' ? 'كاش 💵' : (s.payment_method === 'CARD' ? 'فيزا 💳' : 'محفظة 📱');
+        const dateFormatted = window.UiUtils ? window.UiUtils.formatDate(s.created_at, true) : s.created_at;
+        const statusBadge = hasReturn
+          ? `<span class="badge badge-danger">مرتجع (${fmt(s.total_refunded)})</span>`
+          : `<span class="badge badge-success">سليمة ✅</span>`;
+
+        const contentHtml = `
+          <div style="display: flex; flex-direction: column; gap: 16px;">
+            <div style="background: var(--bg-surface); border: 1px solid var(--border-color); border-radius: 10px; padding: 14px 16px;">
+              <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 10px;">
+                <div>
+                  <div style="font-size: 16px; font-weight: 800; color: var(--color-gold-400);">#${s.sale_number}</div>
+                  <div style="font-size: 13px; color: var(--text-secondary); margin-top: 2px;">${s.customer_name || 'عميل نقدي مباشر'}${s.customer_phone ? ' — ' + (window.UiUtils ? window.UiUtils.formatPhone(s.customer_phone) : s.customer_phone) : ''}</div>
+                </div>
+                ${statusBadge}
+              </div>
+              <div style="font-size: 12px; color: var(--text-secondary); margin-bottom: 10px;">
+                🛍️ ${s.items_summary || `${s.item_count || 1} أصناف`}
+              </div>
+              <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 8px; font-size: 12px;">
+                <div>💳 الدفع: <strong>${payLabel}</strong></div>
+                <div>💰 الإجمالي: <strong style="color: var(--color-gold-400);">${fmt(s.total_amount)}</strong></div>
+                <div>📅 التاريخ: <strong>${dateFormatted}</strong></div>
+                <div>📦 الأصناف: <strong>${s.item_count || 1} بند</strong></div>
+                ${hasReturn ? `<div>↩️ المرتجع: <strong style="color: var(--color-danger);">${fmt(s.total_refunded)}</strong></div>` : ''}
+              </div>
+            </div>
+
+            <div>
+              <div style="font-size: 13px; font-weight: 700; color: var(--text-secondary); margin-bottom: 10px;">⚡ إجراءات الفاتورة</div>
+              <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px;">
+                <button class="btn-secondary" id="sale-act-invoice" data-no-autoclose style="padding: 10px 14px; font-size: 13px; font-weight: 700; color: #10b981; border-color: rgba(16,185,129,0.5);" title="${s.booking_id ? 'عرض صورة الفاتورة المدمجة الكاملة (بيع + إيجار)' : 'عرض وطباعة صورة الفاتورة A4'}">
+                  🧾 ${s.booking_id ? 'الفاتورة المدمجة' : 'صورة الفاتورة'}
+                </button>
+                <button class="btn-secondary" id="sale-act-return" data-no-autoclose style="padding: 10px 14px; font-size: 13px; font-weight: 700;" title="تسجيل مرتجع أصناف">
+                  ↩️ تسجيل مرتجع
+                </button>
+                ${s.customer_phone ? `
+                <button class="btn-secondary" id="sale-act-whatsapp" data-no-autoclose style="padding: 10px 14px; font-size: 13px; font-weight: 700; color: #25D366; border-color: rgba(37,211,102,0.4);" title="إرسال الفاتورة عبر واتساب">
+                  💬 إرسال واتساب
+                </button>` : ''}
+              </div>
+            </div>
+          </div>
+        `;
+
+        window.AppModal.open({
+          title: `🧾 إجراءات الفاتورة #${s.sale_number}`,
+          contentHtml,
+          width: '600px'
+        });
+
+        document.getElementById('sale-act-invoice')?.addEventListener('click', async () => {
+          if (typeof window._viewSaleInvoice === 'function') {
+            await window._viewSaleInvoice(s.id);
+          }
+        });
+
+        document.getElementById('sale-act-return')?.addEventListener('click', async () => {
+          await openProcessReturnDialog(s.id);
+        });
+
+        document.getElementById('sale-act-whatsapp')?.addEventListener('click', () => {
+          openWhatsAppModal({
+            phone: s.customer_phone,
+            customer_name: s.customer_name || '',
+            task_type: 'CUSTOM',
+            invoice_number: s.sale_number,
+            amount: s.total_amount,
+            custom_message: `مرحباً أستاذ ${s.customer_name || ''} 🛍️✨\nنشكركم لتسوقكم من محل بدل محمد السعيد.\n\n🧾 إشعار فاتورة مبيعات:\n• رقم الفاتورة: #${s.sale_number}\n• إجمالي المشتريات: ${s.total_amount} ج.م\n\nنسعد دائماً بخدمتكم ونتمنى لكم يوماً سعيداً! 🌟`
+          }, s.customer_name || '');
+        });
+      };
 
       renderTable();
     } catch (err) {
@@ -17860,6 +18661,28 @@
     });
   };
 
+  // حذف نهائي للحجز الملغي فقط
+  window._deleteCancelledBooking = (bookingId, bookingNumber) => {
+    window.AppConfirmDialog.show({
+      title: '🗑️ حذف نهائي للحجز الملغي',
+      message: `هل أنت متأكد من حذف الحجز #${bookingNumber} نهائياً من السجل؟\n\nسيتم مسح الحجز وعناصره وسداداته وحركات الخزينة المرتبطة به نهائياً ولا يمكن التراجع.`,
+      confirmText: 'نعم، احذف نهائياً',
+      cancelText: 'تراجع',
+      isDanger: true,
+      onConfirm: async () => {
+        try {
+          await electronApi.invoke('booking:delete', { bookingId });
+          if (window.AppToast) window.AppToast.success(`تم حذف الحجز #${bookingNumber} نهائياً 🗑️`);
+          if (window.location.hash.replace('#', '') === 'bookings') renderBookingsPage();
+          else if (window.location.hash.replace('#', '') === 'tasks') renderTasksPage();
+          else if (!window.location.hash || window.location.hash === '#dashboard') renderDashboard();
+        } catch (err) {
+          if (window.AppToast) window.AppToast.error(`فشل الحذف: ${err.message}`);
+        }
+      }
+    });
+  };
+
   // Collect Booking Debt Directly Modal (Item 16)
   window._openCollectBookingDebtModal = (bookingId, bookingNumber, customerName, remaining) => {
     window.AppModal.open({
@@ -18434,7 +19257,6 @@
                   <th>الباقي</th>
                   <th>التأمين ${enableDeposit ? '' : '<span style="font-size: 10px; color: var(--text-muted);">(معطل)</span>'}</th>
                   <th>الحالة</th>
-                  <th style="min-width: 220px; text-align: center;">الإجراءات والعمليات</th>
                 </tr>
               </thead>
               <tbody id="bk-page-table-body">
@@ -18498,7 +19320,7 @@
       if (filtered.length === 0) {
         tableBody.innerHTML = `
           <tr>
-            <td colspan="12" style="text-align: center; padding: 36px; color: var(--text-secondary); font-size: 13px;">
+            <td colspan="11" style="text-align: center; padding: 36px; color: var(--text-secondary); font-size: 13px;">
               لا توجد حجوزات مطابقة للفلاتر الحالية.
             </td>
           </tr>
@@ -18510,20 +19332,15 @@
       const paged = paginate(filtered, currentPageBookings);
 
       tableBody.innerHTML = paged.map(b => {
-        const isEditable = ['CONFIRMED', 'PREPARED', 'PENDING'].includes(b.status);
-        const canHandover = b.status === 'PREPARED' || b.status === 'CONFIRMED';
-        const canReturn = b.status === 'DELIVERED';
-        const canCancel = isEditable;
-
         const rentAmount = Number(b.final_amount) || 0;
         const paidAmount = Number(b.paid_amount) || 0;
         const remaining = Math.max(0, rentAmount - paidAmount);
-        const linkedSaleBadge = b.linked_sale_id && b.linked_sale_number
-          ? `<div style="margin-top: 3px;"><span class="badge badge-success" style="font-size: 10px;">🛍️ + مبيعات #${b.linked_sale_number} (${fmt(b.linked_sale_amount)})</span></div>`
+        const linkedSaleBadge = b.linked_sale_id
+          ? `<div style="margin-top: 3px;"><span class="badge badge-success" style="font-size: 10px;" title="حجز مدمج مع مبيعات (${fmt(b.linked_sale_amount)})">🛍️ مبيعات</span></div>`
           : '';
 
         return `
-          <tr>
+          <tr onclick="window._openBookingActions(${b.id})" style="cursor: pointer;" title="اضغط لعرض إجراءات الحجز">
             <td>
               <strong style="color: var(--color-gold-400);">#${b.booking_number}</strong>
               ${linkedSaleBadge}
@@ -18553,70 +19370,6 @@
               `}
             </td>
             <td>${statusBadge(b.status)}</td>
-            <td style="text-align: center;">
-              <div style="display: flex; gap: 4px; justify-content: center; flex-wrap: wrap;">
-                
-                <!-- EDIT BUTTON: Available as long as not delivered -->
-                ${isEditable ? `
-                  <button class="btn-secondary" style="padding: 4px 8px; font-size: 11px; font-weight: 700; color: var(--color-gold-400); border-color: var(--color-gold-500);" onclick="window._openEditBooking(${b.id})" title="تعديل بيانات الحجز والأصناف قبل الاستلام">
-                    ✏️ تعديل
-                  </button>
-                ` : `
-                  <button class="btn-secondary" style="padding: 4px 8px; font-size: 11px; opacity: 0.4; cursor: not-allowed;" disabled title="لا يمكن تعديل الحجز: البدلة تم تسليمها للعميل بالفعل">
-                    🔒 تعديل
-                  </button>
-                `}
-
-                <!-- HANDOVER BUTTON -->
-                ${canHandover ? `
-                  <button class="btn-accent-action" style="padding: 4px 8px; font-size: 11px; font-weight: 700;" onclick="window._openHandoverModal(${b.id}, '${b.booking_number}', ${remaining}, ${b.total_deposit_amount})">
-                    تسليم 🤝
-                  </button>
-                ` : ''}
-
-                <!-- RETURN BUTTON -->
-                ${canReturn ? `
-                  <button class="btn-primary-action" style="padding: 4px 8px; font-size: 11px; font-weight: 700;" onclick="window._openReturnModal(${b.id}, '${b.booking_number}', '${b.return_due_date}', ${b.deposit_paid})">
-                    استلام 📦
-                  </button>
-                ` : ''}
-
-                <!-- COLLECT DEBT BUTTON (Item 16) -->
-                ${remaining > 0 && b.status !== 'CANCELLED' ? `
-                  <button class="btn-primary-action" style="padding: 4px 8px; font-size: 11px; font-weight: 700; background: #059669; border-color: #059669;" onclick="window._openCollectBookingDebtModal(${b.id}, '${b.booking_number}', '${b.customer_name ? b.customer_name.replace(/'/g, "\\'") : ''}', ${remaining})" title="تحصيل وتصفية المبلغ المتبقي">
-                    💰 تصفية الدين
-                  </button>
-                ` : ''}
-
-                <!-- WHATSAPP MESSAGE BUTTON (Item 20) -->
-                <button class="btn-secondary" style="padding: 4px 7px; font-size: 11px; font-weight: 700; color: #25d366; border-color: rgba(37,211,102,0.5);" onclick="window._openBookingWhatsAppModal(${b.id})" title="إرسال رسالة واتساب للعميل مع إمكانية تعديلها">
-                  💬 رسالة
-                </button>
-
-                <!-- PORTFOLIO / DETAILS BUTTON -->
-                <button class="btn-secondary" style="padding: 4px 8px; font-size: 11px;" onclick="window._openBookingPortfolioModal(${b.id})" title="عرض محفظة وبيانات الحجز الكاملة">
-                  📁 محفظة
-                </button>
-
-                <!-- VIEW BOOKING INVOICE -->
-                <button class="btn-secondary" style="padding: 4px 7px; font-size: 11px; font-weight: 700; color: #10b981; border-color: rgba(16,185,129,0.5);" onclick="window._viewBookingInvoice(${b.id})" title="${b.linked_sale_id ? 'عرض صورة الفاتورة المدمجة الكاملة (إيجار + بيع)' : 'عرض وطباعة صورة فاتورة الحجز'}">
-                  🧾 ${b.linked_sale_id ? 'فاتورة مدمجة' : 'صورة الفاتورة'}
-                </button>
-
-                <!-- PRINT CONTRACT A4 DIRECT -->
-                <button class="btn-secondary" style="padding: 4px 7px; font-size: 11px;" onclick="window._printContractA4Direct(${b.id})" title="طباعة عقد الإيجار A4">
-                  📄
-                </button>
-
-                <!-- CANCEL BUTTON (if not delivered) -->
-                ${canCancel ? `
-                  <button class="btn-secondary" style="padding: 4px 6px; font-size: 11px; color: var(--color-danger);" onclick="window._openCancelBookingModal(${b.id}, '${b.booking_number}')" title="إلغاء الحجز">
-                    ✕
-                  </button>
-                ` : ''}
-
-              </div>
-            </td>
           </tr>
         `;
       }).join('');
@@ -18754,6 +19507,80 @@
     document.getElementById('btn-open-booking-tabs')?.addEventListener('click', () => {
       BookingTabsManager.openWorkspace();
     });
+
+    // Floating actions window — opens when clicking any booking row
+    window._openBookingActions = (bookingId) => {
+      const b = bookings.find(x => x.id === bookingId);
+      if (!b) return;
+
+      const fmtA = (v) => window.UiUtils ? window.UiUtils.formatCurrency(v) : (v + ' ج.م');
+      const rentAmount = Number(b.final_amount) || 0;
+      const paidAmount = Number(b.paid_amount) || 0;
+      const remaining = Math.max(0, rentAmount - paidAmount);
+      const isEditable = ['CONFIRMED', 'PREPARED', 'PENDING'].includes(b.status);
+      const canHandover = b.status === 'PREPARED' || b.status === 'CONFIRMED';
+      const canReturn = b.status === 'DELIVERED';
+      const canCancel = isEditable;
+      const jsNum = String(b.booking_number || '').replace(/'/g, "\\'");
+      const jsName = String(b.customer_name || '').replace(/'/g, "\\'");
+
+      const actBtn = (style, onclick, label, titleText) =>
+        `<button class="btn-secondary" data-no-autoclose style="padding: 10px 14px; font-size: 13px; font-weight: 700; ${style}" onclick="${onclick}" title="${titleText || ''}">${label}</button>`;
+
+      const actionsHtml = `
+        <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px;">
+          ${isEditable ? actBtn('color: var(--color-gold-400); border-color: var(--color-gold-500);', `window._openEditBooking(${b.id})`, '✏️ تعديل الحجز', 'تعديل بيانات الحجز والأصناف قبل الاستلام') : `
+            <button class="btn-secondary" disabled style="padding: 10px 14px; font-size: 13px; opacity: 0.4; cursor: not-allowed;" title="لا يمكن تعديل الحجز: البدلة تم تسليمها للعميل بالفعل">🔒 تعديل</button>`}
+          ${canHandover ? actBtn('', `window._openHandoverModal(${b.id}, '${jsNum}', ${remaining}, ${b.total_deposit_amount})`, 'تسليم 🤝', 'تسليم البدلة للعميل') : ''}
+          ${canReturn ? actBtn('', `window._openReturnModal(${b.id}, '${jsNum}', '${b.return_due_date}', ${b.deposit_paid})`, 'استلام 📦', 'استلام المرتجع من العميل') : ''}
+          ${remaining > 0 && b.status !== 'CANCELLED' ? actBtn('background: #059669; border-color: #059669; color: #fff;', `window._openCollectBookingDebtModal(${b.id}, '${jsNum}', '${jsName}', ${remaining})`, '💰 تصفية الدين', 'تحصيل وتصفية المبلغ المتبقي') : ''}
+          ${actBtn('color: #25d366; border-color: rgba(37,211,102,0.5);', `window._openBookingWhatsAppModal(${b.id})`, '💬 رسالة واتساب', 'إرسال رسالة واتساب للعميل مع إمكانية تعديلها')}
+          ${actBtn('', `window._openBookingPortfolioModal(${b.id})`, '📁 المحفظة', 'عرض محفظة وبيانات الحجز الكاملة')}
+          ${actBtn('color: #10b981; border-color: rgba(16,185,129,0.5);', `window._viewBookingInvoice(${b.id})`, `🧾 ${b.linked_sale_id ? 'الفاتورة المدمجة' : 'صورة الفاتورة'}`, b.linked_sale_id ? 'عرض صورة الفاتورة المدمجة الكاملة (إيجار + بيع)' : 'عرض وطباعة صورة فاتورة الحجز')}
+          ${actBtn('', `window._printContractA4Direct(${b.id})`, '📄 طباعة العقد', 'طباعة عقد الإيجار A4')}
+          ${canCancel ? actBtn('color: var(--color-danger);', `window._openCancelBookingModal(${b.id}, '${jsNum}')`, '✕ إلغاء الحجز', 'إلغاء الحجز') : ''}
+          ${b.status === 'CANCELLED' ? actBtn('background: var(--color-danger); border-color: var(--color-danger); color: #fff;', `window._deleteCancelledBooking(${b.id}, '${jsNum}')`, '🗑️ حذف نهائي', 'حذف الحجز الملغي نهائياً من السجل') : ''}
+        </div>
+      `;
+
+      const contentHtml = `
+        <div style="display: flex; flex-direction: column; gap: 16px;">
+          <!-- Booking Summary Card -->
+          <div style="background: var(--bg-surface); border: 1px solid var(--border-color); border-radius: 10px; padding: 14px 16px;">
+            <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 10px;">
+              <div>
+                <div style="font-size: 16px; font-weight: 800; color: var(--color-gold-400);">#${b.booking_number}</div>
+                <div style="font-size: 13px; color: var(--text-secondary); margin-top: 2px;">${b.customer_name} — ${window.UiUtils ? window.UiUtils.formatPhone(b.customer_phone) : b.customer_phone}</div>
+              </div>
+              ${statusBadge(b.status)}
+            </div>
+            <div style="font-size: 12px; color: var(--text-secondary); margin-bottom: 10px;">
+              📦 ${b.items_summary || 'بدلة فاخرة'}
+            </div>
+            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 8px; font-size: 12px;">
+              <div>📅 الاستلام: <strong>${b.pickup_date}</strong></div>
+              <div>📅 الإرجاع: <strong style="color: ${b.status === 'DELIVERED' && b.return_due_date < today ? 'var(--color-danger)' : 'inherit'};">${b.return_due_date}</strong></div>
+              <div>💰 الإيجار: <strong>${fmtA(rentAmount)}</strong></div>
+              <div>✅ المدفوع: <strong style="color: var(--color-success);">${fmtA(paidAmount)}</strong></div>
+              <div>⏳ الباقي: <strong style="color: ${remaining > 0 ? 'var(--color-danger)' : 'var(--color-success)'};">${fmtA(remaining)}</strong></div>
+              ${enableDeposit ? `<div>🛡️ التأمين: <strong>${fmtA(b.total_deposit_amount)}</strong></div>` : ''}
+            </div>
+          </div>
+
+          <!-- Actions -->
+          <div>
+            <div style="font-size: 13px; font-weight: 700; color: var(--text-secondary); margin-bottom: 10px;">⚡ الإجراءات والعمليات</div>
+            ${actionsHtml}
+          </div>
+        </div>
+      `;
+
+      window.AppModal.open({
+        title: `⚡ إجراءات الحجز #${b.booking_number}`,
+        contentHtml,
+        width: '640px'
+      });
+    };
 
     renderTableBody();
   }
@@ -19747,7 +20574,7 @@
         <button class="btn-secondary" id="btn-open-wa-chat" style="font-size: 11px;" title="فتح في المتصفح يدوياً">
           🌐 فتح بالمتصفح
         </button>
-        <button class="btn-primary-action" id="btn-send-wa-direct" style="background: #10B981; border-color: #10B981; display: inline-flex; align-items: center; gap: 6px;">
+        <button class="btn-primary-action" id="btn-send-wa-direct" data-no-autoclose style="background: #10B981; border-color: #10B981; display: inline-flex; align-items: center; gap: 6px;">
           <span>🚀</span> إرسال مباشر في الخلفية (صامت)
         </button>
       `,

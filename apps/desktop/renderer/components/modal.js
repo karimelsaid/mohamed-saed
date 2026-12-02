@@ -44,8 +44,47 @@ class ModalManager {
           this.close();
         }
       });
+
+      // Auto-close: أي زر إجراء (تأكيد/حفظ/إرسال) يقفل المودال تلقائياً بعد اكتمال العملية
+      overlay.addEventListener('click', (e) => this._handleAutoCloseClick(e));
     }
     return overlay;
+  }
+
+  _handleAutoCloseClick(e) {
+    const btn = e.target.closest('button');
+    if (!btn) return;
+    const card = document.getElementById('modal-card');
+    if (!card || !card.contains(btn)) return;
+    if (btn.classList.contains('modal-close-btn')) return;
+
+    const footer = document.getElementById('modal-footer');
+    const inFooter = footer && footer.contains(btn);
+    const actionClasses = ['btn-accent-action', 'btn-primary-action', 'btn-danger', 'btn-danger-action'];
+    const inBody = !inFooter && actionClasses.some(c => btn.classList.contains(c));
+    if (!inFooter && !inBody) return;
+
+    const text = (btn.textContent || '').trim();
+    const onclick = btn.getAttribute('onclick') || '';
+    const cancelRe = /إلغاء|الغاء|إغلاق|رجوع|إخفاء|تراجع|close|cancel/i;
+    if (cancelRe.test(text) || /AppModal\.close|AppConfirmDialog/.test(onclick)) return;
+    if (btn.hasAttribute('data-no-autoclose') || btn.closest('[data-no-autoclose]')) return;
+
+    const token = this.activeModal;
+    if (!token) return;
+    const clickTime = Date.now();
+    const AUTO_CLOSE_DELAY = 1200;
+
+    setTimeout(() => {
+      // لا تغلق إذا المودال اتقفل أو اتبدل بمودال تاني
+      if (this.activeModal !== token) return;
+      // لا تغلق إذا ظهر خطأ/تحذير أثناء تنفيذ العملية (فشل تحقق أو حفظ)
+      const toasts = document.querySelectorAll('#toast-container .toast-error, #toast-container .toast-warning');
+      for (const t of toasts) {
+        if (Number(t.dataset.ts || 0) >= clickTime - 50) return;
+      }
+      this.close();
+    }, AUTO_CLOSE_DELAY);
   }
 
   open({ title, contentHtml, footerHtml = '', width = '550px', height = null, maxHeight = null, onClose = null }) {
@@ -122,7 +161,7 @@ class ModalManager {
     inputs.forEach(inp => {
       if (inp.id) {
         if (inp.type === 'checkbox') data[inp.id] = inp.checked;
-        else data[inp.id] = inp.value;
+        else if (inp.type !== 'password') data[inp.id] = inp.value;
       }
     });
     try {
@@ -144,6 +183,7 @@ class ModalManager {
           const el = document.getElementById(id);
           if (el) {
             if (el.type === 'checkbox') el.checked = !!val;
+            else if (el.type === 'password') { /* never restore passwords */ }
             else if (val !== undefined && val !== null && val !== '') {
               el.value = val;
               restoredCount++;
@@ -231,8 +271,8 @@ class ConfirmDialogManager {
     `;
 
     const footerHtml = `
-      <button class="btn-secondary" onclick="AppModal.close(); if(window._confirmCancel) window._confirmCancel();">${cancelText}</button>
-      <button class="${btnClass}" onclick="AppModal.close(); if(window._confirmOk) window._confirmOk();">${confirmText}</button>
+      <button class="btn-secondary" onclick="(function(){var f=window._confirmCancel;AppModal.close();if(f)f();})()">${cancelText}</button>
+      <button class="${btnClass}" onclick="(function(){var f=window._confirmOk;AppModal.close();if(f)f();})()">${confirmText}</button>
     `;
 
     const globalScope = typeof window !== 'undefined' ? window : global;

@@ -21,6 +21,8 @@ class GoogleDriveService {
     this.dbConn = dbConn;
     this.authServer = null;
     this.pendingAuthPromise = null;
+    this.lastAuthError = null;
+    this._flowSeq = 0;
   }
 
   /**
@@ -75,6 +77,14 @@ class GoogleDriveService {
    * فحص حالة الاتصال والحساب المربوط
    */
   async getStatus() {
+    // لو فيهflow ربط شغال حالياً، متبلغش عن التوكن القديم — الرابط/الخادم في انتظار موافقة المستخدم
+    if (this.authServer) {
+      return {
+        isConnected: false,
+        pending: true,
+        targetFolder: 'MohamedSaed_Store_Backups'
+      };
+    }
     const auth = this.getStoredAuth();
     if (!auth || (!auth.refresh_token && !auth.access_token)) {
       return {
@@ -107,6 +117,7 @@ class GoogleDriveService {
       return {
         isConnected: false,
         error: e.message,
+        authError: this.lastAuthError || null,
         user: auth.user || null,
         targetFolder: 'MohamedSaed_Store_Backups'
       };
@@ -126,6 +137,8 @@ class GoogleDriveService {
    * تشغيل خادم محلي مؤقت لاستلام كود المصادقة بعد موافقة المستخدم
    */
   async startOAuthFlow() {
+    const flowId = ++this._flowSeq;
+    this.lastAuthError = null;
     if (this.authServer) {
       try { this.authServer.close(); } catch (_) {}
       this.authServer = null;
@@ -133,11 +146,15 @@ class GoogleDriveService {
 
     return new Promise((resolve, reject) => {
       const timeout = setTimeout(() => {
+        if (flowId !== this._flowSeq) {
+          return resolve({ success: false, cancelled: true });
+        }
         if (this.authServer) {
           try { this.authServer.close(); } catch (_) {}
           this.authServer = null;
         }
-        reject(new Error('انتهت مهلة انتظار تسجيل الدخول (3 دقائق). يرجى المحاولة مجدداً.'));
+        this.lastAuthError = 'انتهت مهلة انتظار تسجيل الدخول (3 دقائق). يرجى المحاولة مجدداً.';
+        reject(new Error(this.lastAuthError));
       }, 180000); // 3 minutes timeout
 
       this.authServer = http.createServer(async (req, res) => {
@@ -159,7 +176,8 @@ class GoogleDriveService {
               clearTimeout(timeout);
               this.authServer.close();
               this.authServer = null;
-              return reject(new Error(`رفض إذن تسجيل الدخول: ${error}`));
+              this.lastAuthError = `رفض إذن تسجيل الدخول: ${error}`;
+              return reject(new Error(this.lastAuthError));
             }
 
             if (!code) {
@@ -206,7 +224,8 @@ class GoogleDriveService {
                 }
               }, 1000);
 
-              return reject(new Error('لم يتم تفعيل إذن الوصول إلى Google Drive أثناء تسجيل الدخول. يرجى تكرار المحاولة والتأكد من تحديد مربع الاختيار (✓) الخاص بـ Google Drive.'));
+              this.lastAuthError = 'لم يتم تفعيل إذن الوصول إلى Google Drive أثناء تسجيل الدخول. يرجى تكرار المحاولة والتأكد من تحديد مربع الاختيار (✓) الخاص بـ Google Drive.';
+              return reject(new Error(this.lastAuthError));
             }
 
             const authToSave = {
@@ -219,6 +238,7 @@ class GoogleDriveService {
             };
 
             this.saveAuth(authToSave);
+            this.lastAuthError = null;
 
             res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
             res.end(`
@@ -255,6 +275,7 @@ class GoogleDriveService {
             this.authServer.close();
             this.authServer = null;
           }
+          this.lastAuthError = err.message;
           reject(err);
         }
       });
@@ -262,7 +283,8 @@ class GoogleDriveService {
       this.authServer.on('error', (err) => {
         clearTimeout(timeout);
         this.authServer = null;
-        reject(new Error(`فشل تشغيل سيرفر المصادقة على المنفذ ${REDIRECT_PORT}: ${err.message}`));
+        this.lastAuthError = `فشل تشغيل سيرفر المصادقة على المنفذ ${REDIRECT_PORT}: ${err.message}`;
+        reject(new Error(this.lastAuthError));
       });
 
       this.authServer.listen(REDIRECT_PORT, '127.0.0.1', () => {
@@ -597,6 +619,64 @@ class GoogleDriveService {
       filePath: targetFilePath,
       fileName,
       sizeBytes: buffer.length
+    };
+  }
+
+  /**
+   * اختبار شامل للاتصال: توكن + Drive API + إنشاء المجلد + رفع ملف تجريبي صغير ثم حذفه
+   */
+  async testConnection() {
+    const accessToken = await this.getValidAccessToken();
+
+    // 1. Drive API about check
+    const aboutRes = await fetch('https://www.googleapis.com/drive/v3/about?fields=user,storageQuota', {
+      headers: { Authorization: `Bearer ${accessToken}` }
+    });
+    if (!aboutRes.ok) {
+      throw new Error(`Drive API rejected request: ${await aboutRes.text()}`);
+    }
+    const about = await aboutRes.json();
+
+    // 2. Ensure folder exists
+    const folderId = await this.getOrCreateBackupFolder(accessToken, 'MohamedSaed_Store_Backups');
+
+    // 3. Upload tiny test file then delete it
+    const testContent = `Suit Store connection test - ${new Date().toISOString()}`;
+    const boundary = '-------gdriveTestBoundary';
+    const metadata = {
+      name: 'suit_store_connection_test.txt',
+      mimeType: 'text/plain',
+      ...(folderId ? { parents: [folderId] } : {})
+    };
+    const payload = Buffer.concat([
+      Buffer.from(`--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify(metadata)}\r\n--${boundary}\r\nContent-Type: text/plain\r\n\r\n${testContent}\r\n--${boundary}--`)
+    ]);
+    const upRes = await fetch('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id', {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        'Content-Type': `multipart/related; boundary=${boundary}`
+      },
+      body: payload
+    });
+    if (!upRes.ok) {
+      throw new Error(`فشل رفع الملف التجريبي: ${await upRes.text()}`);
+    }
+    const upData = await upRes.json();
+
+    // cleanup test file (best-effort)
+    try {
+      await fetch(`https://www.googleapis.com/drive/v3/files/${upData.id}`, {
+        method: 'DELETE',
+        headers: { Authorization: `Bearer ${accessToken}` }
+      });
+    } catch (_) {}
+
+    return {
+      success: true,
+      user: about.user || null,
+      folderId,
+      storageUsed: about.storageQuota?.usage || null
     };
   }
 }

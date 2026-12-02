@@ -178,6 +178,55 @@ class SettingsService {
     });
   }
 
+  // --- 6. Sidebar Navigation Order (ترتيب عناصر القائمة الجانبية) ---
+  getNavOrder() {
+    const db = this.dbConn.getDb();
+    const row = db.prepare("SELECT value FROM settings WHERE key = 'nav_order'").get();
+    if (!row || !row.value) return null;
+    try {
+      const arr = JSON.parse(row.value);
+      return Array.isArray(arr) ? arr : null;
+    } catch (e) {
+      return null;
+    }
+  }
+
+  setNavOrder(order) {
+    const db = this.dbConn.getDb();
+    const stmt = db.prepare(`
+      INSERT INTO settings (key, value, description, updated_at)
+      VALUES ('nav_order', ?, 'ترتيب عناصر القائمة الجانبية المخصص', datetime('now', 'localtime'))
+      ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = datetime('now', 'localtime')
+    `);
+    stmt.run(JSON.stringify(Array.isArray(order) ? order : []));
+    logger.info('Sidebar nav order updated successfully');
+    return true;
+  }
+
+  getNavInventoryOrder() {
+    const db = this.dbConn.getDb();
+    const row = db.prepare("SELECT value FROM settings WHERE key = 'nav_inventory_order'").get();
+    if (!row || !row.value) return null;
+    try {
+      const arr = JSON.parse(row.value);
+      return Array.isArray(arr) ? arr : null;
+    } catch (e) {
+      return null;
+    }
+  }
+
+  setNavInventoryOrder(order) {
+    const db = this.dbConn.getDb();
+    const stmt = db.prepare(`
+      INSERT INTO settings (key, value, description, updated_at)
+      VALUES ('nav_inventory_order', ?, 'ترتيب أصناف المخزون داخل القائمة الجانبية', datetime('now', 'localtime'))
+      ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = datetime('now', 'localtime')
+    `);
+    stmt.run(JSON.stringify(Array.isArray(order) ? order : []));
+    logger.info('Inventory nav order updated successfully');
+    return true;
+  }
+
   // --- 5. Keyboard Shortcuts (اختصارات لوحة المفاتيح المخصصة) ---
   getKeyboardShortcuts() {
     const db = this.dbConn.getDb();

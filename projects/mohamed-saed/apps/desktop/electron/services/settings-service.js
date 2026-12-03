@@ -6,6 +6,7 @@ const { logger } = require('../logging/logger');
 class SettingsService {
   constructor(dbConn = dbConnection) {
     this.dbConn = dbConn;
+    this._masterCodeOtp = null; // { otpHash, newCodeHash, expiresAt, attempts }
   }
 
   // --- 1. Store Profile (بيانات المتجر والفاتورة) ---
@@ -142,6 +143,77 @@ class SettingsService {
     return row.value === inputHash;
   }
 
+  // --- 5. Master Security Code (الرقم السري الرئيسي — يتغير عبر OTP واتساب للتاجر) ---
+  _hashMasterCode(code) {
+    return crypto.createHash('sha256').update(`master:${String(code).trim()}`).digest('hex');
+  }
+
+  getMasterCodeHash() {
+    const db = this.dbConn.getDb();
+    const row = db.prepare("SELECT value FROM settings WHERE key = 'master_security_code_hash'").get();
+    return row?.value || this._hashMasterCode('8888');
+  }
+
+  verifyMasterCode(code) {
+    if (!code) return false;
+    return this._hashMasterCode(code) === this.getMasterCodeHash();
+  }
+
+  _saveMasterCodeHash(hash) {
+    const db = this.dbConn.getDb();
+    db.prepare(`
+      INSERT INTO settings (key, value, description, updated_at)
+      VALUES ('master_security_code_hash', ?, 'الرقم السري الرئيسي المشفر', datetime('now', 'localtime'))
+      ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = datetime('now', 'localtime')
+    `).run(hash);
+  }
+
+  /**
+   * طلب تغيير الرقم السري: يولّد OTP ويرجعه مع رقم التاجر لإرساله عبر واتساب
+   */
+  requestMasterCodeChange(newCode) {
+    const code = String(newCode || '').trim();
+    if (!/^\d{4,8}$/.test(code)) {
+      throw new Error('الرقم السري الجديد يجب أن يكون من 4 إلى 8 أرقام.');
+    }
+    const phone = String(this.getStoreProfile().phone || '').trim();
+    if (!phone) {
+      throw new Error('رقم هاتف التاجر غير مسجل في بيانات المتجر — أضفه من إعدادات المتجر أولاً.');
+    }
+    const otp = crypto.randomInt(100000, 1000000).toString();
+    this._masterCodeOtp = {
+      otpHash: this._hashMasterCode(`otp:${otp}`),
+      newCodeHash: this._hashMasterCode(code),
+      expiresAt: Date.now() + 5 * 60 * 1000,
+      attempts: 0
+    };
+    return { otp, phone };
+  }
+
+  /**
+   * تأكيد تغيير الرقم السري بكود الـ OTP المرسل على واتساب
+   */
+  confirmMasterCodeChange(otp) {
+    const rec = this._masterCodeOtp;
+    if (!rec) throw new Error('لا يوجد طلب تغيير رقم سري معلّق — اطلب كود تحقق جديد.');
+    if (Date.now() > rec.expiresAt) {
+      this._masterCodeOtp = null;
+      throw new Error('انتهت صلاحية كود التحقق (5 دقائق) — اطلب كوداً جديداً.');
+    }
+    if (rec.attempts >= 5) {
+      this._masterCodeOtp = null;
+      throw new Error('محاولات خاطئة كثيرة — اطلب كود تحقق جديد.');
+    }
+    rec.attempts++;
+    if (this._hashMasterCode(`otp:${String(otp || '').trim()}`) !== rec.otpHash) {
+      throw new Error('كود التحقق غير صحيح.');
+    }
+    this._saveMasterCodeHash(rec.newCodeHash);
+    this._masterCodeOtp = null;
+    logger.info('Master security code changed successfully via WhatsApp OTP');
+    return { success: true };
+  }
+
   // --- 4. WhatsApp Automation Settings (إعدادات الإرسال التلقائي للتنبيهات) ---
   getWhatsAppSettings() {
     const db = this.dbConn.getDb();
@@ -151,8 +223,15 @@ class SettingsService {
       autoSendReturns: true,  // تذكير بمواعيد إرجاع البدل (اليوم وغداً)
       autoSendOverdue: true,  // تنبيهات عاجلة للبدل المتأخرة
       autoSendFittings: true, // تذكير بمواعيد البروفات
-      autoSendPickups: true   // تذكير بمواعيد استلام البدل (يوم الاستلام)
+      autoSendPickups: true,  // تذكير بمواعيد استلام البدل (يوم الاستلام)
+      batchDelaySeconds: 120  // الفاصل الزمني بين الرسائل في الإرسال الجماعي (بالثواني)
     };
+
+    const delayRow = db.prepare("SELECT value FROM settings WHERE key = 'whatsapp_batch_delay_seconds'").get();
+    if (delayRow && delayRow.value !== null && delayRow.value !== undefined && delayRow.value !== '') {
+      const d = parseInt(delayRow.value, 10);
+      if (Number.isFinite(d) && d >= 1) settings.batchDelaySeconds = d;
+    }
 
     for (const r of rows) {
       const cleanKey = r.key.replace('whatsapp_auto_', '');
@@ -171,7 +250,8 @@ class SettingsService {
       `);
 
       for (const [k, v] of Object.entries(settings)) {
-        stmt.run(`whatsapp_auto_${k}`, String(v));
+        const key = k === 'batchDelaySeconds' ? 'whatsapp_batch_delay_seconds' : `whatsapp_auto_${k}`;
+        stmt.run(key, String(v));
       }
       logger.info('Updated WhatsApp automation settings successfully');
       return true;

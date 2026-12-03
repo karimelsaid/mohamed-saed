@@ -1875,9 +1875,9 @@ body {
 }
 
 .btn-cal-day.active-cal-day {
-  border-color: #10B981 !important;
-  background: rgba(16, 185, 129, 0.2) !important;
-  box-shadow: 0 0 10px rgba(16, 185, 129, 0.25);
+  border-color: #D4AF37 !important;
+  background: rgba(212, 175, 55, 0.16) !important;
+  box-shadow: 0 0 10px rgba(212, 175, 55, 0.25);
 }
 
 .task-card-horizontal {
@@ -1963,3 +1963,28 @@ body {
 
 
 
+
+/* Compact code/barcode cells: ellipsis when too long, full value on hover */
+.code-trunc {
+  display: inline-block;
+  max-width: 56px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  vertical-align: bottom;
+}
+
+.btn-copy-code {
+  background: none;
+  border: none;
+  cursor: pointer;
+  font-size: 11px;
+  padding: 0 3px;
+  opacity: 0.55;
+  vertical-align: middle;
+  transition: opacity 0.15s;
+}
+.btn-copy-code:hover {
+  opacity: 1;
+  transform: scale(1.15);
+}

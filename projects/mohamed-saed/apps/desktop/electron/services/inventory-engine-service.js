@@ -11,8 +11,9 @@ class InventoryEngineService {
   // 1. INDIVIDUAL INVENTORY: SUIT MODELS & UNIQUE UNITS (المخزون الفردي للبدل)
   // =========================================================================
 
-  getSuitModels(onlyActive = true) {
-    const sql = `
+  getSuitModels(onlyActive = true, categoryType = null, categoryId = null) {
+    const params = [];
+    let sql = `
       SELECT m.*, c.name as category_name, col.name as color_name, col.hex_code,
              (SELECT COUNT(*) FROM suit_units u WHERE u.suit_model_id = m.id AND u.status != 'RETIRED') as total_units,
              (SELECT COUNT(*) FROM suit_units u WHERE u.suit_model_id = m.id AND u.status = 'AVAILABLE') as available_units,
@@ -31,9 +32,13 @@ class InventoryEngineService {
       LEFT JOIN colors col ON m.color_id = col.id
       WHERE (m.product_id IS NULL)
       ${onlyActive ? 'AND m.is_active = 1' : ''}
+      ${categoryType ? 'AND UPPER(c.type) = UPPER(?)' : ''}
+      ${categoryId ? 'AND m.category_id = ?' : ''}
       ORDER BY m.id DESC
     `;
-    return this.dbConn.all(sql);
+    if (categoryType) params.push(String(categoryType));
+    if (categoryId) params.push(Number(categoryId));
+    return this.dbConn.all(sql, params);
   }
 
   createSuitModel({ code, name, category_id = null, category_name = '', brand = '', color_id = null, color_name = '', sale_price = 0, rental_price = 0, cost_price = 0, security_deposit = 0, description = '' }) {
@@ -379,6 +384,17 @@ class InventoryEngineService {
     if (filters.warehouseId) {
       sql += ' AND u.warehouse_id = ?';
       params.push(filters.warehouseId);
+    }
+    if (filters.categoryType) {
+      sql += ' AND UPPER(cat.type) = UPPER(?)';
+      params.push(String(filters.categoryType));
+    }
+    if (filters.categoryId) {
+      sql += ' AND COALESCE(m.category_id, pr.category_id) = ?';
+      params.push(Number(filters.categoryId));
+    }
+    if (filters.suitOnly) {
+      sql += ' AND u.product_variant_id IS NULL';
     }
     if (filters.search) {
       sql += ' AND (u.unit_barcode LIKE ? OR m.name LIKE ? OR pr.name LIKE ? OR upv.sku LIKE ? OR u.serial_number LIKE ?)';
@@ -981,6 +997,11 @@ class InventoryEngineService {
         sql += ' AND b.warehouse_id = ?';
         params.push(Number(whId));
       }
+      const opType = (typeof filter === 'object' && filter !== null) ? (filter.operationType || filter.operation_type) : null;
+      if (opType) {
+        sql += " AND UPPER(COALESCE(NULLIF(c.operation_type, ''), NULLIF(p.operation_type, ''), 'RENTAL')) = UPPER(?)";
+        params.push(String(opType));
+      }
     }
     sql += ' GROUP BY p.id ORDER BY p.id DESC';
     return this.dbConn.all(sql, params);
@@ -1017,8 +1038,14 @@ class InventoryEngineService {
     const resolvedUnitType = unit_type ? String(unit_type).trim().toUpperCase() : 'PIECE';
 
     if (!code) {
-      const seq = (db.prepare('SELECT COUNT(*) as c FROM products').get()?.c || 0) + 1;
-      code = `PRD-${String(seq).padStart(4, '0')}`;
+      const baseCount = (db.prepare('SELECT COUNT(*) as c FROM products').get()?.c || 0);
+      let seq = baseCount + 1;
+      let candidate;
+      do {
+        candidate = `PRD-${String(seq).padStart(4, '0')}`;
+        seq++;
+      } while (db.prepare('SELECT id FROM products WHERE code = ?').get(candidate));
+      code = candidate;
     }
 
     if (!name) throw new Error('اسم الصنف مطلوب.');
@@ -1118,8 +1145,9 @@ class InventoryEngineService {
     });
 
     // Optional: convert the initial bulk stock into individually-tracked units (like suit pieces)
+    // Individual units are a rental-only feature — never auto-generate them for SALE products.
     let unitsCreated = 0;
-    if (auto_units && createdVariantStock.length > 0) {
+    if (auto_units && resolvedOpType !== 'SALE' && createdVariantStock.length > 0) {
       for (const vs of createdVariantStock) {
         try {
           const uRes = this.createProductUnits({ variant_id: vs.variantId, count: vs.qty, warehouse_id: vs.warehouseId });

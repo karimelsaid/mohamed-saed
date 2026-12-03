@@ -108,6 +108,23 @@ function registerCoreHandlers() {
     return { valid: settingsService.verifyPin(payload?.pin) };
   });
 
+  ipcRouter.register('security:verify-master-code', async (payload) => {
+    return { valid: settingsService.verifyMasterCode(payload?.code) };
+  });
+
+  ipcRouter.register('security:request-master-code-change', async (payload) => {
+    const { otp, phone } = settingsService.requestMasterCodeChange(payload?.newCode);
+    await whatsappDirectService.sendMessage({
+      phone,
+      message: `🔐 رمز التحقق لتغيير الرقم السري الرئيسي لنظام (محمد السعيد):\n\n${otp}\n\nصالح لمدة 5 دقائق فقط. إذا لم تطلب هذا التغيير تجاهل الرسالة.`
+    });
+    return { success: true, phone };
+  });
+
+  ipcRouter.register('security:confirm-master-code-change', async (payload) => {
+    return settingsService.confirmMasterCodeChange(payload?.otp);
+  });
+
   ipcRouter.register('admin:get-categories', async (payload) => {
     const onlyActive = payload?.includeInactive ? false : true;
     return adminService.getCategories(onlyActive);
@@ -206,7 +223,7 @@ function registerCoreHandlers() {
 
   // Inventory Engine Handlers (Phase 6)
   ipcRouter.register('inventory:get-suit-models', async (payload) => {
-    return inventoryEngineService.getSuitModels(payload?.onlyActive);
+    return inventoryEngineService.getSuitModels(payload?.onlyActive, payload?.categoryType, payload?.categoryId);
   });
 
   ipcRouter.register('inventory:create-suit-model', async (payload) => {
@@ -546,6 +563,26 @@ function registerCoreHandlers() {
 
   ipcRouter.register('whatsapp:run-auto-alerts', async () => {
     return tasksNotificationsService.runAutoAlerts(whatsappDirectService, settingsService);
+  });
+
+  ipcRouter.register('whatsapp:get-logs', async (payload) => {
+    return whatsappDirectService.getLogs(payload || {});
+  });
+
+  ipcRouter.register('whatsapp:retry-failed', async () => {
+    return whatsappDirectService.retryFailedLogs();
+  });
+
+  ipcRouter.register('whatsapp:resend-log', async (payload) => {
+    return whatsappDirectService.resendLog(payload?.id ?? payload?.logId);
+  });
+
+  ipcRouter.register('whatsapp:delete-log', async (payload) => {
+    return whatsappDirectService.deleteLog(payload?.id ?? payload?.logId);
+  });
+
+  ipcRouter.register('whatsapp:clear-logs', async () => {
+    return whatsappDirectService.clearLogs();
   });
 
   // Reports Engine Handlers (Phase 11)

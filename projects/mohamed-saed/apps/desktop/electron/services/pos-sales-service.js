@@ -108,6 +108,7 @@ class PosSalesService {
              col.name as color_name,
              u.unit_barcode as barcode,
              u.unit_barcode as sku,
+             COALESCE(u.purchase_cost, m.cost_price, 0) as cost_price,
              COALESCE(NULLIF(u.sale_price, 0), NULLIF(m.sale_price, 0), NULLIF(u.rental_price, 0) * 2, NULLIF(m.rental_price, 0) * 2, u.rental_price, m.rental_price, upv.sale_price, pr.sale_price, 0) as unit_price,
              1 as quantity_on_hand,
              0 as quantity_reserved,
@@ -379,12 +380,12 @@ class PosSalesService {
 
       // 6. Insert Line Items and Deduct Stock Atomically
       const itemStmt = tDb.prepare(`
-        INSERT INTO sale_items (sale_id, product_variant_id, suit_unit_id, quantity, unit_price, discount, total_price)
-        VALUES (?, ?, ?, ?, ?, ?, ?)
+        INSERT INTO sale_items (sale_id, product_variant_id, suit_unit_id, quantity, unit_price, discount, total_price, warehouse_id)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
       `);
 
       for (const vi of validatedItems) {
-        itemStmt.run(saleId, vi.product_variant_id, vi.suit_unit_id, vi.quantity, vi.unit_price, vi.discount, vi.total_price);
+        itemStmt.run(saleId, vi.product_variant_id, vi.suit_unit_id, vi.quantity, vi.unit_price, vi.discount, vi.total_price, vi.warehouse_id || warehouse_id || null);
 
         if (vi.product_variant_id) {
           // Deduct from stock_balances
@@ -525,6 +526,7 @@ class PosSalesService {
           sale_item_id: originalItem.id,
           product_variant_id: originalItem.product_variant_id,
           suit_unit_id: originalItem.suit_unit_id,
+          warehouse_id: originalItem.warehouse_id || null,
           quantity: returnQty,
           refund_amount: unitRefund,
           condition: retItem.condition || 'GOOD'
@@ -552,25 +554,42 @@ class PosSalesService {
         retItemStmt.run(returnId, vr.sale_item_id, vr.quantity, vr.refund_amount, vr.condition);
 
         if (vr.product_variant_id) {
+          // Resolve the warehouse the stock was originally deducted from:
+          // prefer the warehouse stored on the sale item, then the SALE stock movement, then warehouse 1.
+          let retWh = vr.warehouse_id;
+          if (!retWh) {
+            const mv = tDb.prepare(`
+              SELECT warehouse_id FROM stock_movements
+              WHERE reference_type = 'SALE' AND reference_id = ? AND product_variant_id = ? AND movement_type = 'SALE'
+              ORDER BY id DESC LIMIT 1
+            `).get(sale_id, vr.product_variant_id);
+            retWh = mv ? mv.warehouse_id : 1;
+          }
+
           if (vr.condition === 'GOOD') {
-            // Restore quantity in default warehouse
+            // Ensure a balance row exists, then restore quantity in the original warehouse
+            tDb.prepare(`
+              INSERT OR IGNORE INTO stock_balances (warehouse_id, product_variant_id, quantity_on_hand, quantity_reserved, updated_at)
+              VALUES (?, ?, 0, 0, datetime('now', 'localtime'))
+            `).run(retWh, vr.product_variant_id);
+
             tDb.prepare(`
               UPDATE stock_balances
               SET quantity_on_hand = quantity_on_hand + ?,
                   updated_at = datetime('now', 'localtime')
-              WHERE warehouse_id = 1 AND product_variant_id = ?
-            `).run(vr.quantity, vr.product_variant_id);
+              WHERE warehouse_id = ? AND product_variant_id = ?
+            `).run(vr.quantity, retWh, vr.product_variant_id);
 
             tDb.prepare(`
               INSERT INTO stock_movements (warehouse_id, product_variant_id, movement_type, quantity, reference_type, reference_id, notes, created_at)
-              VALUES (1, ?, 'SALE_RETURN', ?, 'SALE_RETURN', ?, ?, datetime('now', 'localtime'))
-            `).run(vr.product_variant_id, vr.quantity, returnId, `مرتجع مبيعات إشعار #${returnNumber}`);
+              VALUES (?, ?, 'SALE_RETURN', ?, 'SALE_RETURN', ?, ?, datetime('now', 'localtime'))
+            `).run(retWh, vr.product_variant_id, vr.quantity, returnId, `مرتجع مبيعات إشعار #${returnNumber}`);
           } else {
             // Damaged goods movement
             tDb.prepare(`
               INSERT INTO stock_movements (warehouse_id, product_variant_id, movement_type, quantity, reference_type, reference_id, notes, created_at)
-              VALUES (1, ?, 'DAMAGE', ?, 'SALE_RETURN_DAMAGED', ?, ?, datetime('now', 'localtime'))
-            `).run(vr.product_variant_id, -vr.quantity, returnId, `مرتجع مبيعات تالف #${returnNumber}`);
+              VALUES (?, ?, 'DAMAGE', ?, 'SALE_RETURN_DAMAGED', ?, ?, datetime('now', 'localtime'))
+            `).run(retWh, vr.product_variant_id, -vr.quantity, returnId, `مرتجع مبيعات تالف #${returnNumber}`);
           }
         } else if (vr.suit_unit_id) {
           const newStatus = vr.condition === 'GOOD' ? 'AVAILABLE' : 'DAMAGED';

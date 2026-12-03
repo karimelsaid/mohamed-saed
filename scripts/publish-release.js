@@ -128,12 +128,56 @@ const manifestPath = path.join(distDir, 'latest-release.json');
 fs.writeFileSync(manifestPath, JSON.stringify(manifest, null, 2), 'utf8');
 console.log(`  ✓ تم إنشاء ملف التحديث: ${manifestPath}`);
 
+// 7.5 تنظيف ملفات التثبيت القديمة في dist (الاحتفاظ بآخر إصدارين فقط لتوفير المساحة)
+console.log('\n[+] تنظيف ملفات التثبيت القديمة...');
+try {
+  const exeFiles = fs.readdirSync(distDir).filter(f => f.toLowerCase().endsWith('.exe'));
+  const versioned = exeFiles.map(f => {
+    const m = f.match(/(\d+)\.(\d+)\.(\d+)/);
+    return { f, v: m ? m.slice(1, 4).map(Number) : [0, 0, 0] };
+  }).sort((a, b) => (b.v[0] - a.v[0]) || (b.v[1] - a.v[1]) || (b.v[2] - a.v[2]));
+
+  const toDelete = versioned.slice(2);
+  let freedBytes = 0;
+  for (const { f } of toDelete) {
+    try {
+      const fp = path.join(distDir, f);
+      freedBytes += fs.statSync(fp).size;
+      fs.unlinkSync(fp);
+      console.log(`  🗑️ تم حذف الإصدار القديم: ${f}`);
+    } catch (_) {}
+  }
+  if (toDelete.length > 0) {
+    console.log(`  ✓ تم تحرير ${(freedBytes / (1024 * 1024 * 1024)).toFixed(2)} GB بحذف ${toDelete.length} ملف تثبيت قديم.`);
+  } else {
+    console.log('  ✓ لا توجد ملفات قديمة للحذف.');
+  }
+} catch (cleanErr) {
+  console.warn(`  ⚠️ تعذر تنظيف الملفات القديمة: ${cleanErr.message}`);
+}
+
 // 8. الرفع إلى GitHub
 const shouldPush = !process.argv.includes('--no-push');
 if (shouldPush) {
   console.log('\n[4/5] مزامنة ورفع التحديث إلى مستودعات GitHub...');
   const repoRoot = path.resolve(rootDir, '..', '..');
   try {
+    // حذف أي ملفات بأسماء محجوزة في ويندوز (nul, con, aux...) قد تكسر git add
+    try {
+      const reservedNames = ['nul', 'con', 'aux', 'prn'];
+      const scanAndClean = (dir) => {
+        for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+          const full = path.join(dir, entry.name);
+          if (entry.isDirectory()) {
+            if (entry.name !== 'node_modules' && entry.name !== '.git') scanAndClean(full);
+          } else if (reservedNames.includes(entry.name.toLowerCase())) {
+            try { fs.unlinkSync(full); console.log(`  🧹 تم حذف ملف محجوز: ${path.relative(repoRoot, full)}`); } catch (_) {}
+          }
+        }
+      };
+      scanAndClean(repoRoot);
+    } catch (_) {}
+
     execSync('git add -A', { cwd: repoRoot, stdio: 'pipe' });
     execSync(`git commit -m "feat(release): v${newVersion} [automated release]"`, { cwd: repoRoot, stdio: 'pipe' });
     execSync(`git tag -a v${newVersion} -m "Release v${newVersion}" -f`, { cwd: repoRoot, stdio: 'pipe' });

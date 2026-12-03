@@ -109,12 +109,13 @@
         </nav>
 
         <div class="sidebar-footer">
-          <div class="system-badge">
-            <span class="pulse-indicator"></span>
-            <span id="system-status-text">متصل محلياً (Offline)</span>
-          </div>
-          <div style="font-size: 10.5px; color: var(--color-gold-400); margin-top: 6px; font-weight: 600; text-align: center;">
-            الإصدار: <strong id="sidebar-app-version">v1.0.12</strong> 🌟
+          <div style="display: flex; align-items: center; justify-content: center; gap: 8px; margin-top: 6px;">
+            <div style="font-size: 10.5px; color: var(--color-gold-400); font-weight: 600; text-align: center;">
+              الإصدار: <strong id="sidebar-app-version">v1.0.13</strong> 🌟
+            </div>
+            <button type="button" id="sidebar-update-btn" title="يوجد إصدار جديد — اضغط للانتقال إلى التحديثات" style="display: none; align-items: center; gap: 4px; background: linear-gradient(135deg, #f59e0b, #d97706); color: #fff; border: none; border-radius: 12px; padding: 3px 10px; font-size: 10.5px; font-weight: 700; cursor: pointer; box-shadow: 0 0 10px rgba(245,158,11,0.5); animation: pulse-badge 1.6s ease-in-out infinite;">
+              ⬆️ <span id="sidebar-update-ver">جديد</span>
+            </button>
           </div>
           <div class="developer-mini-card" style="margin-top: 10px; padding: 7px 10px; background: rgba(212,175,55,0.08); border: 1px solid rgba(212,175,55,0.25); border-radius: 8px; display: flex; align-items: center; justify-content: center; gap: 8px; cursor: pointer; transition: all 0.2s ease;" onclick="window.location.hash='developer'" title="تواصل مع المطور (01094612729)">
             <img src="developer-avatar.jpg" alt="المطور" style="width: 26px; height: 26px; border-radius: 50%; object-fit: cover; border: 1.5px solid var(--color-gold-400); flex-shrink: 0;">
@@ -148,8 +149,23 @@
               </div>
             </div>
 
+            <!-- WhatsApp Messages Bell & Dropdown -->
+            <div class="notification-bell-wrapper" id="whatsapp-bell-wrapper" style="position: relative; display: inline-block;">
+              <button id="btn-whatsapp-notifs-toggle" class="btn-icon" title="سجل رسائل الواتساب" style="position: relative; font-size: 16px;">
+                💬
+                <span id="whatsapp-badge-count" class="notification-badge" style="display: none; background: #25D366; color: #fff;">0</span>
+              </button>
+              <div id="whatsapp-dropdown-panel" class="notification-dropdown" style="display: none;">
+                <!-- Populated dynamically -->
+              </div>
+            </div>
+
             <button id="btn-whatsapp-status" class="btn-secondary" style="font-size: 11px; padding: 5px 10px; display: inline-flex; align-items: center; gap: 6px;" title="ربط واتساب للإرسال المباشر الصامت">
               <span>💬</span> <span id="header-wa-status-text">واتساب</span>
+            </button>
+
+            <button id="header-store-phone" class="btn-secondary" style="font-size: 11px; padding: 5px 10px; display: inline-flex; align-items: center; gap: 6px; direction: ltr;" title="رقم هاتف المتجر — اضغط للنسخ">
+              <span>📱</span> <span id="header-store-phone-text">--</span>
             </button>
             <button id="btn-reset-all-data" class="btn-icon" title="تصفير شامل للبيانات المؤقتة"
               style="color: var(--color-danger); border: 1px solid rgba(239, 68, 68, 0.3);">🗑️</button>

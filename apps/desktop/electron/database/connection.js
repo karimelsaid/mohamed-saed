@@ -189,6 +189,24 @@ class DatabaseConnection {
           db.exec("ALTER TABLE sale_items ADD COLUMN booking_id INTEGER DEFAULT NULL;");
           logger.info('Added column booking_id to sale_items table');
         }
+        if (!sItemCols.includes('warehouse_id')) {
+          db.exec("ALTER TABLE sale_items ADD COLUMN warehouse_id INTEGER DEFAULT NULL;");
+          logger.info('Added column warehouse_id to sale_items table');
+        }
+
+        const nLogCols = db.prepare("PRAGMA table_info(notification_logs)").all().map(c => c.name);
+        if (!nLogCols.includes('error_message')) {
+          db.exec("ALTER TABLE notification_logs ADD COLUMN error_message TEXT DEFAULT NULL;");
+          logger.info('Added column error_message to notification_logs table');
+        }
+        if (!nLogCols.includes('is_hidden')) {
+          db.exec("ALTER TABLE notification_logs ADD COLUMN is_hidden INTEGER DEFAULT 0;");
+          logger.info('Added column is_hidden to notification_logs table');
+        }
+        // إشعارات الواتساب لها قائمتها الخاصة — إزالة أي نسخ سابقة من مركز الإشعارات
+        try {
+          db.exec("DELETE FROM notifications WHERE reference_type = 'WHATSAPP';");
+        } catch (_) {}
 
         const cashTxCols = db.prepare("PRAGMA table_info(cash_transactions)").all().map(c => c.name);
         if (!cashTxCols.includes('operation_type')) {

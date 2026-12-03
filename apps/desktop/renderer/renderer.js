@@ -11,17 +11,30 @@
   body.className = savedTheme;
 
   // MASTER SECURITY CODE (Hardcoded for sensitive operations)
-  const MASTER_SECURITY_CODE = '8888';
+  const DEFAULT_MASTER_CODE = '8888';
 
-
+  // التحقق من الرقم السري الرئيسي عبر الباك إند (مدعوم بـ OTP واتساب عند التغيير)
+  async function _verifyMasterCodeRemote(code) {
+    try {
+      const res = await electronApi.invoke('security:verify-master-code', { code });
+      const d = res?.data || res || {};
+      if (typeof d.valid === 'boolean') return d.valid;
+    } catch (_) {}
+    return String(code).trim() === DEFAULT_MASTER_CODE;
+  }
 
   // Function to verify master security code with professional modal
   function verifyMasterSecurityCode(callback) {
     if (!window.AppModal) {
       const code = prompt('🔐 تأكيد العملية الحساسة:\n\nيرجى إدخال الرقم السري الرئيسي للمتابعة:');
-      const isValid = code === MASTER_SECURITY_CODE;
-      if (callback) callback(isValid);
-      return isValid;
+      if (code === null || code === undefined) {
+        if (callback) callback(false);
+        return false;
+      }
+      _verifyMasterCodeRemote(code).then(isValid => {
+        if (callback) callback(isValid);
+      });
+      return true;
     }
 
     // Create custom modal overlay
@@ -72,14 +85,18 @@
       document.body.style.overflow = '';
     };
 
-    const doVerify = () => {
+    const doVerify = async () => {
       const code = input?.value || '';
       if (!code) {
         if (errorMsg) { errorMsg.style.display = 'block'; }
         return;
       }
 
-      if (code === MASTER_SECURITY_CODE) {
+      confirmBtn.disabled = true;
+      const isValid = await _verifyMasterCodeRemote(code);
+      confirmBtn.disabled = false;
+
+      if (isValid) {
         closeModal();
         if (callback) callback(true);
       } else {
@@ -106,6 +123,102 @@
     });
 
     setTimeout(() => input?.focus(), 200);
+  }
+
+  // ── Master Security Code Change via WhatsApp OTP ──
+  function openMasterCodeChangeModal() {
+    const overlay = document.createElement('div');
+    overlay.style.cssText = `
+      position: fixed; inset: 0; background: rgba(0,0,0,0.85); backdrop-filter: blur(8px);
+      z-index: 10001; display: flex; align-items: center; justify-content: center;
+    `;
+    overlay.innerHTML = `
+      <div style="background: var(--bg-surface); border-radius: 16px; padding: 32px; max-width: 420px; width: 92%; border: 1px solid var(--border-color); box-shadow: 0 20px 60px rgba(0,0,0,0.5);">
+        <div style="text-align:center; margin-bottom: 18px;">
+          <div style="font-size: 44px; margin-bottom: 8px;">🔐</div>
+          <h3 style="margin: 0 0 6px; font-size: 18px; color: var(--text-primary);">تغيير الرقم السري الرئيسي</h3>
+          <p style="margin: 0; font-size: 12px; color: var(--text-secondary); line-height: 1.6;">
+            أدخل الرقم السري الجديد (4-8 أرقام) ثم اضغط إرسال — سيصلك رمز تحقق مكون من 6 أرقام على واتساب التاجر.
+          </p>
+        </div>
+        <div id="mcode-step1" style="display: flex; flex-direction: column; gap: 10px;">
+          <input type="password" id="mcode-new-input" class="form-control" placeholder="الرقم السري الجديد" maxlength="8" inputmode="numeric" style="text-align:center; font-size:20px; letter-spacing:6px;">
+          <div id="mcode-error" style="color: var(--color-danger); font-size: 12px; font-weight: 600; display:none; text-align:center;"></div>
+          <button type="button" id="mcode-send-btn" class="btn-primary-action" style="padding: 11px; font-size: 14px;">📲 إرسال كود التحقق على واتساب</button>
+        </div>
+        <div id="mcode-step2" style="display: none; flex-direction: column; gap: 10px;">
+          <div style="font-size: 12px; color: var(--color-success); text-align:center;" id="mcode-sent-info"></div>
+          <input type="text" id="mcode-otp-input" class="form-control" placeholder="رمز التحقق (6 أرقام)" maxlength="6" inputmode="numeric" style="text-align:center; font-size:24px; letter-spacing:8px; font-weight:700;">
+          <div id="mcode-error2" style="color: var(--color-danger); font-size: 12px; font-weight: 600; display:none; text-align:center;"></div>
+          <button type="button" id="mcode-confirm-btn" class="btn-primary-action" style="padding: 11px; font-size: 14px; background:#10B981; border-color:#10B981;">✅ تأكيد تغيير الرقم السري</button>
+          <button type="button" id="mcode-resend-btn" class="btn-secondary" style="font-size: 12px; padding: 8px;">🔄 إعادة إرسال الكود</button>
+        </div>
+        <button type="button" id="mcode-cancel" style="margin-top: 14px; width:100%; padding: 10px; background: none; border: 1px solid var(--border-color); border-radius: 8px; color: var(--text-secondary); cursor: pointer; font-size: 13px;">إلغاء</button>
+      </div>
+    `;
+    document.body.appendChild(overlay);
+    document.body.style.overflow = 'hidden';
+
+    const close = () => { overlay.remove(); document.body.style.overflow = ''; };
+    const err1 = overlay.querySelector('#mcode-error');
+    const err2 = overlay.querySelector('#mcode-error2');
+    const newInput = overlay.querySelector('#mcode-new-input');
+    const otpInput = overlay.querySelector('#mcode-otp-input');
+    let pendingNewCode = '';
+    let pendingPhone = '';
+
+    const showErr = (el, msg) => { el.textContent = msg; el.style.display = 'block'; };
+    const hideErrs = () => { err1.style.display = 'none'; err2.style.display = 'none'; };
+
+    const requestOtp = async () => {
+      hideErrs();
+      const code = (newInput.value || '').trim();
+      if (!/^\d{4,8}$/.test(code)) { showErr(err1, 'الرقم السري الجديد يجب أن يكون من 4 إلى 8 أرقام.'); return; }
+      const btn = overlay.querySelector('#mcode-send-btn');
+      btn.disabled = true; btn.textContent = '⏳ جاري الإرسال...';
+      try {
+        const res = await electronApi.invoke('security:request-master-code-change', { newCode: code });
+        const d = res?.data || res || {};
+        if (res?.success === false || d.success === false) throw new Error(d.error?.message || res?.error?.message || 'فشل إرسال الكود');
+        pendingNewCode = code;
+        pendingPhone = d.phone || '';
+        overlay.querySelector('#mcode-step1').style.display = 'none';
+        const step2 = overlay.querySelector('#mcode-step2');
+        step2.style.display = 'flex';
+        overlay.querySelector('#mcode-sent-info').textContent = `✅ تم إرسال الكود إلى واتساب ${pendingPhone} — صالح 5 دقائق`;
+        otpInput.focus();
+      } catch (e) {
+        showErr(err1, e.message || 'فشل إرسال كود التحقق — تأكد أن واتساب متصل.');
+      } finally {
+        btn.disabled = false; btn.textContent = '📲 إرسال كود التحقق على واتساب';
+      }
+    };
+
+    overlay.querySelector('#mcode-send-btn').addEventListener('click', requestOtp);
+    overlay.querySelector('#mcode-resend-btn').addEventListener('click', requestOtp);
+    overlay.querySelector('#mcode-cancel').addEventListener('click', close);
+    overlay.addEventListener('click', (e) => { if (e.target === overlay) close(); });
+    newInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') requestOtp(); });
+
+    overlay.querySelector('#mcode-confirm-btn').addEventListener('click', async () => {
+      hideErrs();
+      const otp = (otpInput.value || '').trim();
+      if (!/^\d{6}$/.test(otp)) { showErr(err2, 'أدخل رمز التحقق المكون من 6 أرقام.'); return; }
+      const btn = overlay.querySelector('#mcode-confirm-btn');
+      btn.disabled = true; btn.textContent = '⏳ جاري التأكيد...';
+      try {
+        const res = await electronApi.invoke('security:confirm-master-code-change', { otp, newCode: pendingNewCode });
+        const d = res?.data || res || {};
+        if (res?.success === false || d.success === false) throw new Error(d.error?.message || res?.error?.message || 'فشل التأكيد');
+        close();
+        if (window.AppToast) window.AppToast.success('تم تغيير الرقم السري الرئيسي بنجاح 🔐', 3500);
+      } catch (e) {
+        showErr(err2, e.message || 'فشل تأكيد الكود.');
+        btn.disabled = false; btn.textContent = '✅ تأكيد تغيير الرقم السري';
+      }
+    });
+    otpInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') overlay.querySelector('#mcode-confirm-btn').click(); });
+    setTimeout(() => newInput.focus(), 100);
   }
 
   // ── Cost Price & Financial Profit Privacy & Security Blur (Master Code Protected) ──
@@ -528,6 +641,48 @@
   const _dateStr = () => toLocalDateStr().replace(/-/g, '');
   const _nowStr = () => toLocalDateTimeStr().replace('T', ' ').slice(0, 19);
 
+  // Strict IPC invoke: IPC envelope never throws — convert success:false into a real exception
+  // so create/save flows can't show a false "success" toast when the backend rejected the request.
+  const _invokeStrict = async (channel, payload) => {
+    const r = await electronApi.invoke(channel, payload);
+    if (r && r.success === false) {
+      const err = new Error(r.error?.message || 'فشل تنفيذ العملية في الخادم.');
+      err.code = r.error?.code;
+      throw err;
+    }
+    return r;
+  };
+
+  // Truncated code/barcode cell + copy button (copies the FULL value)
+  const _codeCell = (v, extraStyle = '') => {
+    const s = String(v ?? '—');
+    const safe = s.replace(/"/g, '&quot;');
+    return `<code class="code-trunc" style="${extraStyle}" title="${safe}">${s}</code><button type="button" class="btn-copy-code" data-copy="${safe}" title="نسخ الكود كامل">📋</button>`;
+  };
+
+  // Delegated copy handler for .btn-copy-code buttons inside tables
+  document.addEventListener('click', async (e) => {
+    const btn = e.target.closest?.('.btn-copy-code');
+    if (!btn) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const txt = btn.getAttribute('data-copy') || '';
+    try {
+      await navigator.clipboard.writeText(txt);
+    } catch (_) {
+      try {
+        const ta = document.createElement('textarea');
+        ta.value = txt;
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand('copy');
+        ta.remove();
+      } catch (__) { /* ignore */ }
+    }
+    if (window.AppToast?.success) window.AppToast.success(`تم نسخ الكود: ${txt}`);
+    else if (window.AppToast?.info) window.AppToast.info(`تم نسخ الكود: ${txt}`);
+  });
+
   // 2b. Safe Electron API Wrapper (Dynamic localStorage-backed simulator)
   const electronApi = window.electronApi || {
     invoke: async (channel, payload) => {
@@ -870,6 +1025,7 @@
             ...u,
             category_id: u.category_id || m.category_id || cat.id,
             category_name: u.category_name || m.category_name || cat.name,
+            category_type: cat.type || u.category_type || '',
             warehouse_id: u.warehouse_id || wh.id,
             warehouse_name: u.warehouse_name || wh.name,
             active_booking_number: activeBk?.booking_number || null,
@@ -887,6 +1043,13 @@
           }
         } else if (!payload?.includeRetired) {
           list = list.filter(u => u.status !== 'RETIRED');
+        }
+        if (payload?.categoryType) {
+          const ct = String(payload.categoryType).toUpperCase();
+          list = list.filter(u => String(u.category_type || '').toUpperCase() === ct);
+        }
+        if (payload?.suitOnly) {
+          list = list.filter(u => !u.product_variant_id && !u.product_id);
         }
         return { success: true, data: list };
       }
@@ -1015,11 +1178,15 @@
       if (channel === 'inventory:get-quantity-products') {
         const all = webStore.get('products', []);
         const catFilter = payload?.categoryType || payload?.categoryId || payload?.category_id || payload?.code;
+        const opFilter = payload?.operationType || payload?.operation_type;
+        const base = opFilter
+          ? all.filter(p => String(p.operation_type || p.category_operation_type || 'RENTAL').toUpperCase() === String(opFilter).toUpperCase())
+          : all;
         if (catFilter) {
           const normFilter = String(catFilter).toUpperCase();
           return {
             success: true,
-            data: all.filter(p => {
+            data: base.filter(p => {
               const pType = (p.category_type || '').toUpperCase();
               const pCode = (p.category_code || '').toUpperCase();
               if (normFilter === 'ACCESSORIES' || normFilter === 'TIES') {
@@ -1037,7 +1204,7 @@
             })
           };
         }
-        return { success: true, data: all };
+        return { success: true, data: base };
       }
       if (channel === 'inventory:create-quantity-product') {
         const list = webStore.get('products', []);
@@ -1986,6 +2153,36 @@
         const text = payload.params?.custom_message || 'مرحباً بكم من محل mohamed saed.';
         return { success: true, data: { phone: clean, message: text, link: `https://wa.me/${clean}?text=${encodeURIComponent(text)}` } };
       }
+      if (channel === 'whatsapp:get-logs') {
+        const logs = webStore.get('wa_logs', []);
+        return { success: true, data: logs.slice().reverse().slice(0, payload?.limit || 100) };
+      }
+      if (channel === 'whatsapp:resend-log') {
+        const logs = webStore.get('wa_logs', []);
+        const idx = logs.findIndex(l => Number(l.id) === Number(payload?.id ?? payload?.logId));
+        if (idx < 0) return { success: false, error: { message: 'سجل الرسالة غير موجود.' } };
+        logs[idx].sent_status = 'SENT';
+        logs[idx].error_message = null;
+        webStore.set('wa_logs', logs);
+        return { success: true, phone: logs[idx].phone };
+      }
+      if (channel === 'whatsapp:delete-log') {
+        let logs = webStore.get('wa_logs', []);
+        logs = logs.filter(l => Number(l.id) !== Number(payload?.id ?? payload?.logId));
+        webStore.set('wa_logs', logs);
+        return { success: true };
+      }
+      if (channel === 'whatsapp:clear-logs') {
+        webStore.set('wa_logs', []);
+        return { success: true };
+      }
+      if (channel === 'whatsapp:retry-failed') {
+        const logs = webStore.get('wa_logs', []);
+        const failed = logs.filter(l => String(l.sent_status).toUpperCase() === 'FAILED');
+        failed.forEach(l => { l.sent_status = 'SENT'; l.error_message = null; });
+        webStore.set('wa_logs', logs);
+        return { success: true, data: { retried: failed.length, succeeded: failed.length, failed: 0, errors: [] } };
+      }
 
       // ═══════════════ REPORTS (computed from stored data) ═══════════════
       if (channel === 'reports:get-profit-loss') {
@@ -2364,7 +2561,7 @@
   const pageContent = document.getElementById('page-content');
   const unlockedPagesSession = new Set();
   let cachedAppSettings = null;
-  let currentAppVersion = '1.0.12';
+  let currentAppVersion = '1.0.13';
 
   const PAGE_TITLES = {
     dashboard: 'لوحة التحكم',
@@ -2566,6 +2763,26 @@
         brandLogoContainer.style.padding = '0';
         brandLogoContainer.innerHTML = '<img src="logo.png" alt="لوجو المتجر" style="width: 100%; height: 100%; object-fit: contain; border-radius: 8px; display: block;">';
       }
+    }
+
+    // 3. تطبيق رقم هاتف المتجر في شريط التنقل العلوي (بجانب الإشعارات)
+    const headerPhoneText = document.getElementById('header-store-phone-text');
+    if (headerPhoneText) {
+      headerPhoneText.textContent = store.phone || '--';
+    }
+    const headerPhoneBtn = document.getElementById('header-store-phone');
+    if (headerPhoneBtn && !headerPhoneBtn.dataset.copyBound) {
+      headerPhoneBtn.dataset.copyBound = '1';
+      headerPhoneBtn.addEventListener('click', async () => {
+        const phone = (cachedAppSettings?.store?.phone || '').trim();
+        if (!phone) return;
+        try {
+          await navigator.clipboard.writeText(phone);
+          if (window.AppToast) window.AppToast.success(`تم نسخ رقم المتجر: ${phone}`, 2000);
+        } catch (_) {
+          if (window.AppToast) window.AppToast.info(`رقم المتجر: ${phone}`, 2500);
+        }
+      });
     }
   }
 
@@ -3063,9 +3280,588 @@
 
     // Periodic check every 45s
     setInterval(loadAndRefreshNotifications, 45000);
+
+    initWhatsAppNotifCenter();
   }
 
   // ══════════════════════════════════════════════════════════════════════════
+  // WHATSAPP MESSAGES CENTER (سجل رسائل الواتساب — إرسال/فشل/إعادة إرسال)
+  // ══════════════════════════════════════════════════════════════════════════
+  let waLogsList = [];
+  let isWaDropdownOpen = false;
+  let waBatchDelaySeconds = 120;
+
+  async function loadWhatsAppLogs() {
+    try {
+      const res = await electronApi.invoke('whatsapp:get-logs', { limit: 100 });
+      if (res && res.success !== false) {
+        waLogsList = Array.isArray(res.data) ? res.data : (Array.isArray(res) ? res : []);
+      }
+      updateWhatsAppBadge();
+      if (isWaDropdownOpen) {
+        renderWhatsAppDropdownContent();
+      }
+    } catch (err) {
+      console.warn('Failed to load WhatsApp logs:', err);
+    }
+  }
+
+  function updateWhatsAppBadge() {
+    const badge = document.getElementById('whatsapp-badge-count');
+    if (!badge) return;
+    const failedCount = waLogsList.filter(l => String(l.sent_status).toUpperCase() === 'FAILED').length;
+    if (failedCount > 0) {
+      badge.textContent = failedCount > 99 ? '99+' : failedCount;
+      badge.style.display = 'flex';
+    } else {
+      badge.style.display = 'none';
+    }
+  }
+
+  function _waStatusBadge(status) {
+    const s = String(status || '').toUpperCase();
+    if (s === 'SENT') return '<span class="badge badge-success" style="font-size:10px;">✅ مرسل</span>';
+    if (s === 'FAILED') return '<span class="badge" style="font-size:10px; background:rgba(239,68,68,0.18); color:#f87171; border:1px solid rgba(239,68,68,0.4);">❌ فشل</span>';
+    if (s === 'GENERATED') return '<span class="badge badge-info" style="font-size:10px;">📝 رابط</span>';
+    return `<span class="badge badge-info" style="font-size:10px;">${s || '—'}</span>`;
+  }
+
+  function renderWhatsAppDropdownContent() {
+    const panel = document.getElementById('whatsapp-dropdown-panel');
+    if (!panel) return;
+
+    const failedCount = waLogsList.filter(l => String(l.sent_status).toUpperCase() === 'FAILED').length;
+
+    let itemsHtml = '';
+    if (waLogsList.length === 0) {
+      itemsHtml = `
+        <div class="notification-empty-state">
+          <div style="font-size: 32px; margin-bottom: 8px;">💬</div>
+          <strong style="color: var(--text-primary); display: block; font-size: 13px;">لا توجد رسائل واتساب بعد</strong>
+          <div style="font-size: 11px; margin-top: 4px; color: var(--text-muted); line-height: 1.5;">
+            يظهر هنا سجل كل رسائل الواتساب المرسلة والفاشلة مع زر إعادة الإرسال.
+          </div>
+        </div>
+      `;
+    } else {
+      itemsHtml = waLogsList.map(item => {
+        const s = String(item.sent_status || '').toUpperCase();
+        const isFail = s === 'FAILED';
+        const timeFormatted = item.created_at ? (window.UiUtils ? window.UiUtils.formatDate(item.created_at, true) : new Date(item.created_at).toLocaleString('ar-EG')) : '';
+        const msgPreview = String(item.message_template || '').replace(/\s+/g, ' ').slice(0, 140);
+        const canResend = s === 'FAILED' || s === 'GENERATED';
+        return `
+          <div class="notification-item" data-wa-id="${item.id}" style="cursor: default; ${isFail ? 'border-right: 3px solid #ef4444;' : ''}">
+            <div class="notification-icon-box">${isFail ? '❌' : (s === 'SENT' ? '✅' : '📝')}</div>
+            <div class="notification-content" style="width: 100%;">
+              <div class="notification-title" style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
+                <span dir="ltr">+${item.phone || ''}</span>
+                ${item.customer_name ? `<span style="font-size:11px; color:var(--text-secondary);">(${item.customer_name})</span>` : ''}
+                ${_waStatusBadge(item.sent_status)}
+              </div>
+              <div class="notification-message" style="font-size:11.5px;" title="${String(item.message_template || '').replace(/"/g, '&quot;')}">${msgPreview}${String(item.message_template || '').length > 140 ? '…' : ''}</div>
+              ${isFail && item.error_message ? `<div class="notification-message" style="font-size:11px; color:#f87171;">⚠️ ${item.error_message}</div>` : ''}
+              <div class="notification-meta">
+                <span>🕒 ${timeFormatted}</span>
+                <span style="display:flex; gap:4px;">
+                  ${canResend ? `<button type="button" class="btn-secondary wa-resend-btn" data-wa-id="${item.id}" style="font-size:10.5px; padding:2px 8px;" title="إعادة إرسال هذه الرسالة">🔄 إعادة إرسال</button>` : ''}
+                  <button type="button" class="notification-delete-btn wa-del-btn" data-del-id="${item.id}" title="حذف نهائياً من السجل">🗑️</button>
+                </span>
+              </div>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    panel.innerHTML = `
+      <div class="notification-dropdown-header">
+        <h4>
+          <span>💬</span> سجل رسائل الواتساب
+          ${failedCount > 0 ? `<span class="badge" style="font-size: 10px; padding: 2px 7px; background: rgba(239,68,68,0.2); color: #f87171;">${failedCount} فاشلة</span>` : ''}
+        </h4>
+        <div class="notification-dropdown-actions">
+          ${failedCount > 0 ? `
+            <button type="button" id="btn-wa-retry-failed" class="btn-secondary" style="font-size: 11px; padding: 4px 8px; color: #25D366; border-color: rgba(37,211,102,0.4);" title="إعادة إرسال كل الرسائل الفاشلة خلال آخر 24 ساعة">
+              🔄 إعادة الفاشلة (${failedCount})
+            </button>
+          ` : ''}
+          ${waLogsList.length > 0 ? `
+            <button type="button" id="btn-wa-clear-all" class="btn-secondary" style="font-size: 11px; padding: 4px 8px; color: var(--color-danger); border-color: rgba(239, 68, 68, 0.4);" title="مسح سجل رسائل الواتساب">
+              🗑️ مسح السجل
+            </button>
+          ` : ''}
+        </div>
+      </div>
+      <div style="display:flex; align-items:center; gap:6px; padding:5px 14px; border-bottom:1px solid var(--border-color); font-size:11px; color:var(--text-secondary); background:var(--bg-secondary, rgba(255,255,255,0.03));">
+        ⏱️ فاصل الإرسال الجماعي:
+        <input type="number" id="wa-batch-delay-input" min="1" max="3600" value="${waBatchDelaySeconds}" style="width:58px; padding:2px 6px; font-size:11px; text-align:center;" title="الفاصل الزمني بالثواني بين كل رسالة والأخرى عند إعادة إرسال الفاشلة">
+        <span>ثانية</span>
+        <span id="wa-delay-saved" style="color:#25D366; display:none; font-size:10px;">✓ تم الحفظ</span>
+      </div>
+      <div class="notification-dropdown-body">
+        ${itemsHtml}
+      </div>
+    `;
+
+    // Resend buttons
+    panel.querySelectorAll('.wa-resend-btn').forEach(btn => {
+      btn.addEventListener('click', async (e) => {
+        e.stopPropagation();
+        const logId = btn.getAttribute('data-wa-id');
+        if (!logId) return;
+        btn.disabled = true;
+        btn.textContent = '⏳ جاري الإرسال...';
+        try {
+          const res = await electronApi.invoke('whatsapp:resend-log', { id: Number(logId) });
+          if (res && res.success !== false) {
+            if (window.AppToast) window.AppToast.success('تمت إعادة إرسال الرسالة بنجاح ✅', 2500);
+          } else {
+            if (window.AppToast) window.AppToast.error(res?.error?.message || 'فشلت إعادة الإرسال', 3500);
+          }
+        } catch (err) {
+          if (window.AppToast) window.AppToast.error('فشلت إعادة الإرسال: ' + (err.message || err), 3500);
+        }
+        await loadWhatsAppLogs();
+      });
+    });
+
+    // Delete single log
+    panel.querySelectorAll('.wa-del-btn').forEach(btn => {
+      btn.addEventListener('click', async (e) => {
+        e.stopPropagation();
+        const logId = btn.getAttribute('data-del-id');
+        if (!logId) return;
+        try {
+          await electronApi.invoke('whatsapp:delete-log', { id: Number(logId) });
+          waLogsList = waLogsList.filter(l => Number(l.id) !== Number(logId));
+          updateWhatsAppBadge();
+          renderWhatsAppDropdownContent();
+        } catch (err) {
+          console.error('Delete WhatsApp log failed:', err);
+        }
+      });
+    });
+
+    // Retry all failed logs
+    document.getElementById('btn-wa-retry-failed')?.addEventListener('click', async () => {
+      const btn = document.getElementById('btn-wa-retry-failed');
+      if (btn) { btn.disabled = true; btn.textContent = '⏳ جاري إعادة الإرسال...'; }
+      try {
+        const res = await electronApi.invoke('whatsapp:retry-failed');
+        const d = res?.data || res || {};
+        if (window.AppToast) {
+          window.AppToast.success(`تمت إعادة إرسال ${d.succeeded || 0} من ${d.retried || 0} رسالة فاشلة`, 3000);
+        }
+      } catch (err) {
+        if (window.AppToast) window.AppToast.error('فشلت إعادة الإرسال الجماعي', 3000);
+      }
+      await loadWhatsAppLogs();
+    });
+
+    // Batch send delay setting
+    const delayInput = document.getElementById('wa-batch-delay-input');
+    delayInput?.addEventListener('change', async () => {
+      let v = parseInt(delayInput.value, 10);
+      if (!Number.isFinite(v) || v < 1) v = 1;
+      if (v > 3600) v = 3600;
+      delayInput.value = v;
+      try {
+        await electronApi.invoke('settings:update', { whatsapp: { batchDelaySeconds: v } });
+        waBatchDelaySeconds = v;
+        const savedEl = document.getElementById('wa-delay-saved');
+        if (savedEl) { savedEl.style.display = 'inline'; setTimeout(() => { savedEl.style.display = 'none'; }, 2000); }
+      } catch (err) {
+        console.error('Failed to save WhatsApp batch delay:', err);
+      }
+    });
+
+    // Clear all logs
+    document.getElementById('btn-wa-clear-all')?.addEventListener('click', async () => {
+      if (!confirm('هل أنت متأكد من مسح سجل رسائل الواتساب بالكامل؟')) return;
+      try {
+        await electronApi.invoke('whatsapp:clear-logs');
+        waLogsList = [];
+        updateWhatsAppBadge();
+        renderWhatsAppDropdownContent();
+        if (window.AppToast) window.AppToast.success('تم مسح سجل رسائل الواتساب 🗑️', 2000);
+      } catch (err) {
+        console.error(err);
+      }
+    });
+  }
+
+  function initWhatsAppNotifCenter() {
+    const toggleBtn = document.getElementById('btn-whatsapp-notifs-toggle');
+    const panel = document.getElementById('whatsapp-dropdown-panel');
+    const wrapper = document.getElementById('whatsapp-bell-wrapper');
+    const notifWrapper = document.getElementById('notification-bell-wrapper');
+    const notifPanel = document.getElementById('notification-dropdown-panel');
+
+    if (!toggleBtn || !panel) return;
+
+    toggleBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      isWaDropdownOpen = !isWaDropdownOpen;
+      panel.style.display = isWaDropdownOpen ? 'flex' : 'none';
+      // إغلاق قائمة الإشعارات العامة عند فتح قائمة الواتساب
+      if (isWaDropdownOpen && notifPanel) notifPanel.style.display = 'none';
+      if (isWaDropdownOpen) {
+        loadWhatsAppLogs();
+      }
+    });
+
+    document.addEventListener('click', (e) => {
+      if (isWaDropdownOpen && wrapper && !wrapper.contains(e.target)) {
+        isWaDropdownOpen = false;
+        panel.style.display = 'none';
+      }
+    });
+
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && isWaDropdownOpen) {
+        isWaDropdownOpen = false;
+        panel.style.display = 'none';
+      }
+    });
+
+    // عند فتح مركز الإشعارات العام أغلق قائمة الواتساب
+    if (notifWrapper) {
+      notifWrapper.addEventListener('click', () => {
+        if (isWaDropdownOpen) {
+          isWaDropdownOpen = false;
+          panel.style.display = 'none';
+        }
+      });
+    }
+
+    loadWhatsAppLogs();
+    setInterval(loadWhatsAppLogs, 45000);
+
+    // تحميل فاصل الإرسال الجماعي المحفوظ
+    electronApi.invoke('settings:get').then(res => {
+      const d = res?.data || res || {};
+      const v = parseInt(d.whatsapp?.batchDelaySeconds, 10);
+      if (Number.isFinite(v) && v >= 1) waBatchDelaySeconds = v;
+    }).catch(() => {});
+  }
+
+  // ══════════════════════════════════════════════════════════════════════════
+  // ══════════════════════════════════════════════════════════════════════════
+  // SIDEBAR UPDATE INDICATOR — فحص تلقائي للإصدار الجديد من GitHub
+  // ══════════════════════════════════════════════════════════════════════════
+  function initSidebarUpdateChecker() {
+    const btn = document.getElementById('sidebar-update-btn');
+    if (!btn) return;
+
+    const check = async () => {
+      try {
+        const res = await electronApi.invoke('update:check');
+        const d = res?.data || res || {};
+        if (d.updateAvailable) {
+          btn.style.display = 'inline-flex';
+          const verEl = document.getElementById('sidebar-update-ver');
+          if (verEl) verEl.textContent = `v${d.latestVersion}`;
+          btn.title = `إصدار جديد v${d.latestVersion} متوفر — اضغط للانتقال إلى التحديثات`;
+        } else {
+          btn.style.display = 'none';
+        }
+      } catch (_) { /* بدون إنترنت أو خطأ — نُبقي الزر مخفياً */ }
+    };
+
+    check();
+    setInterval(check, 6 * 60 * 60 * 1000); // إعادة فحص كل 6 ساعات
+
+    btn.addEventListener('click', () => {
+      navigateToPage('settings');
+      setTimeout(() => {
+        document.querySelector('#settings-nav-bar [data-target="set-sec-updates"]')?.click();
+        setTimeout(() => document.getElementById('btn-check-for-updates')?.click(), 400);
+      }, 500);
+    });
+  }
+
+  // ══════════════════════════════════════════════════════════════════════════
+  // WHATSAPP HEADER SERVICE (اتركها تعمل من بدء التشغيل — خارج صفحة الإعدادات)
+  // ══════════════════════════════════════════════════════════════════════════
+  let _whatsAppHeaderInitDone = false;
+  function initWhatsAppHeaderService() {
+    if (_whatsAppHeaderInitDone) return;
+    _whatsAppHeaderInitDone = true;
+    // ══════════════════════════════════════════════════════════════════════════
+    // WHATSAPP DIRECT BACKGROUND SERVICE INTEGRATION (الأجهزة المرتبطة)
+    // ══════════════════════════════════════════════════════════════════════════
+    // WHATSAPP DIRECT BACKGROUND SERVICE INTEGRATION (الأجهزة المرتبطة)
+    // ══════════════════════════════════════════════════════════════════════════
+    let _cachedWhatsAppStatus = { isReady: false };
+
+    window._updateWhatsAppHeaderStatus = async () => {
+      const textEl = document.getElementById('header-wa-status-text');
+      const btn = document.getElementById('btn-whatsapp-status');
+      if (!textEl || !btn) return;
+
+      try {
+        const res = await electronApi.invoke('whatsapp:get-status');
+        const data = res?.data || res || {};
+        _cachedWhatsAppStatus = data;
+        const isReady = !!(data.isReady || res?.isReady);
+        if (isReady) {
+          textEl.innerHTML = '<span style="color: var(--color-success); font-weight: 600;">🟢 متصل</span>';
+          btn.style.borderColor = 'rgba(16, 185, 129, 0.4)';
+          btn.style.background = 'rgba(16, 185, 129, 0.08)';
+          // Automatically flush any pending offline messages!
+          window.processOfflineWhatsAppQueue?.();
+        } else {
+          textEl.innerHTML = '<span style="color: var(--color-warning);">⚠️ ربط واتساب</span>';
+          btn.style.borderColor = 'rgba(245, 158, 11, 0.3)';
+          btn.style.background = 'rgba(255, 255, 255, 0.04)';
+        }
+      } catch (_) {
+        textEl.textContent = 'واتساب';
+      }
+    };
+
+    window._openWhatsAppManagerModal = async () => {
+      if (!window.AppModal) return;
+
+      // Use cached status immediately for instant zero-lag UI response
+      const isConnected = !!(_cachedWhatsAppStatus.isReady);
+
+      window.AppModal.open({
+        title: '💬 ربط واتساب - الإرسال الصامت المباشر (الأجهزة المرتبطة)',
+        contentHtml: `
+          <div style="background: linear-gradient(135deg, rgba(16, 185, 129, 0.12), rgba(6, 78, 59, 0.08)); border: 1px solid rgba(16, 185, 129, 0.3); border-radius: 8px; padding: 14px 16px; margin-bottom: 16px;">
+            <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;">
+              <div style="display: flex; align-items: center; gap: 12px;">
+                <div style="font-size: 32px; background: rgba(255,255,255,0.08); width: 48px; height: 48px; border-radius: 10px; display: flex; align-items: center; justify-content: center;">
+                  💬
+                </div>
+                <div>
+                  <div style="display: flex; align-items: center; gap: 8px;">
+                    <strong style="font-size: 14px; color: var(--text-primary);">خدمة واتساب المباشرة</strong>
+                    <span class="badge ${isConnected ? 'badge-success' : 'badge-warning'}" style="font-size: 10px; padding: 2px 6px;">
+                      ${isConnected ? '🟢 متصل وجاهز للإرسال' : '⚠️ غير مربوط بعد'}
+                    </span>
+                  </div>
+                  <div style="font-size: 11px; color: var(--text-secondary); margin-top: 3px;">
+                    ${isConnected ? 'الجهاز مرتبط بنجاح، ويتم إرسال كافة التنبيهات في الخلفية بصمت تام بدون فتح أي متصفح.' : 'امسح الباركود بهاتفك مرة واحدة فقط للربط التلقائي.'}
+                  </div>
+                </div>
+              </div>
+              <div style="display: flex; gap: 8px;">
+                <button type="button" id="btn-wa-refresh-status" class="btn-secondary" style="font-size: 11px; padding: 6px 10px;" title="إعادة فحص الاتصال">
+                  🔄 تحديث الحالة
+                </button>
+                ${isConnected ? `
+                  <button type="button" id="btn-wa-disconnect" class="btn-secondary" style="color: var(--color-danger); font-size: 11px; padding: 6px 10px;">
+                    🚪 خروج
+                  </button>
+                ` : ''}
+              </div>
+            </div>
+          </div>
+
+          ${isConnected ? `
+            <!-- Connected: Test Message Section -->
+            <div style="background: var(--bg-app); border: 1px solid var(--border-color); border-radius: 8px; padding: 14px; margin-bottom: 14px;">
+              <div style="font-size: 13px; font-weight: 600; color: var(--text-primary); margin-bottom: 10px;">
+                🧪 تجربة إرسال رسالة مباشرة الآن (صامتة بدون فتح أي شيء):
+              </div>
+              <div class="form-group" style="margin-bottom: 10px;">
+                <label class="form-label">رقم الهاتف للتجربة:</label>
+                <input type="text" id="wa-test-phone" class="form-control" placeholder="01xxxxxxxxx" style="font-size: 12px;">
+              </div>
+              <div class="form-group" style="margin-bottom: 10px;">
+                <label class="form-label">نص التجربة:</label>
+                <input type="text" id="wa-test-msg" class="form-control" value="مرحباً! هذه رسالة تجريبية ناجحة من برنامج محل بدَل محمد السعيد 👔✨" style="font-size: 12px;">
+              </div>
+              <button type="button" id="btn-send-test-wa" class="btn-primary-action" style="background: #10B981; border-color: #10B981; font-size: 12px; padding: 7px 14px; display: inline-flex; align-items: center; gap: 6px;">
+                <span>🚀</span> إرسال الرسالة في الخلفية الآن
+              </button>
+            </div>
+          ` : `
+            <!-- Disconnected: QR Code Instructions & Pairing Action -->
+            <div style="text-align: center; padding: 20px 15px; background: rgba(255,255,255,0.02); border: 1px dashed var(--border-color); border-radius: 8px; margin-bottom: 14px;">
+              <div style="font-size: 42px; margin-bottom: 10px;">📱 📷</div>
+              <strong style="font-size: 14px; color: var(--text-primary); display: block; margin-bottom: 6px;">
+                ربط واتساب بخاصية الأجهزة المرتبطة (Linked Devices)
+              </strong>
+              <p style="font-size: 12px; color: var(--text-secondary); max-width: 440px; margin: 0 auto 16px; line-height: 1.6;">
+                اضغط على الزر بالأسفل لفتح شاشة الباركود، ثم افتح تطبيق واتساب بهاتفك واختر <b>الأجهزة المرتبطة > ربط جهاز</b> ووجّه الكاميرا نحو الكود.
+              </p>
+              <button type="button" id="btn-open-wa-pairing-win" class="btn-primary-action" style="background: #10B981; border-color: #10B981; font-size: 13px; padding: 9px 20px; display: inline-flex; align-items: center; gap: 8px;">
+                <span>📱</span> فتح شاشة مسح الباركود (QR Code)
+              </button>
+            </div>
+          `}
+
+          <div style="font-size: 11px; color: var(--text-muted); line-height: 1.5; background: rgba(0,0,0,0.15); padding: 8px 12px; border-radius: 6px;">
+            💡 <b>ملاحظة:</b> بمجرد ربط جهازك لمرة واحدة، يتم حفظ الجلسة على هذا الكمبيوتر تلقائياً، وتعمل في الخلفية بصمت تام دون الحاجة لفتح أي متصفح.
+          </div>
+        `,
+        footerHtml: `
+          <button class="btn-secondary" onclick="AppModal.close()">إغلاق</button>
+        `,
+        width: '520px'
+      });
+
+      // Auto-watcher for pairing status when not connected
+      let pairingPollTimer = null;
+      const clearPairingWatcher = () => {
+        if (pairingPollTimer) {
+          clearInterval(pairingPollTimer);
+          pairingPollTimer = null;
+        }
+      };
+
+      const startPairingWatcher = () => {
+        clearPairingWatcher();
+        let attempts = 0;
+        pairingPollTimer = setInterval(async () => {
+          attempts++;
+          if (attempts > 120) { // 3 minutes timeout
+            clearPairingWatcher();
+            return;
+          }
+          try {
+            const pollRes = await electronApi.invoke('whatsapp:get-status');
+            const pollData = pollRes?.data || pollRes || {};
+            if (pollData.isReady || pollRes?.isReady) {
+              clearPairingWatcher();
+              await electronApi.invoke('whatsapp:hide-pairing');
+              await window._updateWhatsAppHeaderStatus();
+              if (window.AppToast) {
+                window.AppToast.success('🎉 تم ربط واتساب بنجاح! التطبيق جاهز الآن للإرسال الصامت المباشر في الخلفية.');
+              }
+              // Auto-refresh the manager modal to show the connected state
+              window._openWhatsAppManagerModal();
+            }
+          } catch (_) {}
+        }, 1500);
+      };
+
+      if (!isConnected) {
+        startPairingWatcher();
+      }
+
+      // Wire Refresh Status Button
+      document.getElementById('btn-wa-refresh-status')?.addEventListener('click', async () => {
+        clearPairingWatcher();
+        const btn = document.getElementById('btn-wa-refresh-status');
+        if (btn) btn.innerHTML = '⏳ فحص...';
+        await window._updateWhatsAppHeaderStatus();
+        window._openWhatsAppManagerModal();
+      });
+
+      // Wire Disconnect Button
+      document.getElementById('btn-wa-disconnect')?.addEventListener('click', async () => {
+        clearPairingWatcher();
+        if (!confirm('هل أنت متأكد من تسجيل الخروج وفك ربط واتساب؟')) return;
+        try {
+          await electronApi.invoke('whatsapp:disconnect');
+          if (window.AppToast) window.AppToast.info('تم تسجيل الخروج وفك الربط بنجاح.');
+          window._updateWhatsAppHeaderStatus();
+          window._openWhatsAppManagerModal();
+        } catch (err) {
+          if (window.AppToast) window.AppToast.error(`خطأ: ${err.message}`);
+        }
+      });
+
+      // Wire Open Pairing Window Button
+      document.getElementById('btn-open-wa-pairing-win')?.addEventListener('click', async () => {
+        try {
+          await electronApi.invoke('whatsapp:open-pairing');
+          if (window.AppToast) window.AppToast.info('تم فتح شاشة الباركود. يرجى مسح الكود من تطبيق واتساب بهاتفك 📷');
+          startPairingWatcher();
+        } catch (err) {
+          if (window.AppToast) window.AppToast.error(`خطأ: ${err.message}`);
+        }
+      });
+
+      // Wire Test Send Button
+      document.getElementById('btn-send-test-wa')?.addEventListener('click', async (e) => {
+        if (e) { e.preventDefault(); e.stopPropagation(); }
+        const sendBtn = document.getElementById('btn-send-test-wa');
+        if (sendBtn && (sendBtn.disabled || sendBtn.dataset.sending === 'true')) return;
+        if (sendBtn) {
+          sendBtn.dataset.sending = 'true';
+          sendBtn.disabled = true;
+          sendBtn.style.pointerEvents = 'none';
+        }
+        const phone = document.getElementById('wa-test-phone')?.value.trim();
+        const message = document.getElementById('wa-test-msg')?.value.trim();
+
+        if (!phone) {
+          if (window.AppToast) window.AppToast.warning('يرجى كتابة رقم الهاتف.');
+          return;
+        }
+
+        if (sendBtn) {
+          sendBtn.disabled = true;
+          sendBtn.innerHTML = '<span>⏳</span> جاري الإرسال في الخلفية...';
+        }
+
+        try {
+          if (window.AppToast) window.AppToast.info('جاري إرسال الرسالة عبر واتساب صامتاً في الخلفية... ⏳');
+          const res = await electronApi.invoke('whatsapp:send-direct', { phone, message });
+          if (res?.success) {
+            const sentPhone = res.data?.phone || res.phone || phone;
+            if (window.AppToast) window.AppToast.success(`تم إرسال الرسالة إلى +${sentPhone} بنجاح تام! 💬✅`);
+            if (sendBtn) {
+              delete sendBtn.dataset.sending;
+              sendBtn.disabled = false;
+              sendBtn.style.pointerEvents = 'auto';
+              sendBtn.innerHTML = '<span>🚀</span> إرسال الرسالة في الخلفية الآن';
+            }
+          } else {
+            const errText = typeof res?.error === 'object'
+              ? (res.error?.message || res.error?.code || 'فشل الإرسال.')
+              : (res?.error || 'فشل الإرسال.');
+            if (window.AppToast) window.AppToast.error(errText);
+            if (sendBtn) {
+              delete sendBtn.dataset.sending;
+              sendBtn.disabled = false;
+              sendBtn.style.pointerEvents = 'auto';
+              sendBtn.innerHTML = '<span>🚀</span> إرسال الرسالة في الخلفية الآن';
+            }
+          }
+        } catch (err) {
+          if (sendBtn) {
+            delete sendBtn.dataset.sending;
+            sendBtn.disabled = false;
+            sendBtn.style.pointerEvents = 'auto';
+            sendBtn.innerHTML = '<span>🚀</span> إرسال الرسالة في الخلفية الآن';
+          }
+          const errText = typeof err === 'object' ? (err.message || String(err)) : String(err);
+          if (window.AppToast) window.AppToast.error(`خطأ أثناء الإرسال: ${errText}`);
+        }
+      });
+    };
+
+    document.getElementById('btn-whatsapp-status')?.addEventListener('click', () => {
+      window._openWhatsAppManagerModal();
+    });
+
+    // Push notification listener from Electron Main process when WhatsApp pairing succeeds
+    if (typeof electronApi?.on === 'function') {
+      electronApi.on('whatsapp:paired', async () => {
+        await window._updateWhatsAppHeaderStatus();
+        if (window.AppToast) {
+          window.AppToast.success('🎉 تم ربط واتساب بنجاح! التطبيق جاهز الآن للإرسال المباشر.');
+        }
+        // Auto-refresh the manager modal if currently visible
+        const modalContainer = document.querySelector('.modal-container');
+        if (modalContainer && modalContainer.querySelector('#btn-open-wa-pairing-win')) {
+          window._openWhatsAppManagerModal();
+        }
+      });
+    }
+
+    // Update header status on startup and every 15 seconds
+    setTimeout(() => window._updateWhatsAppHeaderStatus(), 1500);
+    setInterval(() => window._updateWhatsAppHeaderStatus(), 15000);
+  }
+
   // KEYBOARD SHORTCUTS MANAGER (نظام إدارة وتخصيص اختصارات لوحة المفاتيح)
   // ══════════════════════════════════════════════════════════════════════════
   const DEFAULT_KEYBOARD_SHORTCUTS = {
@@ -3287,6 +4083,8 @@
         }
         // Initialize Notification Center
         initNotificationCenter();
+        // Initialize WhatsApp header status & pairing (يعمل من بدء التشغيل)
+        initWhatsAppHeaderService();
       }
       // Update version indicators dynamically
       const sidebarVerEl = document.getElementById('sidebar-app-version');
@@ -4093,7 +4891,6 @@
                         <th>القسم</th>
                         <th>القطعة / الموديل</th>
                         <th>المقاس واللون</th>
-                        <th>المخزن الحالي</th>
                         <th>الباركود</th>
                         <th style="width: 75px; text-align: center;">الكمية</th>
                         <th style="width: 105px;">سعر الإيجار</th>
@@ -4134,10 +4931,12 @@
                   <div>
                     <span style="font-size: 11px; color: var(--text-secondary); display: block;">خصم الإيجار:</span>
                     <input type="number" id="cbk-input-discount" value="0" min="0" class="form-control" style="width: 90px; height: 32px; font-size: 13px; font-weight: 700; padding: 4px 8px;">
+                    <div id="cbk-disc-warn-rental" style="display:none; font-size:10.5px; color:#f87171; margin-top:3px; line-height:1.35; font-weight:600;"></div>
                   </div>
                   <div>
                     <span style="font-size: 11px; color: #34d399; display: block;">خصم المبيعات (اختياري):</span>
                     <input type="number" id="cbk-input-sale-discount" value="0" min="0" class="form-control" style="width: 90px; height: 32px; font-size: 13px; font-weight: 700; padding: 4px 8px; color: #34d399;">
+                    <div id="cbk-disc-warn-sale" style="display:none; font-size:10.5px; color:#f87171; margin-top:3px; line-height:1.35; font-weight:600;"></div>
                   </div>
                   <div style="width: 1px; height: 32px; background: var(--border-color);"></div>
                   <div>
@@ -4406,8 +5205,7 @@
               <td>${typeBadge} <span style="font-size: 11px; margin-right: 4px;">${it.category_name || 'بدلة'}</span></td>
               <td><strong>${it.model_name || 'صنف فاخر'}</strong></td>
               <td>${it.size_name || '—'} / ${it.color_name || '—'}</td>
-              <td>${it.warehouse_name || 'المخزن الرئيسي'}</td>
-              <td><code>${it.unit_barcode || '—'}</code></td>
+              <td>${_codeCell(it.unit_barcode || '—')}</td>
               <td style="text-align: center;">
                 ${isSale ? `
                   <input type="number" class="form-control cbk-item-qty" data-idx="${idx}" value="${qtyVal}" min="1" max="${it.max_quantity || 999}" title="${unitTypeLabel}" style="width: 65px; height: 30px; font-size: 12px; font-weight: 700; text-align: center; padding: 2px 4px; margin: 0 auto;">
@@ -4573,6 +5371,44 @@
       tab.advance = adv;
       tab.salePay = salePay;
 
+      // تنبيه فوري: الخصم يتجاوز الحد المسموح به حسب حد الربح الأدنى (نفس منطق الباك إند)
+      const minProfitPct = Number(this.policies && this.policies.minProfitMargin) || 0;
+      const warnRentalEl = document.getElementById('cbk-disc-warn-rental');
+      const warnSaleEl = document.getElementById('cbk-disc-warn-sale');
+      const setWarn = (el, show, msg) => {
+        if (!el) return;
+        el.style.display = show ? 'block' : 'none';
+        if (show) el.textContent = msg;
+      };
+      if (minProfitPct > 0 && (disc > 0 || saleDisc > 0)) {
+        let saleCost = 0;
+        tab.items.forEach(it => {
+          if (it.is_sale || it.item_type === 'SALE') {
+            saleCost += (Number(it.cost_price) || 0) * (Number(it.quantity) || 1);
+          }
+        });
+        const p = minProfitPct / 100;
+        const maxRentDisc = Math.max(0, Math.round(totalRent * (1 - p)));
+        const maxSaleDisc = Math.max(0, Math.round(totalSale * (1 - p) - saleCost));
+
+        // نفس منطق دمج الخصومات في الباك إند: خصم القسم الفارغ ينضم للآخر
+        let rentalDiscReq = disc;
+        let saleDiscReq = saleDisc;
+        if (!hasRental) { saleDiscReq += rentalDiscReq; rentalDiscReq = 0; }
+        if (!hasSaleItems) { rentalDiscReq += saleDiscReq; saleDiscReq = 0; }
+        const rentalDiscount = Math.min(totalRent, rentalDiscReq);
+        const saleDiscount = Math.min(totalSale, saleDiscReq);
+        const rentalViol = rentalDiscount > maxRentDisc;
+        const saleViol = saleDiscount > maxSaleDisc;
+
+        const warnMsg = (applied, max) => `⚠️ الخصم ${applied} ج.م يتجاوز الحد المسموح ${max} ج.م`;
+        setWarn(warnRentalEl, rentalViol && ((hasRental && disc > 0) || (!hasSaleItems && saleDisc > 0)), warnMsg(rentalDiscount, maxRentDisc));
+        setWarn(warnSaleEl, saleViol && ((hasSaleItems && saleDisc > 0) || (!hasRental && disc > 0)), warnMsg(saleDiscount, maxSaleDisc));
+      } else {
+        setWarn(warnRentalEl, false);
+        setWarn(warnSaleEl, false);
+      }
+
       const countEl = document.getElementById('cbk-stat-items-count');
       const rentEl = document.getElementById('cbk-stat-total-rent');
       const saleEl = document.getElementById('cbk-stat-total-sale');
@@ -4670,14 +5506,8 @@
 
     updateCategoryRow(catId) {
       try {
-        const cat = (this.categories || []).find(c => String(c.id) === String(catId)) || { id: catId, name: 'قسم', type: '' };
-        const isSuits = String(cat.type || '').toUpperCase() === 'SUITS' || Number(cat.id) === 1 || String(cat.name || '').includes('بدل');
-
-        if (isSuits) {
-          this.populateSuitCategoryRow(catId);
-        } else {
-          this.populateQuantityCategoryRow(catId);
-        }
+        // All rental categories now use the suit-model / individual-unit flow
+        this.populateSuitCategoryRow(catId);
       } catch (err) {
         console.error(`[BookingTabsManager] updateCategoryRow failed for catId ${catId}:`, err);
       }
@@ -4705,7 +5535,11 @@
 
       if (!modelSelect || !sizeSelect || !colorSelect || !unitSelect) return;
 
-      const hasItemInCat = tab.items.some(i => i.item_type === 'SUIT' || (i.unit_id && !i.is_sale));
+      const cat = (this.categories || []).find(c => String(c.id) === String(catId)) || { id: catId, name: 'القسم', type: '' };
+      const catTypeUp = String(cat.type || '').toUpperCase();
+
+      // Allow only one item per category per contract (same rule as before, now per-category)
+      const hasItemInCat = tab.items.some(i => !i.is_sale && (i.category_name === cat.name || i.item_type === cat.name));
       if (hasItemInCat && addBtn) {
         addBtn.disabled = true;
         addBtn.innerHTML = '<span>تمت الإضافة ✅</span>';
@@ -4714,7 +5548,7 @@
         addBtn.style.borderColor = 'var(--border-color)';
         addBtn.style.opacity = '0.8';
         addBtn.style.cursor = 'not-allowed';
-        addBtn.title = 'تمت إضافة بدلة لهذا العقد بالفعل';
+        addBtn.title = `تمت إضافة قطعة من قسم (${cat.name}) لهذا العقد بالفعل`;
       } else if (addBtn) {
         addBtn.innerHTML = '➕ إضافة للعقد';
         addBtn.style.background = '';
@@ -4730,7 +5564,14 @@
 
       const sourceUnits = (this.rawUnitsAll || []).filter(u => {
         if (whFilter !== 'ALL' && String(u.warehouse_id) !== String(whFilter)) return false;
-        if (['RETIRED', 'DAMAGED', 'IN_MAINTENANCE'].includes(u.status)) return false;
+        // Only real rental units of THIS category — exclude sold/retired/damaged/maintenance
+        // and stale units generated from legacy quantity products.
+        if (u.product_variant_id) return false;
+        if (['RETIRED', 'DAMAGED', 'IN_MAINTENANCE', 'SOLD'].includes(u.status)) return false;
+        const uCatId = u.category_id !== undefined && u.category_id !== null ? String(u.category_id) : '';
+        const uCatType = String(u.category_type || '').toUpperCase();
+        const matchesCat = (uCatId && uCatId === String(cat.id)) || (catTypeUp && uCatType === catTypeUp);
+        if (!matchesCat) return false;
         if (selectedUnitIds.includes(u.id)) return false;
         if (tab.isEditMode && tab.editingBookingId) {
           if (u.active_booking_number === tab.editingBookingNumber || tab.items.some(i => i.unit_id === u.id)) {
@@ -4745,7 +5586,7 @@
       sourceUnits.forEach(u => {
         if (!distinctModelsMap.has(u.suit_model_id)) {
           distinctModelsMap.set(u.suit_model_id, {
-            name: u.model_name || u.name || 'بدلة فاخرة',
+            name: u.model_name || u.name || cat.name,
             count: 0
           });
         }
@@ -4754,7 +5595,7 @@
 
       const curModel = modelSelect.value;
       if (distinctModelsMap.size === 0) {
-        modelSelect.innerHTML = '<option value="">لا توجد بدل متاحة بالمخزن حالياً</option>';
+        modelSelect.innerHTML = '<option value="">لا توجد قطع متاحة بالمخزن حالياً</option>';
         modelSelect.disabled = true;
         sizeSelect.innerHTML = '<option value="">--</option>';
         sizeSelect.disabled = true;
@@ -4899,8 +5740,6 @@
         let unitOpts = '';
         matchingUnits.forEach(u => {
           const barcode = u.unit_barcode || `ID-${u.id}`;
-          const wh = u.warehouse_name || 'المخزن';
-          const price = u.rental_price || 0;
           let availBadge = '';
           let nextAvail = '';
           if (u.active_return_due_date) {
@@ -4911,7 +5750,8 @@
           } else if (u.status && u.status !== 'AVAILABLE') {
             availBadge = ` [${u.status}]`;
           }
-          unitOpts += `<option value="${u.id}" data-next-avail="${nextAvail}">[${barcode}] - ${wh} (${price} ج.م)${availBadge}</option>`;
+          const unitName = u.model_name || u.name || 'قطعة';
+          unitOpts += `<option value="${u.id}" data-next-avail="${nextAvail}">${unitName} — ${barcode}${availBadge}</option>`;
         });
         const curUnit = unitSelect.value;
         unitSelect.innerHTML = unitOpts;
@@ -5143,9 +5983,8 @@
           if (rem <= 0) return;
           const varId = v.variant_id || v.id;
           const code = v.barcode || v.sku || v.product_code || 'كود';
-          const wh = v.warehouse_name || 'المخزن';
-          const price = v.rental_price || 0;
-          varOpts += `<option value="${varId}" data-rem="${rem}">[${code}] - ${wh} (متاح: ${rem}) - ${price} ج.م</option>`;
+          const prodName = v.product_name || v.model_name || 'صنف';
+          varOpts += `<option value="${varId}" data-rem="${rem}">${prodName} — ${code} (متاح: ${rem})</option>`;
         });
 
         // وحدات فردية متاحة لنفس المنتج/المقاس/اللون
@@ -5155,8 +5994,8 @@
           if (['RETIRED', 'DAMAGED', 'IN_MAINTENANCE', 'SOLD'].includes(u.status)) return;
           if (selectedUnitIds.includes(u.id)) return;
           if (whFilter !== 'ALL' && String(u.warehouse_id) !== String(whFilter)) return;
-          const price = u.rental_price || 0;
-          varOpts += `<option value="unit:${u.id}">[${u.unit_barcode || 'وحدة'}] - ${u.warehouse_name || 'المخزن'} — وحدة فردية (${price} ج.م)</option>`;
+          const uName = u.model_name || 'قطعة';
+          varOpts += `<option value="unit:${u.id}">${uName} — ${u.unit_barcode || 'وحدة'} (وحدة فردية)</option>`;
         });
 
         if (!varOpts) {
@@ -5179,7 +6018,6 @@
     },
 
     wireCategoryRowEvents(cat) {
-      const isSuits = String(cat.type || '').toUpperCase() === 'SUITS' || Number(cat.id) === 1 || String(cat.name || '').includes('بدل');
       const addBtn = document.getElementById(`btn-cbk-add-${cat.id}`);
       if (!addBtn) return;
 
@@ -5193,9 +6031,13 @@
           return;
         }
 
-        const selUnitVal = String(unitSelect.value || '');
-        const pickedUnitId = isSuits ? Number(selUnitVal) : (selUnitVal.startsWith('unit:') ? Number(selUnitVal.slice(5)) : null);
+        // All rental categories now pick individual suit_units (unit id in the option value)
+        const pickedUnitId = Number(String(unitSelect.value || '').replace(/^unit:/, '')) || null;
         const pickedUnit = pickedUnitId ? (this.rawUnitsAll || []).find(u => u.id === pickedUnitId) : null;
+        if (pickedUnitId && !pickedUnit) {
+          if (window.AppToast) window.AppToast.error('القطعة المحددة لم تعد متاحة. حدّث القائمة وحاول مجدداً.');
+          return;
+        }
 
         if (pickedUnit) {
           const unit = pickedUnit;
@@ -5251,15 +6093,15 @@
             unit_id: unit.id,
             product_variant_id: null,
             unit_barcode: unit.unit_barcode || '',
-            model_name: unit.model_name || unit.name || (isSuits ? 'بدلة فاخرة' : cat.name),
-            category_name: unit.category_name || cat.name || 'بدلة رجالي',
+            model_name: unit.model_name || unit.name || cat.name,
+            category_name: unit.category_name || cat.name,
             warehouse_name: unit.warehouse_name || 'المخزن الرئيسي',
             size_name: unit.size_name || '—',
             color_name: unit.color_name || '—',
             rental_price: Number(unit.rental_price) || 0,
             deposit_price: this.enableDeposit ? (Number(unit.security_deposit || unit.deposit_price) || 0) : 0,
             tailoring_notes: '',
-            item_type: isSuits ? 'SUIT' : (cat.name || unit.category_name || 'PIECE')
+            item_type: cat.name || unit.category_name || 'PIECE'
           });
 
           this.renderItemsTable();
@@ -5276,48 +6118,8 @@
             addBtn.title = 'تمت إضافة بدلة لهذا العقد بالفعل';
           }
         } else {
-          const variantId = Number(selUnitVal);
-          const variant = (this.allProductVariants || []).find(v => (v.variant_id || v.id) === variantId);
-          if (!variant) {
-            if (window.AppToast) window.AppToast.error('القطعة المحددة لم تعد متاحة. حدّث القائمة وحاول مجدداً.');
-            return;
-          }
-
-          const bookedInTab = tab.items.filter(i => i.product_variant_id === (variant.variant_id || variant.id)).length;
-          const rem = (Number(variant.available_quantity) || 0) - bookedInTab;
-          if (rem <= 0) {
-            if (window.AppToast) window.AppToast.error(`الكمية المتاحة من [${variant.product_name}] بالمخزن نفدت أو أضيفت بالكامل للعقد!`);
-            return;
-          }
-
-          tab.items.push({
-            unit_id: null,
-            product_variant_id: variant.variant_id || variant.id,
-            unit_barcode: variant.barcode || variant.sku || variant.product_code || '',
-            model_name: variant.product_name || cat.name,
-            category_name: variant.category_name || cat.name,
-            warehouse_name: variant.warehouse_name || 'المخزن الرئيسي',
-            size_name: variant.size_name || '—',
-            color_name: variant.color_name || '—',
-            rental_price: Number(variant.rental_price) || 0,
-            deposit_price: this.enableDeposit ? (Number(variant.deposit_price) || 0) : 0,
-            tailoring_notes: '',
-            item_type: cat.name || variant.category_name || 'PRODUCT'
-          });
-
-          this.renderItemsTable();
-          this.updateAllCategoryRows();
-          if (window.AppToast) window.AppToast.success(`تمت إضافة [${variant.product_name}] لعقد الحجز ✅`);
-          if (addBtn) {
-            addBtn.disabled = true;
-            addBtn.innerHTML = '<span>تمت الإضافة ✅</span>';
-            addBtn.style.background = 'transparent';
-            addBtn.style.color = 'var(--color-success)';
-            addBtn.style.borderColor = 'var(--border-color)';
-            addBtn.style.opacity = '0.8';
-            addBtn.style.cursor = 'not-allowed';
-            addBtn.title = `تمت إضافة قطعة من قسم (${cat.name}) لهذا العقد بالفعل`;
-          }
+          if (window.AppToast) window.AppToast.error('القطعة المحددة لم تعد متاحة. حدّث القائمة وحاول مجدداً.');
+          return;
         }
       };
     },
@@ -5844,6 +6646,7 @@
           unit_type: item.unit_type || 'PIECE',
           is_sale: 1,
           sale_price: unitPrice,
+          cost_price: Number(item.cost_price) || 0,
           rental_price: 0,
           deposit_price: 0,
           security_deposit: 0,
@@ -5952,7 +6755,7 @@
           return;
         }
         try {
-          const cRes = await electronApi.invoke('customers:create', {
+          const cRes = await _invokeStrict('customers:create', {
             name: custName,
             phone: custPhone
           });
@@ -6716,46 +7519,6 @@
         loadAdminTabContent('unit-types');
       };
 
-    } else if (tab === 'expense-categories') {
-      window.AppModal.open({
-        title: '➕ إضافة تصنيف مصروف جديد',
-        contentHtml: `
-          <div class="form-group">
-            <label class="form-label">اسم التصنيف <span style="color:var(--color-danger);">*</span></label>
-            <input type="text" id="new-expcat-name" class="form-control" placeholder="مثال: صيانة ودراي كلين، فواتير كهرباء، نثرية وبوفيه...">
-          </div>
-          <div class="form-group">
-            <label class="form-label">الوصف / البيان (اختياري)</label>
-            <textarea id="new-expcat-desc" class="form-control" rows="2" placeholder="وصف طبيعة هذا المصروف أو بنوده التابعة..."></textarea>
-          </div>
-        `,
-        footerHtml: `
-          <button class="btn-secondary" onclick="AppModal.close()">إلغاء</button>
-          <button class="btn-accent-action" onclick="window._saveNewExpenseCategory()">حفظ التصنيف 🚀</button>
-        `,
-        width: '450px'
-      });
-
-      window._saveNewExpenseCategory = async () => {
-        const name = document.getElementById('new-expcat-name')?.value?.trim();
-        const description = document.getElementById('new-expcat-desc')?.value?.trim();
-        if (!name) {
-          AppToast.error('يرجى إدخال اسم تصنيف المصروف.');
-          return;
-        }
-        try {
-          const res = await electronApi.invoke('admin:create-expense-category', { name, description });
-          if (res && res.success === false) {
-            AppToast.error(res.error?.message || 'فشل في إضافة التصنيف');
-            return;
-          }
-          AppToast.success(`تم إنشاء تصنيف المصروف [${name}] بنجاح! 💸`);
-          AppModal.close();
-          loadAdminTabContent('expense-categories');
-        } catch (err) {
-          AppToast.error(err.message || 'فشل في إضافة التصنيف');
-        }
-      };
     } else if (tab === 'sizes') {
       const res = await electronApi.invoke('admin:get-sizes');
       const sizes = (res.data || []).filter(s => s.is_active !== 0);
@@ -7719,7 +8482,7 @@
         }
         const type = (nature === 'SUITS') ? 'SUITS' : code;
         try {
-          await electronApi.invoke('admin:create-category', { code, name, type, operation_type });
+          await _invokeStrict('admin:create-category', { code, name, type, operation_type });
           AppToast.success(`تم إنشاء قسم [${name}] بنجاح وإضافته للشريط الجانبي والمخزن! 🎉`);
           AppModal.close();
           await buildDynamicInventoryNav();
@@ -7774,7 +8537,7 @@
           AppToast.error('يرجى ملء الكود والاسم.');
           return;
         }
-        await electronApi.invoke('admin:create-warehouse', { code, name, location, operation_type });
+        await _invokeStrict('admin:create-warehouse', { code, name, location, operation_type });
         AppToast.success('تمت إضافة المخزن بنجاح!');
         AppModal.close();
         loadAdminTabContent('warehouses');
@@ -7806,7 +8569,7 @@
           AppToast.error('يرجى إدخال اسم اللون.');
           return;
         }
-        await electronApi.invoke('admin:create-color', { name, hex_code });
+        await _invokeStrict('admin:create-color', { name, hex_code });
         AppToast.success('تمت إضافة اللون بنجاح!');
         AppModal.close();
         loadAdminTabContent('colors');
@@ -7880,6 +8643,46 @@
         } else {
           const err = typeof res?.error === 'object' ? (res.error?.message || res.error?.code) : res?.error;
           AppToast.error(err || 'تعذر إضافة المقاس.');
+        }
+      };
+    } else if (tab === 'expense-categories') {
+      window.AppModal.open({
+        title: '➕ إضافة تصنيف مصروف جديد',
+        contentHtml: `
+          <div class="form-group">
+            <label class="form-label">اسم التصنيف <span style="color:var(--color-danger);">*</span></label>
+            <input type="text" id="new-expcat-name" class="form-control" placeholder="مثال: صيانة ودراي كلين، فواتير كهرباء، نثرية وبوفيه...">
+          </div>
+          <div class="form-group">
+            <label class="form-label">الوصف / البيان (اختياري)</label>
+            <textarea id="new-expcat-desc" class="form-control" rows="2" placeholder="وصف طبيعة هذا المصروف أو بنوده التابعة..."></textarea>
+          </div>
+        `,
+        footerHtml: `
+          <button class="btn-secondary" onclick="AppModal.close()">إلغاء</button>
+          <button class="btn-accent-action" onclick="window._saveNewExpenseCategory()">حفظ التصنيف 🚀</button>
+        `,
+        width: '450px'
+      });
+
+      window._saveNewExpenseCategory = async () => {
+        const name = document.getElementById('new-expcat-name')?.value?.trim();
+        const description = document.getElementById('new-expcat-desc')?.value?.trim();
+        if (!name) {
+          AppToast.error('يرجى إدخال اسم تصنيف المصروف.');
+          return;
+        }
+        try {
+          const res = await electronApi.invoke('admin:create-expense-category', { name, description });
+          if (res && res.success === false) {
+            AppToast.error(res.error?.message || 'فشل في إضافة التصنيف');
+            return;
+          }
+          AppToast.success(`تم إنشاء تصنيف المصروف [${name}] بنجاح! 💸`);
+          AppModal.close();
+          loadAdminTabContent('expense-categories');
+        } catch (err) {
+          AppToast.error(err.message || 'فشل في إضافة التصنيف');
         }
       };
     } else {
@@ -8290,6 +9093,19 @@
               </div>
               <small style="color: var(--text-secondary); font-size: 11px; display: block; margin-top: 4px;">إذا كتبت رمزاً جديداً وضغطت حفظ سيتم اعتماده وتحديثه فوراً لحماية الصفحات المحددة.</small>
               <small style="color: var(--color-warning); font-size: 11px; display: block; margin-top: 2px;">⚠️ يتطلب تأكيد الرقم السري الرئيسي لحفظ التغييرات.</small>
+            </div>
+
+            <!-- Master Security Code Change via WhatsApp OTP -->
+            <div class="form-group" style="margin-top: 14px; padding: 12px 14px; background: rgba(212,175,55,0.07); border: 1px solid rgba(212,175,55,0.3); border-radius: 8px;">
+              <label class="form-label" style="font-weight: 700; margin-bottom: 6px;">🔐 الرقم السري الرئيسي (إدارة النظام)</label>
+              <div style="display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;">
+                <div style="font-size: 11.5px; color: var(--text-secondary); line-height: 1.6; flex: 1; min-width: 220px;">
+                  يُستخدم لتأكيد العمليات الحساسة وكشف الأقسام المحمية. تغيير الرقم يتطلب رمز تحقق لمرة واحدة يُرسل على واتساب التاجر المسجل في بيانات المتجر.
+                </div>
+                <button type="button" id="btn-change-master-code" class="btn-secondary" style="font-size: 12px; padding: 7px 16px; white-space: nowrap; border-color: rgba(212,175,55,0.5); color: var(--color-gold-400);">
+                  🔄 تغيير الرقم السري
+                </button>
+              </div>
             </div>
 
             <!-- Page Protection Checkboxes -->
@@ -8831,6 +9647,17 @@
         logo: currentStoreLogo,
         logoPosition: document.getElementById('set-store-logo-pos')?.value || 'right'
       };
+
+      // تغيير رقم هاتف المتجر يتطلب الرقم السري الرئيسي
+      const oldPhone = (cachedAppSettings?.store?.phone || '').trim();
+      if (storePayload.phone !== oldPhone) {
+        const codeOk = await new Promise(resolve => verifyMasterSecurityCode(resolve));
+        if (!codeOk) {
+          if (window.AppToast) window.AppToast.error('تم إلغاء الحفظ — تغيير رقم الهاتف يتطلب الرقم السري الرئيسي.', 3000);
+          return;
+        }
+      }
+
       await electronApi.invoke('settings:update', { store: storePayload });
       if (cachedAppSettings) cachedAppSettings.store = storePayload;
       applyStoreSettings(storePayload);
@@ -8855,6 +9682,11 @@
       if (pinInput) {
         pinInput.type = pinInput.type === 'password' ? 'text' : 'password';
       }
+    });
+
+    // Change master security code via WhatsApp OTP
+    document.getElementById('btn-change-master-code')?.addEventListener('click', () => {
+      openMasterCodeChangeModal();
     });
 
     // Select all pages
@@ -10118,278 +10950,6 @@
     // Start Auto Backup Scheduler
     startAutoBackupScheduler();
 
-    // ══════════════════════════════════════════════════════════════════════════
-    // WHATSAPP DIRECT BACKGROUND SERVICE INTEGRATION (الأجهزة المرتبطة)
-    // ══════════════════════════════════════════════════════════════════════════
-    // WHATSAPP DIRECT BACKGROUND SERVICE INTEGRATION (الأجهزة المرتبطة)
-    // ══════════════════════════════════════════════════════════════════════════
-    let _cachedWhatsAppStatus = { isReady: false };
-
-    window._updateWhatsAppHeaderStatus = async () => {
-      const textEl = document.getElementById('header-wa-status-text');
-      const btn = document.getElementById('btn-whatsapp-status');
-      if (!textEl || !btn) return;
-
-      try {
-        const res = await electronApi.invoke('whatsapp:get-status');
-        const data = res?.data || res || {};
-        _cachedWhatsAppStatus = data;
-        const isReady = !!(data.isReady || res?.isReady);
-        if (isReady) {
-          textEl.innerHTML = '<span style="color: var(--color-success); font-weight: 600;">🟢 متصل</span>';
-          btn.style.borderColor = 'rgba(16, 185, 129, 0.4)';
-          btn.style.background = 'rgba(16, 185, 129, 0.08)';
-          // Automatically flush any pending offline messages!
-          window.processOfflineWhatsAppQueue?.();
-        } else {
-          textEl.innerHTML = '<span style="color: var(--color-warning);">⚠️ ربط واتساب</span>';
-          btn.style.borderColor = 'rgba(245, 158, 11, 0.3)';
-          btn.style.background = 'rgba(255, 255, 255, 0.04)';
-        }
-      } catch (_) {
-        textEl.textContent = 'واتساب';
-      }
-    };
-
-    window._openWhatsAppManagerModal = async () => {
-      if (!window.AppModal) return;
-
-      // Use cached status immediately for instant zero-lag UI response
-      const isConnected = !!(_cachedWhatsAppStatus.isReady);
-
-      window.AppModal.open({
-        title: '💬 ربط واتساب - الإرسال الصامت المباشر (الأجهزة المرتبطة)',
-        contentHtml: `
-          <div style="background: linear-gradient(135deg, rgba(16, 185, 129, 0.12), rgba(6, 78, 59, 0.08)); border: 1px solid rgba(16, 185, 129, 0.3); border-radius: 8px; padding: 14px 16px; margin-bottom: 16px;">
-            <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;">
-              <div style="display: flex; align-items: center; gap: 12px;">
-                <div style="font-size: 32px; background: rgba(255,255,255,0.08); width: 48px; height: 48px; border-radius: 10px; display: flex; align-items: center; justify-content: center;">
-                  💬
-                </div>
-                <div>
-                  <div style="display: flex; align-items: center; gap: 8px;">
-                    <strong style="font-size: 14px; color: var(--text-primary);">خدمة واتساب المباشرة</strong>
-                    <span class="badge ${isConnected ? 'badge-success' : 'badge-warning'}" style="font-size: 10px; padding: 2px 6px;">
-                      ${isConnected ? '🟢 متصل وجاهز للإرسال' : '⚠️ غير مربوط بعد'}
-                    </span>
-                  </div>
-                  <div style="font-size: 11px; color: var(--text-secondary); margin-top: 3px;">
-                    ${isConnected ? 'الجهاز مرتبط بنجاح، ويتم إرسال كافة التنبيهات في الخلفية بصمت تام بدون فتح أي متصفح.' : 'امسح الباركود بهاتفك مرة واحدة فقط للربط التلقائي.'}
-                  </div>
-                </div>
-              </div>
-              <div style="display: flex; gap: 8px;">
-                <button type="button" id="btn-wa-refresh-status" class="btn-secondary" style="font-size: 11px; padding: 6px 10px;" title="إعادة فحص الاتصال">
-                  🔄 تحديث الحالة
-                </button>
-                ${isConnected ? `
-                  <button type="button" id="btn-wa-disconnect" class="btn-secondary" style="color: var(--color-danger); font-size: 11px; padding: 6px 10px;">
-                    🚪 خروج
-                  </button>
-                ` : ''}
-              </div>
-            </div>
-          </div>
-
-          ${isConnected ? `
-            <!-- Connected: Test Message Section -->
-            <div style="background: var(--bg-app); border: 1px solid var(--border-color); border-radius: 8px; padding: 14px; margin-bottom: 14px;">
-              <div style="font-size: 13px; font-weight: 600; color: var(--text-primary); margin-bottom: 10px;">
-                🧪 تجربة إرسال رسالة مباشرة الآن (صامتة بدون فتح أي شيء):
-              </div>
-              <div class="form-group" style="margin-bottom: 10px;">
-                <label class="form-label">رقم الهاتف للتجربة:</label>
-                <input type="text" id="wa-test-phone" class="form-control" placeholder="01xxxxxxxxx" style="font-size: 12px;">
-              </div>
-              <div class="form-group" style="margin-bottom: 10px;">
-                <label class="form-label">نص التجربة:</label>
-                <input type="text" id="wa-test-msg" class="form-control" value="مرحباً! هذه رسالة تجريبية ناجحة من برنامج محل بدَل محمد السعيد 👔✨" style="font-size: 12px;">
-              </div>
-              <button type="button" id="btn-send-test-wa" class="btn-primary-action" style="background: #10B981; border-color: #10B981; font-size: 12px; padding: 7px 14px; display: inline-flex; align-items: center; gap: 6px;">
-                <span>🚀</span> إرسال الرسالة في الخلفية الآن
-              </button>
-            </div>
-          ` : `
-            <!-- Disconnected: QR Code Instructions & Pairing Action -->
-            <div style="text-align: center; padding: 20px 15px; background: rgba(255,255,255,0.02); border: 1px dashed var(--border-color); border-radius: 8px; margin-bottom: 14px;">
-              <div style="font-size: 42px; margin-bottom: 10px;">📱 📷</div>
-              <strong style="font-size: 14px; color: var(--text-primary); display: block; margin-bottom: 6px;">
-                ربط واتساب بخاصية الأجهزة المرتبطة (Linked Devices)
-              </strong>
-              <p style="font-size: 12px; color: var(--text-secondary); max-width: 440px; margin: 0 auto 16px; line-height: 1.6;">
-                اضغط على الزر بالأسفل لفتح شاشة الباركود، ثم افتح تطبيق واتساب بهاتفك واختر <b>الأجهزة المرتبطة > ربط جهاز</b> ووجّه الكاميرا نحو الكود.
-              </p>
-              <button type="button" id="btn-open-wa-pairing-win" class="btn-primary-action" style="background: #10B981; border-color: #10B981; font-size: 13px; padding: 9px 20px; display: inline-flex; align-items: center; gap: 8px;">
-                <span>📱</span> فتح شاشة مسح الباركود (QR Code)
-              </button>
-            </div>
-          `}
-
-          <div style="font-size: 11px; color: var(--text-muted); line-height: 1.5; background: rgba(0,0,0,0.15); padding: 8px 12px; border-radius: 6px;">
-            💡 <b>ملاحظة:</b> بمجرد ربط جهازك لمرة واحدة، يتم حفظ الجلسة على هذا الكمبيوتر تلقائياً، وتعمل في الخلفية بصمت تام دون الحاجة لفتح أي متصفح.
-          </div>
-        `,
-        footerHtml: `
-          <button class="btn-secondary" onclick="AppModal.close()">إغلاق</button>
-        `,
-        width: '520px'
-      });
-
-      // Auto-watcher for pairing status when not connected
-      let pairingPollTimer = null;
-      const clearPairingWatcher = () => {
-        if (pairingPollTimer) {
-          clearInterval(pairingPollTimer);
-          pairingPollTimer = null;
-        }
-      };
-
-      const startPairingWatcher = () => {
-        clearPairingWatcher();
-        let attempts = 0;
-        pairingPollTimer = setInterval(async () => {
-          attempts++;
-          if (attempts > 120) { // 3 minutes timeout
-            clearPairingWatcher();
-            return;
-          }
-          try {
-            const pollRes = await electronApi.invoke('whatsapp:get-status');
-            const pollData = pollRes?.data || pollRes || {};
-            if (pollData.isReady || pollRes?.isReady) {
-              clearPairingWatcher();
-              await electronApi.invoke('whatsapp:hide-pairing');
-              await window._updateWhatsAppHeaderStatus();
-              if (window.AppToast) {
-                window.AppToast.success('🎉 تم ربط واتساب بنجاح! التطبيق جاهز الآن للإرسال الصامت المباشر في الخلفية.');
-              }
-              // Auto-refresh the manager modal to show the connected state
-              window._openWhatsAppManagerModal();
-            }
-          } catch (_) {}
-        }, 1500);
-      };
-
-      if (!isConnected) {
-        startPairingWatcher();
-      }
-
-      // Wire Refresh Status Button
-      document.getElementById('btn-wa-refresh-status')?.addEventListener('click', async () => {
-        clearPairingWatcher();
-        const btn = document.getElementById('btn-wa-refresh-status');
-        if (btn) btn.innerHTML = '⏳ فحص...';
-        await window._updateWhatsAppHeaderStatus();
-        window._openWhatsAppManagerModal();
-      });
-
-      // Wire Disconnect Button
-      document.getElementById('btn-wa-disconnect')?.addEventListener('click', async () => {
-        clearPairingWatcher();
-        if (!confirm('هل أنت متأكد من تسجيل الخروج وفك ربط واتساب؟')) return;
-        try {
-          await electronApi.invoke('whatsapp:disconnect');
-          if (window.AppToast) window.AppToast.info('تم تسجيل الخروج وفك الربط بنجاح.');
-          window._updateWhatsAppHeaderStatus();
-          window._openWhatsAppManagerModal();
-        } catch (err) {
-          if (window.AppToast) window.AppToast.error(`خطأ: ${err.message}`);
-        }
-      });
-
-      // Wire Open Pairing Window Button
-      document.getElementById('btn-open-wa-pairing-win')?.addEventListener('click', async () => {
-        try {
-          await electronApi.invoke('whatsapp:open-pairing');
-          if (window.AppToast) window.AppToast.info('تم فتح شاشة الباركود. يرجى مسح الكود من تطبيق واتساب بهاتفك 📷');
-          startPairingWatcher();
-        } catch (err) {
-          if (window.AppToast) window.AppToast.error(`خطأ: ${err.message}`);
-        }
-      });
-
-      // Wire Test Send Button
-      document.getElementById('btn-send-test-wa')?.addEventListener('click', async (e) => {
-        if (e) { e.preventDefault(); e.stopPropagation(); }
-        const sendBtn = document.getElementById('btn-send-test-wa');
-        if (sendBtn && (sendBtn.disabled || sendBtn.dataset.sending === 'true')) return;
-        if (sendBtn) {
-          sendBtn.dataset.sending = 'true';
-          sendBtn.disabled = true;
-          sendBtn.style.pointerEvents = 'none';
-        }
-        const phone = document.getElementById('wa-test-phone')?.value.trim();
-        const message = document.getElementById('wa-test-msg')?.value.trim();
-
-        if (!phone) {
-          if (window.AppToast) window.AppToast.warning('يرجى كتابة رقم الهاتف.');
-          return;
-        }
-
-        if (sendBtn) {
-          sendBtn.disabled = true;
-          sendBtn.innerHTML = '<span>⏳</span> جاري الإرسال في الخلفية...';
-        }
-
-        try {
-          if (window.AppToast) window.AppToast.info('جاري إرسال الرسالة عبر واتساب صامتاً في الخلفية... ⏳');
-          const res = await electronApi.invoke('whatsapp:send-direct', { phone, message });
-          if (res?.success) {
-            const sentPhone = res.data?.phone || res.phone || phone;
-            if (window.AppToast) window.AppToast.success(`تم إرسال الرسالة إلى +${sentPhone} بنجاح تام! 💬✅`);
-            if (sendBtn) {
-              delete sendBtn.dataset.sending;
-              sendBtn.disabled = false;
-              sendBtn.style.pointerEvents = 'auto';
-              sendBtn.innerHTML = '<span>🚀</span> إرسال الرسالة في الخلفية الآن';
-            }
-          } else {
-            const errText = typeof res?.error === 'object'
-              ? (res.error?.message || res.error?.code || 'فشل الإرسال.')
-              : (res?.error || 'فشل الإرسال.');
-            if (window.AppToast) window.AppToast.error(errText);
-            if (sendBtn) {
-              delete sendBtn.dataset.sending;
-              sendBtn.disabled = false;
-              sendBtn.style.pointerEvents = 'auto';
-              sendBtn.innerHTML = '<span>🚀</span> إرسال الرسالة في الخلفية الآن';
-            }
-          }
-        } catch (err) {
-          if (sendBtn) {
-            delete sendBtn.dataset.sending;
-            sendBtn.disabled = false;
-            sendBtn.style.pointerEvents = 'auto';
-            sendBtn.innerHTML = '<span>🚀</span> إرسال الرسالة في الخلفية الآن';
-          }
-          const errText = typeof err === 'object' ? (err.message || String(err)) : String(err);
-          if (window.AppToast) window.AppToast.error(`خطأ أثناء الإرسال: ${errText}`);
-        }
-      });
-    };
-
-    document.getElementById('btn-whatsapp-status')?.addEventListener('click', () => {
-      window._openWhatsAppManagerModal();
-    });
-
-    // Push notification listener from Electron Main process when WhatsApp pairing succeeds
-    if (typeof electronApi?.on === 'function') {
-      electronApi.on('whatsapp:paired', async () => {
-        await window._updateWhatsAppHeaderStatus();
-        if (window.AppToast) {
-          window.AppToast.success('🎉 تم ربط واتساب بنجاح! التطبيق جاهز الآن للإرسال المباشر.');
-        }
-        // Auto-refresh the manager modal if currently visible
-        const modalContainer = document.querySelector('.modal-container');
-        if (modalContainer && modalContainer.querySelector('#btn-open-wa-pairing-win')) {
-          window._openWhatsAppManagerModal();
-        }
-      });
-    }
-
-    // Update header status on startup and every 15 seconds
-    setTimeout(() => window._updateWhatsAppHeaderStatus(), 1500);
-    setInterval(() => window._updateWhatsAppHeaderStatus(), 15000);
 
     // Hook Auto Update Engine Actions (Phase 14)
     let currentUpdateData = null;
@@ -10702,7 +11262,7 @@
     let availableSizes = [];
     try {
       const [res, sizesRes, allSizesRes] = await Promise.all([
-        electronApi.invoke('inventory:get-quantity-products', { categoryType: returnPage }),
+        electronApi.invoke('inventory:get-quantity-products', { categoryType: returnPage, operationType: window.currentAppMode === 'SALE' ? 'SALE' : 'RENTAL' }),
         electronApi.invoke('admin:get-sizes', { categoryType: returnPage }),
         electronApi.invoke('admin:get-sizes')
       ]);
@@ -10732,7 +11292,8 @@
       contentHtml: `
         <div class="form-group">
           <label class="form-label">كود الصنف</label>
-          <input type="text" id="edit-prod-code" class="form-control" value="${code}">
+          <input type="text" class="form-control" value="${code}" disabled style="opacity: 0.6;">
+          <small style="color: var(--text-secondary); font-size: 11px;">الكود يُولَّد تلقائياً ولا يمكن تعديله.</small>
         </div>
         <div class="form-group">
           <label class="form-label">اسم الصنف والموديل</label>
@@ -10804,7 +11365,6 @@
     });
 
     window._saveEditQuantityProduct = async (id, retPage) => {
-      const newCode = document.getElementById('edit-prod-code')?.value?.trim();
       const newName = document.getElementById('edit-prod-name')?.value?.trim();
       const newSale = Number(document.getElementById('edit-prod-sale-price')?.value) || 0;
       const newRental = Number(document.getElementById('edit-prod-rental-price')?.value) || 0;
@@ -10829,9 +11389,8 @@
       }
 
       try {
-        await electronApi.invoke('inventory:update-quantity-product', {
+        await _invokeStrict('inventory:update-quantity-product', {
           id,
-          code: newCode,
           name: newName,
           sale_price: newSale,
           rental_price: isSaleProd ? 0 : newRental,
@@ -10873,10 +11432,29 @@
   };
 
   // --- Phase 6: Render Suits Inventory (مخزون البدل والقطع الفردية) ---
-  async function renderSuitsPage() {
+  // Generic rental-inventory page (موديلات + قطع فردية) reused by every RENTAL category
+  // (SUITS / SHOES / ACCESSORIES / custom rental categories). ctx carries the category info.
+  async function renderRentalInventoryPage(ctx = {}) {
+    ctx = Object.assign({
+      categoryId: null,
+      categoryType: 'SUITS',
+      categoryName: 'بدل رجالي',
+      sizeCategoryType: 'SUIT',
+      unitWord: 'بدلة',
+      unitWordPl: 'بدل',
+      hideSalePrice: true
+    }, ctx);
+    const refresh = () => renderRentalInventoryPage(ctx);
+    window._currentRentalRefresh = refresh;
+
+    const modelFilters = { suitOnly: true };
+    if (ctx.categoryType) modelFilters.categoryType = ctx.categoryType;
+    if (ctx.categoryId) modelFilters.categoryId = ctx.categoryId;
+    const unitFilters = { ...modelFilters };
+
     const [modelsRes, unitsRes, whRes, polRes] = await Promise.all([
-      electronApi.invoke('inventory:get-suit-models'),
-      electronApi.invoke('inventory:get-suit-units'),
+      electronApi.invoke('inventory:get-suit-models', modelFilters),
+      electronApi.invoke('inventory:get-suit-units', unitFilters),
       electronApi.invoke('admin:get-warehouses'),
       electronApi.invoke('admin:get-policies')
     ]);
@@ -10902,11 +11480,11 @@
     pageContent.innerHTML = `
       <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px;">
         <div>
-          <h2 style="font-size: 20px; font-weight: 700;">🤵 مخزون البدل والقطع الفردية (Suits Inventory)</h2>
-          <p style="color: var(--text-secondary); font-size: 13px;">تتبع موديلات البدل والوحدات الفردية بالباركود، دورة حياة كل بدلة، تعديل الموديلات وحذفها والفلترة السريعة.</p>
+          <h2 style="font-size: 20px; font-weight: 700;">${ctx.pageIcon || '📦'} مخزون ${ctx.categoryName} - القطع الفردية بالباركود</h2>
+          <p style="color: var(--text-secondary); font-size: 13px;">تتبع موديلات ${ctx.categoryName} والوحدات الفردية بالباركود، دورة حياة كل ${ctx.unitWord}، تعديل الموديلات وحذفها والفلترة السريعة.</p>
         </div>
         <div style="display: flex; gap: 10px; flex-wrap: wrap;">
-          <button id="btn-add-suit-model" class="btn-secondary">+ إضافة موديل بدلة</button>
+          <button id="btn-add-suit-model" class="btn-secondary">+ إضافة موديل ${ctx.unitWord}</button>
           <button id="btn-add-suit-batch" class="btn-primary-action">📦 + إضافة دفعة بالمقاسات</button>
           <button id="btn-add-suit-unit" class="btn-accent-action">+ قطعة فردية (باركود)</button>
         </div>
@@ -10917,22 +11495,22 @@
         <div class="stat-card">
           <div class="stat-icon">👔</div>
           <div class="stat-info">
-            <h4>إجمالي وحدات البدل</h4>
-            <div class="value">${units.length} بدلة</div>
+            <h4>إجمالي الوحدات الفردية</h4>
+            <div class="value">${units.length} ${ctx.unitWord}</div>
           </div>
         </div>
         <div class="stat-card">
           <div class="stat-icon" style="color: var(--color-success); background: rgba(16,185,129,0.12)">✅</div>
           <div class="stat-info">
             <h4>متاحة للتأجير الفوري</h4>
-            <div class="value" style="color: var(--color-success)">${units.filter(u => u.status === 'AVAILABLE').length} بدلة</div>
+            <div class="value" style="color: var(--color-success)">${units.filter(u => u.status === 'AVAILABLE').length} ${ctx.unitWord} متاحة</div>
           </div>
         </div>
         <div class="stat-card">
           <div class="stat-icon" style="color: var(--color-info); background: rgba(59,130,246,0.12)">🤵</div>
           <div class="stat-info">
             <h4>محجوزة أو مع عميل</h4>
-            <div class="value" style="color: var(--color-info)">${units.filter(u => ['BOOKED', 'IN_USE'].includes(u.status)).length} بدلة</div>
+            <div class="value" style="color: var(--color-info)">${units.filter(u => ['BOOKED', 'IN_USE'].includes(u.status)).length} ${ctx.unitWord} محجوزة/مسلمة</div>
           </div>
         </div>
 
@@ -10942,7 +11520,7 @@
       <div class="table-card" style="margin-bottom: 24px;">
         <div class="table-header" style="flex-wrap: wrap; gap: 10px;">
           <div>
-            <h3>📋 موديلات وتصميمات البدل المسجلة (<span id="suit-models-count">${models.length}</span> موديل)</h3>
+            <h3>📋 موديلات ${ctx.categoryName} المسجلة (<span id="suit-models-count">${models.length}</span> موديل)</h3>
           </div>
           <div style="display: flex; gap: 8px; flex-wrap: wrap; align-items: center;">
             <input type="text" id="suit-models-search" class="form-control" placeholder="🔍 بحث في الموديلات..." style="width: 220px; padding: 6px 10px; font-size: 12px;">
@@ -10959,8 +11537,8 @@
           <thead>
             <tr>
               <th>كود الموديل</th>
-              <th>اسم البدلة / الموديل</th>
-              <th>سعر البيع</th>
+              <th>اسم ${ctx.unitWord} / الموديل</th>
+              ${ctx.hideSalePrice ? '' : '<th>سعر البيع</th>'}
               <th>سعر الإيجار</th>
               <th>سعر التكلفة <button type="button" class="btn-cost-toggle" onclick="window._toggleCostPrivacy(event)" title="إظهار / إخفاء التكلفة">${window._isCostPriceRevealed ? "👁️" : "🔒"}</button></th>
               <th>مبلغ التأمين ${enableDeposit ? '' : '<span style="font-size: 10px; color: var(--text-muted);">(معطل)</span>'}</th>
@@ -10978,7 +11556,7 @@
       <div class="table-card">
         <div class="table-header" style="flex-wrap: wrap; gap: 10px;">
           <div>
-            <h3>🏷️ سجل وحدات وقطع البدل الفردية بالباركود (<span id="suit-units-count">${units.length}</span> قطعة)</h3>
+            <h3>🏷️ سجل وحدات وقطع ${ctx.unitWordPl} الفردية بالباركود (<span id="suit-units-count">${units.length}</span> قطعة)</h3>
           </div>
           <div style="display: flex; gap: 8px; flex-wrap: wrap; align-items: center;">
             <input type="text" id="suit-units-search" class="form-control" placeholder="🔍 بحث بالباركود، الموديل أو الحجز..." style="width: 220px; padding: 6px 10px; font-size: 12px;">
@@ -11008,9 +11586,8 @@
           <thead>
             <tr>
               <th>باركود القطعة</th>
-              <th>موديل البدلة</th>
+              <th>موديل ${ctx.unitWord}</th>
               <th>المقاس</th>
-              <th>المخزن</th>
               <th>سعر الإيجار</th>
               <th>التكلفة <button type="button" class="btn-cost-toggle" onclick="window._toggleCostPrivacy(event)" title="إظهار / إخفاء التكلفة">${window._isCostPriceRevealed ? "👁️" : "🔒"}</button></th>
               <th>التأمين ${enableDeposit ? '' : '<span style="font-size: 10px; color: var(--text-muted);">(معطل)</span>'}</th>
@@ -11054,13 +11631,13 @@
       if (countEl) countEl.textContent = list.length;
 
       if (list.length === 0) {
-        tbody.innerHTML = '<tr><td colspan="7" style="text-align: center; padding: 25px; color: var(--text-secondary);">لا توجد موديلات مطابقة لخيارات البحث أو الفلترة.</td></tr>';
+        tbody.innerHTML = `<tr><td colspan="${ctx.hideSalePrice ? 6 : 7}" style="text-align: center; padding: 25px; color: var(--text-secondary);">لا توجد موديلات مطابقة لخيارات البحث أو الفلترة.</td></tr>`;
         return;
       }
 
       tbody.innerHTML = list.map(m => `
         <tr>
-          <td><code>${m.code}</code></td>
+          <td>${_codeCell(m.code)}</td>
           <td>
             <strong>${m.name}</strong>
             ${m.sizes_detail ? `
@@ -11069,7 +11646,7 @@
               </div>
             ` : '<div style="font-size: 11px; color: var(--text-muted); margin-top: 2px;">لم تُضف قطع بعد</div>'}
           </td>
-          <td>${window.UiUtils ? window.UiUtils.formatCurrency(m.sale_price || 0) : (m.sale_price || 0) + ' ج.م'}</td>
+          ${ctx.hideSalePrice ? '' : `<td>${window.UiUtils ? window.UiUtils.formatCurrency(m.sale_price || 0) : (m.sale_price || 0) + ' ج.م'}</td>`}
           <td>${window.UiUtils ? window.UiUtils.formatCurrency(m.rental_price) : m.rental_price + ' ج.م'}</td>
           <td>${window._formatCostPrice(m.cost_price || 0)}</td>
           <td>${enableDeposit ? (window.UiUtils ? window.UiUtils.formatCurrency(m.security_deposit) : m.security_deposit + ' ج.م') : '<span style="color: var(--text-muted); font-size: 11px;">— (معطل)</span>'}</td>
@@ -11137,16 +11714,15 @@
       if (countEl) countEl.textContent = list.length;
 
       if (list.length === 0) {
-        tbody.innerHTML = '<tr><td colspan="10" style="text-align: center; padding: 25px; color: var(--text-secondary);">لا توجد قطع بدل مطابقة لخيارات الفلترة المحددة.</td></tr>';
+        tbody.innerHTML = '<tr><td colspan="9" style="text-align: center; padding: 25px; color: var(--text-secondary);">لا توجد قطع مطابقة لخيارات الفلترة المحددة.</td></tr>';
         return;
       }
 
       tbody.innerHTML = list.map(u => `
         <tr>
-          <td><code style="background: rgba(212,175,55,0.1); color: var(--color-gold-400); padding: 2px 6px; border-radius: 4px;">${u.unit_barcode}</code></td>
+          <td>${_codeCell(u.unit_barcode, 'background: rgba(212,175,55,0.1); color: var(--color-gold-400); padding: 2px 6px; border-radius: 4px;')}</td>
           <td><strong>${u.model_name}</strong></td>
           <td><span class="badge badge-info">${u.size_name}</span></td>
-          <td>${u.warehouse_name}</td>
           <td>${window.UiUtils ? window.UiUtils.formatCurrency(u.rental_price) : u.rental_price + ' ج.م'}</td>
           <td>${window._formatCostPrice(u.purchase_cost || 0)}</td>
           <td>${enableDeposit ? (window.UiUtils ? window.UiUtils.formatCurrency(u.security_deposit) : u.security_deposit + ' ج.م') : '<span style="color: var(--text-muted); font-size: 11px;">— (معطل)</span>'}</td>
@@ -11191,7 +11767,7 @@
       try {
         const [unitsRes, sizesRes, whRes] = await Promise.all([
           electronApi.invoke('inventory:get-suit-units', { modelId }),
-          electronApi.invoke('admin:get-sizes', { categoryType: 'SUITS' }),
+          electronApi.invoke('admin:get-sizes', { categoryType: ctx.sizeCategoryType }),
           electronApi.invoke('admin:get-warehouses')
         ]);
 
@@ -11376,7 +11952,7 @@
 
             AppToast.success(`تم تحديث كميات مقاسات موديل [${modelName}] بنجاح! 📦`);
             AppModal.close();
-            renderSuitsPage();
+            refresh();
             window._notifyInventoryChanged?.();
           } catch (err) {
             AppToast.error(`خطأ أثناء التعديل: ${err.message}`);
@@ -11400,7 +11976,7 @@
       } catch (_) {}
 
       window.AppModal.open({
-        title: `✏️ تعديل موديل البدلة [${m.name}]`,
+        title: `✏️ تعديل موديل ${ctx.unitWord} [${m.name}]`,
         contentHtml: `
           <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px;">
             <div class="form-group">
@@ -11408,7 +11984,7 @@
               <input type="text" id="edit-model-code" class="form-control" value="${m.code}">
             </div>
             <div class="form-group">
-              <label class="form-label">اسم البدلة / الموديل</label>
+              <label class="form-label">اسم ${ctx.unitWord} / الموديل</label>
               <input type="text" id="edit-model-name" class="form-control" value="${m.name}">
             </div>
           </div>
@@ -11440,11 +12016,12 @@
               <input type="hidden" id="edit-model-deposit" value="0">
             `}
           </div>
-          <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px;">
+          <div style="display: grid; grid-template-columns: ${ctx.hideSalePrice ? '1fr' : '1fr 1fr'}; gap: 12px;">
+            ${ctx.hideSalePrice ? `<input type="hidden" id="edit-model-sale" value="${m.sale_price || 0}">` : `
             <div class="form-group">
               <label class="form-label">سعر البيع المباشر (إن وجد)</label>
               <input type="number" id="edit-model-sale" class="form-control" value="${m.sale_price || 0}" min="0">
-            </div>
+            </div>`}
             <div class="form-group">
               <label class="form-label">سعر التكلفة (ج.م) <span style="color:var(--color-danger);">*</span></label>
               ${window._renderCostInputField('edit-model-cost', m.cost_price || 0, true)}
@@ -11519,9 +12096,9 @@
             cost_price,
             description
           });
-          AppToast.success('تم حفظ تعديلات موديل البدلة بنجاح! 🤵');
+          AppToast.success(`تم حفظ تعديلات موديل ${ctx.unitWord} بنجاح! ✅`);
           AppModal.close();
-          renderSuitsPage();
+          refresh();
         } catch (err) {
           AppToast.error(err.message || 'فشل تعديل الموديل');
         }
@@ -11529,7 +12106,7 @@
     };
 
     window._deleteSuitModel = async (modelId, modelName) => {
-      if (!confirm(`هل أنت متأكد من حذف موديل البدلة "${modelName}"؟ سيتم إخراج جميع وحداته المرتبطة من الخدمة.`)) return;
+      if (!confirm(`هل أنت متأكد من حذف موديل ${ctx.unitWord} "${modelName}"؟ سيتم إخراج جميع وحداته المرتبطة من الخدمة.`)) return;
       try {
         const res = await electronApi.invoke('inventory:delete-suit-model', { id: modelId });
         if (res && res.success === false) {
@@ -11537,7 +12114,7 @@
           return;
         }
         AppToast.success(`تم حذف الموديل "${modelName}" بنجاح.`);
-        renderSuitsPage();
+        refresh();
       } catch (err) {
         AppToast.error(err.message || 'فشل حذف الموديل');
       }
@@ -11550,11 +12127,13 @@
         electronApi.invoke('admin:get-categories'),
         electronApi.invoke('admin:get-colors')
       ]);
-      const categories = (catRes.data || []).filter(c => c.type === 'SUITS' || c.is_active);
+      const categories = ctx.categoryId
+        ? (catRes.data || []).filter(c => Number(c.id) === Number(ctx.categoryId))
+        : (catRes.data || []).filter(c => c.type === 'SUITS' || c.is_active);
       const colors = (colRes.data || []).filter(c => c.is_active !== 0);
 
       window.AppModal.open({
-        title: '➕ إضافة موديل بدلة جديد',
+        title: `➕ إضافة موديل ${ctx.unitWord} جديد`,
         contentHtml: `
           <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
             <div class="form-group">
@@ -11563,7 +12142,7 @@
             </div>
             <div class="form-group">
               <label class="form-label">اسم الموديل</label>
-              <input type="text" id="new-model-name" class="form-control" placeholder="اسم موديل البدلة...">
+              <input type="text" id="new-model-name" class="form-control" placeholder="اسم موديل ${ctx.unitWord}...">
             </div>
           </div>
           <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
@@ -11587,11 +12166,13 @@
               </div>
             </div>
           </div>
-          <div style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px;">
+          <div style="display: grid; grid-template-columns: ${ctx.hideSalePrice ? '1fr 1fr' : '1fr 1fr 1fr'}; gap: 10px;">
+            ${ctx.hideSalePrice ? '' : `
             <div class="form-group">
               <label class="form-label">سعر البيع النهائي (ج.م)</label>
               <input type="number" id="new-model-sale" class="form-control" value="3000" min="0">
-            </div>
+            </div>`}
+            ${ctx.hideSalePrice ? `<input type="hidden" id="new-model-sale" value="0">` : ''}
             <div class="form-group">
               <label class="form-label">سعر الإيجار اليومي (ج.م)</label>
               <input type="number" id="new-model-rental" class="form-control" value="1500" min="0">
@@ -11645,7 +12226,7 @@
       window._saveSuitModel = async () => {
         const code = document.getElementById('new-model-code')?.value?.trim();
         const name = document.getElementById('new-model-name')?.value?.trim();
-        const category_name = document.getElementById('new-model-cat')?.value || 'بدل رجالي';
+        const category_name = document.getElementById('new-model-cat')?.value || ctx.categoryName;
         const colSel = document.getElementById('new-model-col');
         const color_id = colSel?.value ? Number(colSel.value) : null;
         const color_name = colSel?.selectedOptions?.[0]?.getAttribute('data-name') || colSel?.selectedOptions?.[0]?.textContent || 'أسود';
@@ -11661,10 +12242,10 @@
           AppToast.error('سعر التكلفة إجباري ومطلوب لحساب الأرباح والخسائر بدقة.');
           return;
         }
-        await electronApi.invoke('inventory:create-suit-model', { code, name, category_name, color_id, color_name, sale_price, rental_price, cost_price, security_deposit });
-        AppToast.success('تمت إضافة موديل البدلة بنجاح! 🤵');
+        await _invokeStrict('inventory:create-suit-model', { code, name, category_id: ctx.categoryId || null, category_name, color_id, color_name, sale_price, rental_price, cost_price, security_deposit });
+        AppToast.success(`تمت إضافة موديل ${ctx.unitWord} بنجاح! ✅`);
         AppModal.close();
-        renderSuitsPage();
+        refresh();
         window._notifyInventoryChanged?.();
       };
     });
@@ -11672,8 +12253,8 @@
     // Hook Add Batch Units Modal (Multi-size quantities per warehouse with colors)
     window._openBatchUnitsForModel = async (preselectedModelId) => {
       const [modelsRes, sizesRes, whRes, colorsRes] = await Promise.all([
-        electronApi.invoke('inventory:get-suit-models'),
-        electronApi.invoke('admin:get-sizes', { categoryType: 'SUIT' }),
+        electronApi.invoke('inventory:get-suit-models', modelFilters),
+        electronApi.invoke('admin:get-sizes', { categoryType: ctx.sizeCategoryType }),
         electronApi.invoke('admin:get-warehouses'),
         electronApi.invoke('admin:get-colors')
       ]);
@@ -11687,11 +12268,11 @@
       const initialColorId = selModel.color_id || (curColors[0]?.id) || null;
 
       window.AppModal.open({
-        title: '📦 إضافة كميات بالمقاسات لموديل البدلة (دفعة قطع بالباركود)',
+        title: `📦 إضافة كميات بالمقاسات لموديل ${ctx.unitWord} (دفعة قطع بالباركود)`,
         contentHtml: `
           <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 12px;">
             <div class="form-group" style="margin-bottom: 0;">
-              <label class="form-label">موديل البدلة</label>
+              <label class="form-label">موديل ${ctx.unitWord}</label>
               <select id="batch-model-id" class="form-control">
                 ${curModels.map(m => `<option value="${m.id}" data-cost="${m.cost_price || 0}" data-rental="${m.rental_price || 0}" data-sale="${m.sale_price || 0}" ${m.id === preselectedModelId ? 'selected' : ''}>${m.name} (${m.code})</option>`).join('')}
               </select>
@@ -11725,7 +12306,7 @@
             <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;">
               <label class="form-label" style="margin-bottom: 0;">حدد الكميات المطلوبة لكل مقاس (أدخل عدد القطع أمام كل مقاس):</label>
               <button type="button" class="btn-secondary" id="btn-quick-add-suit-size" style="font-size: 11px; padding: 3px 8px; color: var(--color-gold-400);">
-                ➕ إضافة مقاس جديد للبدل
+                ➕ إضافة مقاس جديد لـ${ctx.unitWordPl}
               </button>
             </div>
             <div id="quick-add-suit-size-box" style="display: none; margin-bottom: 8px; padding: 8px 10px; background: rgba(212,175,55,0.08); border: 1px dashed var(--color-gold-400); border-radius: 6px;">
@@ -11756,7 +12337,7 @@
                     </div>
                   </div>
                 </div>
-              `).join('') : '<div id="no-suit-sizes-msg" style="color: var(--text-secondary); font-size: 12px; padding: 10px;">لا توجد مقاسات مسجلة للبدل. اضغط زر (+ إضافة مقاس جديد للبدل) بالأعلى لإضافة مقاسك.</div>'}
+              `).join('') : `<div id="no-suit-sizes-msg" style="color: var(--text-secondary); font-size: 12px; padding: 10px;">لا توجد مقاسات مسجلة لـ${ctx.unitWordPl}. اضغط زر (+ إضافة مقاس جديد) بالأعلى لإضافة مقاسك.</div>`}
             </div>
             <div style="display: flex; justify-content: space-between; align-items: center; margin-top: 8px; padding: 8px 12px; background: rgba(16,185,129,0.1); border-radius: 6px;">
               <span style="font-size: 13px; font-weight: 600;">إجمالي القطع المزمع توليدها بالباركود:</span>
@@ -11799,7 +12380,7 @@
             e.stopPropagation();
             const card = btn.closest('.size-card-item');
             const sizeId = card?.getAttribute('data-size-id');
-            if (confirm('هل تريد حذف هذا المقاس من قسم البدل؟')) {
+            if (confirm(`هل تريد حذف هذا المقاس من قسم ${ctx.categoryName}؟`)) {
               if (sizeId) {
                 try { await electronApi.invoke('admin:delete-size', sizeId); } catch (_) {}
               }
@@ -11857,16 +12438,16 @@
           return;
         }
         const res = await electronApi.invoke('admin:create-size', {
-          category_type: 'SUIT',
+          category_type: ctx.sizeCategoryType,
           name: newName,
           code: newName
         });
         if (res?.success) {
-          AppToast.success('تمت إضافة المقاس للبدل بنجاح! 📏✅');
+          AppToast.success(`تمت إضافة المقاس لـ${ctx.unitWordPl} بنجاح! 📏✅`);
           const box = document.getElementById('quick-add-suit-size-box');
           if (box) box.style.display = 'none';
           if (inp) inp.value = '';
-          const updatedSizesRes = await electronApi.invoke('admin:get-sizes', { categoryType: 'SUIT' });
+          const updatedSizesRes = await electronApi.invoke('admin:get-sizes', { categoryType: ctx.sizeCategoryType });
           const updatedSizes = (updatedSizesRes?.data || (Array.isArray(updatedSizesRes) ? updatedSizesRes : [])).filter(s => s.is_active !== 0);
           const container = document.getElementById('suit-sizes-grid-container');
           if (container && updatedSizes.length > 0) {
@@ -11952,7 +12533,7 @@
         const primaryColorId = selectedColorIds.length > 0 ? selectedColorIds[0] : null;
 
         if (!suit_model_id) {
-          AppToast.error('يرجى اختيار موديل البدلة.');
+          AppToast.error(`يرجى اختيار موديل ${ctx.unitWord}.`);
           return;
         }
 
@@ -11989,7 +12570,7 @@
         }
 
         try {
-          const res = await electronApi.invoke('inventory:create-suit-units-batch', {
+          const res = await _invokeStrict('inventory:create-suit-units-batch', {
             suit_model_id,
             warehouse_id,
             purchase_cost,
@@ -11997,10 +12578,10 @@
             color_ids: selectedColorIds,
             sizeQuantities
           });
-          const createdCount = res?.count || (totalCount * (selectedColorIds.length > 0 ? selectedColorIds.length : 1));
-          AppToast.success(`تمت إضافة وتوليد ${createdCount} قطعة بدلة بنجاح بالألوان والمقاسات والأسعار المخصصة والباركود! 👔🏷️`);
+          const createdCount = res?.data?.count || res?.count || (totalCount * (selectedColorIds.length > 0 ? selectedColorIds.length : 1));
+          AppToast.success(`تمت إضافة وتوليد ${createdCount} قطعة ${ctx.unitWord} بنجاح بالألوان والمقاسات والأسعار المخصصة والباركود! 🏷️`);
           AppModal.close();
-          renderSuitsPage();
+          refresh();
           window._notifyInventoryChanged?.();
         } catch (err) {
           AppToast.error(err.message || 'فشلت إضافة الدفعة');
@@ -12013,7 +12594,7 @@
     // Hook Add Unit Modal (Dynamic Sizes, Warehouses & Colors)
     document.getElementById('btn-add-suit-unit')?.addEventListener('click', async () => {
       const [sizesRes, whRes, colorsRes] = await Promise.all([
-        electronApi.invoke('admin:get-sizes', { categoryType: 'SUIT' }),
+        electronApi.invoke('admin:get-sizes', { categoryType: ctx.sizeCategoryType }),
         electronApi.invoke('admin:get-warehouses'),
         electronApi.invoke('admin:get-colors')
       ]);
@@ -12024,10 +12605,10 @@
       const firstModel = models[0] || {};
 
       window.AppModal.open({
-        title: '➕ إضافة قطعة بدلة فردية (باركود)',
+        title: `➕ إضافة قطعة ${ctx.unitWord} فردية (باركود)`,
         contentHtml: `
           <div class="form-group">
-            <label class="form-label">موديل البدلة</label>
+            <label class="form-label">موديل ${ctx.unitWord}</label>
             <select id="unit-model-id" class="form-control">
               ${models.length > 0 ? models.map(m => `<option value="${m.id}" data-color-id="${m.color_id || ''}">${m.name} (${m.code})</option>`).join('') : '<option value="">لا توجد موديلات مسجلة (أضف موديل أولاً)</option>'}
             </select>
@@ -12126,23 +12707,23 @@
         const unit_barcode = document.getElementById('unit-custom-barcode')?.value || null;
         const purchase_cost = Number(document.getElementById('unit-purchase-cost')?.value) || 0;
 
-        await electronApi.invoke('inventory:create-suit-unit', { suit_model_id, size_id, size_name, warehouse_id, warehouse_name, color_id, unit_barcode, purchase_cost });
-        AppToast.success('تمت إضافة وحدة البدلة الفردية بنجاح! 🏷️');
+        await _invokeStrict('inventory:create-suit-unit', { suit_model_id, size_id, size_name, warehouse_id, warehouse_name, color_id, unit_barcode, purchase_cost });
+        AppToast.success(`تمت إضافة وحدة ${ctx.unitWord} الفردية بنجاح! 🏷️`);
         AppModal.close();
-        renderSuitsPage();
+        refresh();
       };
     });
 
     window._openAddUnitForModel = async (modelId) => {
       const [sizesRes, whRes] = await Promise.all([
-        electronApi.invoke('admin:get-sizes', { categoryType: 'SUIT' }),
+        electronApi.invoke('admin:get-sizes', { categoryType: ctx.sizeCategoryType }),
         electronApi.invoke('admin:get-warehouses')
       ]);
       const sizes = (sizesRes.data || []).filter(s => s.is_active !== 0);
       const warehouses = (whRes.data || []).filter(w => w.is_active !== 0);
 
       window.AppModal.open({
-        title: '➕ إضافة قطعة بدلة فردية لهذا الموديل',
+        title: `➕ إضافة قطعة ${ctx.unitWord} فردية لهذا الموديل`,
         contentHtml: `
           <div class="form-group">
             <label class="form-label">المقاس (من المقاسات الأساسية المعتمدة)</label>
@@ -12177,23 +12758,169 @@
         const warehouse_name = whSelect?.selectedOptions[0]?.getAttribute('data-name') || '';
         const unit_barcode = document.getElementById('uam-barcode')?.value || null;
 
-        await electronApi.invoke('inventory:create-suit-unit', { suit_model_id: mId, size_id, size_name, warehouse_id, warehouse_name, unit_barcode });
-        AppToast.success('تمت إضافة وحدة البدلة الفردية بنجاح! 🏷️');
+        await _invokeStrict('inventory:create-suit-unit', { suit_model_id: mId, size_id, size_name, warehouse_id, warehouse_name, unit_barcode });
+        AppToast.success(`تمت إضافة وحدة ${ctx.unitWord} الفردية بنجاح! 🏷️`);
         AppModal.close();
-        renderSuitsPage();
+        refresh();
       };
     };
 
   }
 
+  // ── Category resolver + wrappers: every RENTAL category uses the model/units page ──
+  async function _resolveCategoryByMatcher(matcher) {
+    try {
+      const res = await electronApi.invoke('admin:get-categories');
+      const cats = res?.data || (Array.isArray(res) ? res : []);
+      return cats.find(matcher) || null;
+    } catch (e) { return null; }
+  }
+
+  function _rentalCtxFromCategory(cat, overrides = {}) {
+    const typeUp = String(cat?.type || cat?.code || '').toUpperCase();
+    const unitWord = typeUp === 'SUITS' ? 'بدلة' : (typeUp === 'SHOES' || typeUp === 'SHOE' ? 'حذاء' : 'قطعة');
+    return Object.assign({
+      categoryId: cat?.id || null,
+      categoryType: cat?.type || cat?.code || null,
+      categoryName: cat?.name || 'القسم',
+      sizeCategoryType: cat?.type || cat?.code || 'GENERAL',
+      unitWord,
+      unitWordPl: typeUp === 'SUITS' ? 'بدل' : (typeUp === 'SHOES' || typeUp === 'SHOE' ? 'أحذية' : 'قطع'),
+      pageIcon: typeUp === 'SUITS' ? '🤵' : (typeUp === 'SHOES' || typeUp === 'SHOE' ? '👞' : '📦'),
+      hideSalePrice: true
+    }, overrides);
+  }
+
+  async function renderSuitsPage() {
+    const cat = await _resolveCategoryByMatcher(c =>
+      String(c.type || '').toUpperCase() === 'SUITS' || String(c.code || '').toUpperCase() === 'SUITS' || Number(c.id) === 1
+    );
+    return renderRentalInventoryPage(_rentalCtxFromCategory(cat || { id: 1, name: 'بدل رجالي', type: 'SUITS', code: 'SUITS' }));
+  }
+
   // --- Global Unit/Product Action Handlers (تعمل من أي صفحة مخزون) ---
   window._refreshUnitsViews = () => {
+    if (window._currentRentalRefresh && document.getElementById('suits-table-body')) { window._currentRentalRefresh(); return; }
     if (document.getElementById('suits-table-body')) { renderSuitsPage(); return; }
     document.querySelectorAll('[id$="-units-section"]').forEach(el => {
       try {
         const pids = JSON.parse(el.dataset.productIds || '[]');
         if (pids.length) window._loadUnitsTableSection(el.id, pids, el.dataset.sectionTitle || '');
       } catch (e) { /* ignore */ }
+    });
+  };
+
+  // ── Generic "تعديل الكمية" for quantity products (sale sections) — per variant×warehouse target qty ──
+  window._openAdjustProductQuantity = async (prodId, prodName, returnTo) => {
+    let variants = [], warehouses = [];
+    try {
+      const [vRes, whRes] = await Promise.all([
+        electronApi.invoke('inventory:get-product-variants', { productId: prodId }),
+        electronApi.invoke('admin:get-warehouses')
+      ]);
+      variants = vRes?.data || [];
+      warehouses = (whRes?.data || []).filter(w => w.is_active !== 0);
+    } catch (e) { console.warn('adjust qty load error', e); }
+
+    if (!variants.length) { AppToast.error('لا توجد مقاسات/متغيرات لهذا الصنف.'); return; }
+    const defaultWh = warehouses.find(w => w.is_default) || warehouses[0] || { id: 1, name: 'المخزن الرئيسي' };
+
+    // One editable row per variant×warehouse balance (variants w/o balance → default warehouse)
+    const rows = [];
+    const seen = new Set();
+    variants.forEach(v => {
+      const vid = v.variant_id || v.id;
+      const whId = v.warehouse_id || defaultWh.id;
+      const key = `${vid}|${whId}`;
+      if (seen.has(key)) return;
+      seen.add(key);
+      const label = [v.size_name || 'مقاس عام', v.color_name].filter(Boolean).join(' / ') || (v.sku || `متغير #${vid}`);
+      rows.push({
+        variant_id: vid,
+        warehouse_id: whId,
+        warehouse_name: v.warehouse_name || defaultWh.name,
+        label,
+        on_hand: Number(v.quantity_on_hand) || 0,
+        reserved: Number(v.quantity_reserved) || 0
+      });
+    });
+
+    const refreshPage = () => {
+      if (returnTo === 'SHOES') renderShoesPage();
+      else if (returnTo === 'ACCESSORIES') renderAccessoriesPage();
+      else if (returnTo) renderDynamicCategoryPage(returnTo);
+      window._notifyInventoryChanged?.();
+    };
+
+    window.AppModal.open({
+      title: `🔢 تعديل الكمية: ${prodName}`,
+      contentHtml: `
+        <div style="max-height: 380px; overflow-y: auto; border: 1px solid var(--border-color); border-radius: 6px;">
+          <table class="app-table" style="margin: 0;">
+            <thead>
+              <tr>
+                <th>المقاس / الصنف</th>
+                <th>المخزن</th>
+                <th>الرصيد الحالي</th>
+                <th>المحجوز</th>
+                <th>الكمية المستهدفة الجديدة</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${rows.map(r => `
+                <tr>
+                  <td><strong style="color: var(--color-gold-400);">${r.label}</strong></td>
+                  <td>${r.warehouse_name}</td>
+                  <td>${r.on_hand}</td>
+                  <td>${r.reserved > 0 ? `<span class="badge badge-warning">${r.reserved}</span>` : '0'}</td>
+                  <td>
+                    <input type="number" class="form-control apq-input" data-vid="${r.variant_id}" data-wh="${r.warehouse_id}" data-cur="${r.on_hand}" data-res="${r.reserved}" data-label="${String(r.label + ' / ' + r.warehouse_name).replace(/"/g, '&quot;')}" value="${r.on_hand}" min="${r.reserved}" style="width: 110px; padding: 5px 8px; font-size: 13px; font-weight: 700; text-align: center;">
+                  </td>
+                </tr>
+              `).join('')}
+            </tbody>
+          </table>
+        </div>
+        <div style="margin-top: 12px; font-size: 12px; color: var(--text-secondary);">
+          ℹ️ حدد الكمية المستهدفة لكل مقاس/مخزن. الزيادة تُسجَّل وارد والتخفيض يُحجب تلقائياً عند بلوغ الكمية المحجوزة.
+        </div>
+      `,
+      footerHtml: `
+        <button class="btn-secondary" onclick="AppModal.close()">إلغاء</button>
+        <button class="btn-primary-action" id="btn-apq-apply" style="background: var(--color-gold-500); border-color: var(--color-gold-500); color: #000; font-weight: 800;">تطبيق التعديلات ✅</button>
+      `,
+      width: '640px'
+    });
+
+    document.getElementById('btn-apq-apply')?.addEventListener('click', async () => {
+      const changes = [];
+      let hasError = false;
+      document.querySelectorAll('.apq-input').forEach(inp => {
+        const target = Number(inp.value);
+        const cur = Number(inp.dataset.cur) || 0;
+        const res = Number(inp.dataset.res) || 0;
+        if (isNaN(target) || target < 0) { hasError = true; return; }
+        if (target < res) {
+          AppToast.error(`لا يمكن تقليل [${inp.dataset.label}] إلى أقل من الكمية المحجوزة (${res}).`);
+          hasError = true;
+          return;
+        }
+        const delta = target - cur;
+        if (delta !== 0) changes.push({ variantId: Number(inp.dataset.vid), warehouseId: Number(inp.dataset.wh), delta, label: inp.dataset.label });
+      });
+      if (hasError) return;
+      if (!changes.length) { AppToast.info('لا توجد تغييرات على الكميات.'); return; }
+
+      try {
+        for (const c of changes) {
+          await _invokeStrict('inventory:adjust-stock', { variantId: c.variantId, warehouseId: c.warehouseId, deltaQty: c.delta, reason: 'تعديل كمية مستهدفة' });
+        }
+        AppToast.success(`تم تحديث كميات [${prodName}] بنجاح! 📦`);
+        AppModal.close();
+        refreshPage();
+      } catch (err) {
+        AppToast.error(err.message || 'فشل تحديث الكميات');
+      }
     });
   };
 
@@ -12507,7 +13234,14 @@
 
   // --- Phase 6: Render Shoes Inventory (مخزون الأحذية الكمي) ---
   async function renderShoesPage() {
-    const res = await electronApi.invoke('inventory:get-quantity-products', { categoryType: 'SHOES' });
+    // Rental mode: shoes are tracked as models + individual units like suits
+    if (window.currentAppMode !== 'SALE') {
+      const cat = await _resolveCategoryByMatcher(c =>
+        ['SHOES', 'SHOE'].includes(String(c.type || '').toUpperCase()) || ['SHOES', 'SHOE'].includes(String(c.code || '').toUpperCase())
+      );
+      return renderRentalInventoryPage(_rentalCtxFromCategory(cat || { id: 2, name: 'أحذية', type: 'SHOES', code: 'SHOES' }));
+    }
+    const res = await electronApi.invoke('inventory:get-quantity-products', { categoryType: 'SHOES', operationType: 'SALE' });
     const shoes = res.data || [];
 
     pageContent.innerHTML = `
@@ -12611,7 +13345,7 @@
 
       tbody.innerHTML = list.map(sh => `
         <tr>
-          <td><code>${sh.code}</code></td>
+          <td>${_codeCell(sh.code)}</td>
           <td>
             <strong>${sh.name}</strong>
             ${sh.colors_summary ? `<div style="display: flex; flex-wrap: wrap; gap: 3px; margin-top: 3px;">${sh.colors_summary.split(',').map(c => `<span class="badge" style="font-size: 10px; padding: 1px 6px; background: rgba(212,175,55,0.12); color: var(--color-gold-400); border: 1px solid rgba(212,175,55,0.3);">🎨 ${c.trim()}</span>`).join('')}</div>` : ''}
@@ -12639,7 +13373,7 @@
           <td>
             <div style="display: flex; gap: 6px; flex-wrap: wrap;">
               <button class="btn-primary-action" style="padding: 4px 8px; font-size: 11px;" onclick="window._openProductHistoryDrawer(${sh.id}, '${sh.code}', '${sh.name.replace(/'/g, "\\'")}')">السجل</button>
-              <button class="btn-secondary" style="padding: 4px 8px; font-size: 11px;" onclick="window._openAdjustStockModal(${sh.id}, '${sh.name.replace(/'/g, "\\'")}')">تسوية (+/-)</button>
+              <button class="btn-secondary" style="padding: 4px 8px; font-size: 11px;" onclick="window._openAdjustProductQuantity(${sh.id}, '${sh.name.replace(/'/g, "\\'")}', 'SHOES')">🔢 تعديل الكمية</button>
               <button class="btn-secondary" style="padding: 4px 8px; font-size: 11px;" onclick="window._openEditQuantityProduct(${sh.id}, '${sh.name.replace(/'/g, "\\'")}', 'SHOES')">✏️ تعديل</button>
               <button class="btn-secondary" style="padding: 4px 8px; font-size: 11px; color: var(--color-danger);" onclick="window._deleteQuantityProduct(${sh.id}, '${sh.name.replace(/'/g, "\\'")}', 'SHOES')">🗑️ حذف</button>
             </div>
@@ -12656,7 +13390,9 @@
     document.getElementById('shoes-sort')?.addEventListener('change', renderShoesList);
 
     // Load individual units table for this section
-    window._loadUnitsTableSection('shoes-units-section', shoes.map(s => s.id), '🏷️ الوحدات الفردية للأحذية');
+    if (window.currentAppMode !== 'SALE') {
+      window._loadUnitsTableSection('shoes-units-section', shoes.map(s => s.id), '🏷️ الوحدات الفردية للأحذية');
+    }
 
     // Wire Add Shoe Product button
     document.getElementById('btn-add-shoe-product')?.addEventListener('click', async () => {
@@ -12679,11 +13415,7 @@
       window.AppModal.open({
         title: '➕ إضافة صنف حذاء جديد بمقاساته',
         contentHtml: `
-          <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px;">
-            <div class="form-group">
-              <label class="form-label">كود الصنف (مثال: SH-001)</label>
-              <input type="text" id="new-shoe-code" class="form-control" placeholder="الكود...">
-            </div>
+          <div style="display: grid; grid-template-columns: 1fr; gap: 12px;">
             <div class="form-group">
               <label class="form-label">المخزن / الفرع المستهدف</label>
               <select id="new-shoe-wh" class="form-control">
@@ -12781,10 +13513,11 @@
             <label class="form-label">حد إعادة الطلب (تنبيه قرب النفاد)</label>
             <input type="number" id="new-shoe-reorder" class="form-control" value="3" min="0">
           </div>
+          ${window.currentAppMode !== 'SALE' ? `
           <div class="form-group" style="display: flex; align-items: center; gap: 8px; background: rgba(212,175,55,0.06); border: 1px solid rgba(212,175,55,0.25); border-radius: 6px; padding: 8px 12px;">
             <input type="checkbox" id="new-shoe-auto-units" checked style="width: 16px; height: 16px; accent-color: var(--color-gold-400);">
             <label for="new-shoe-auto-units" style="margin: 0; font-size: 12px; cursor: pointer;">🧩 تتبع كل قطعة كوحدة فردية (باركود + حالة + سجل حركات — للإيجار والبيع مثل البدل)</label>
-          </div>
+          </div>` : ''}
         `,
         footerHtml: `
           <button class="btn-secondary" onclick="AppModal.close()">إلغاء</button>
@@ -12920,7 +13653,6 @@
       });
 
       window._saveNewShoe = async () => {
-        const code = document.getElementById('new-shoe-code')?.value?.trim();
         const name = document.getElementById('new-shoe-name')?.value?.trim();
         const sale_price = Number(document.getElementById('new-shoe-sale-price')?.value) || 0;
         const rental_price = Number(document.getElementById('new-shoe-rental-price')?.value) || 0;
@@ -12974,8 +13706,7 @@
         }
 
         try {
-          await electronApi.invoke('inventory:create-quantity-product', {
-            code: code || undefined,
+          await _invokeStrict('inventory:create-quantity-product', {
             name,
             category_type: 'SHOES',
             category_name: 'أحذية كلاسيك',
@@ -12987,7 +13718,7 @@
             warehouse_id,
             targetWarehouse: warehouse_id,
             variants: finalVariants.length > 0 ? finalVariants : undefined,
-            auto_units: document.getElementById('new-shoe-auto-units')?.checked === true
+            auto_units: window.currentAppMode !== 'SALE' && document.getElementById('new-shoe-auto-units')?.checked === true
           });
           AppToast.success('تمت إضافة صنف الحذاء ومقاساته بنجاح! 👞');
           AppModal.close();
@@ -13144,7 +13875,7 @@
     const whId = Number(document.getElementById(`pu-wh-${variantId}`)?.value) || null;
     if (qty <= 0) { AppToast.error('عدد الوحدات يجب أن يكون أكبر من صفر.'); return; }
     try {
-      const res = await electronApi.invoke('inventory:create-product-units', { variant_id: variantId, count: qty, warehouse_id: whId });
+      const res = await _invokeStrict('inventory:create-product-units', { variant_id: variantId, count: qty, warehouse_id: whId });
       const data = res?.data || res;
       AppToast.success(`تم توليد ${data?.count || qty} وحدة فردية بنجاح ✅`);
       window._notifyInventoryChanged?.();
@@ -13236,7 +13967,6 @@
                 <th>الصنف</th>
                 <th>المقاس</th>
                 <th>اللون</th>
-                <th>المخزن</th>
                 <th>سعر الإيجار</th>
                 <th>سعر البيع</th>
                 <th>الحالة الحالية</th>
@@ -13293,11 +14023,10 @@
 
         tbody.innerHTML = list.map(u => `
           <tr>
-            <td><code style="background: rgba(212,175,55,0.1); color: var(--color-gold-400); padding: 2px 6px; border-radius: 4px;">${u.unit_barcode}</code></td>
+            <td>${_codeCell(u.unit_barcode, 'background: rgba(212,175,55,0.1); color: var(--color-gold-400); padding: 2px 6px; border-radius: 4px;')}</td>
             <td><strong>${u.model_name}</strong></td>
             <td><span class="badge badge-info">${u.size_name || '—'}</span></td>
             <td>${u.color_name || '—'}</td>
-            <td>${u.warehouse_name || '—'}</td>
             <td>${window.UiUtils ? window.UiUtils.formatCurrency(u.rental_price || 0) : (u.rental_price || 0) + ' ج.م'}</td>
             <td>${window.UiUtils ? window.UiUtils.formatCurrency(u.sale_price || 0) : (u.sale_price || 0) + ' ج.م'}</td>
             <td>
@@ -13332,7 +14061,14 @@
 
   // --- Phase 6: Render Accessories Inventory (مخزون الإكسسوارات) ---
   async function renderAccessoriesPage() {
-    const res = await electronApi.invoke('inventory:get-quantity-products', { categoryType: 'ACCESSORIES' });
+    // Rental mode: accessories are tracked as models + individual units like suits
+    if (window.currentAppMode !== 'SALE') {
+      const cat = await _resolveCategoryByMatcher(c =>
+        ['ACCESSORIES', 'ACCESSORY', 'TIES'].includes(String(c.type || '').toUpperCase()) || ['ACCESSORIES', 'ACCESSORY', 'TIES'].includes(String(c.code || '').toUpperCase())
+      );
+      return renderRentalInventoryPage(_rentalCtxFromCategory(cat || { id: 13, name: 'إكسسوارات', type: 'ACCESSORIES', code: 'ACCESSORIES' }));
+    }
+    const res = await electronApi.invoke('inventory:get-quantity-products', { categoryType: 'ACCESSORIES', operationType: 'SALE' });
     const items = res.data || [];
 
     // Distinct subcategories for filter
@@ -13450,7 +14186,7 @@
 
       tbody.innerHTML = list.map(it => `
         <tr>
-          <td><code>${it.code}</code></td>
+          <td>${_codeCell(it.code)}</td>
           <td>
             <strong>${it.name}</strong>
             ${it.colors_summary ? `<div style="display: flex; flex-wrap: wrap; gap: 3px; margin-top: 3px;">${it.colors_summary.split(',').map(c => `<span class="badge" style="font-size: 10px; padding: 1px 6px; background: rgba(212,175,55,0.12); color: var(--color-gold-400); border: 1px solid rgba(212,175,55,0.3);">🎨 ${c.trim()}</span>`).join('')}</div>` : ''}
@@ -13478,7 +14214,7 @@
           <td>
             <div style="display: flex; gap: 6px; flex-wrap: wrap;">
               <button class="btn-primary-action" style="padding: 4px 8px; font-size: 11px;" onclick="window._openProductHistoryDrawer(${it.id}, '${it.code}', '${it.name.replace(/'/g, "\\'")}')">السجل</button>
-              <button class="btn-secondary" style="padding: 4px 8px; font-size: 11px;" onclick="window._openAccAdjustModal(${it.id}, '${it.name.replace(/'/g, "\\'")}')">تسوية (+/-)</button>
+              <button class="btn-secondary" style="padding: 4px 8px; font-size: 11px;" onclick="window._openAdjustProductQuantity(${it.id}, '${it.name.replace(/'/g, "\\'")}', 'ACCESSORIES')">🔢 تعديل الكمية</button>
               <button class="btn-secondary" style="padding: 4px 8px; font-size: 11px;" onclick="window._openEditQuantityProduct(${it.id}, '${it.name.replace(/'/g, "\\'")}', 'ACCESSORIES')">✏️ تعديل</button>
               <button class="btn-secondary" style="padding: 4px 8px; font-size: 11px; color: var(--color-danger);" onclick="window._deleteQuantityProduct(${it.id}, '${it.name.replace(/'/g, "\\'")}', 'ACCESSORIES')">🗑️ حذف</button>
             </div>
@@ -13496,7 +14232,9 @@
     document.getElementById('acc-sort')?.addEventListener('change', renderAccList);
 
     // Load individual units table for this section
-    window._loadUnitsTableSection('acc-units-section', items.map(i => i.id), '🏷️ الوحدات الفردية للإكسسوارات');
+    if (window.currentAppMode !== 'SALE') {
+      window._loadUnitsTableSection('acc-units-section', items.map(i => i.id), '🏷️ الوحدات الفردية للإكسسوارات');
+    }
 
     // Wire Add Accessory button (Dynamic Categories from Admin)
     document.getElementById('btn-add-accessory-product')?.addEventListener('click', async () => {
@@ -13553,11 +14291,7 @@
               </select>
             </div>
           </div>
-          <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px;">
-            <div class="form-group">
-              <label class="form-label">كود الصنف (مثال: ACC-001)</label>
-              <input type="text" id="new-acc-code" class="form-control" placeholder="الكود (اختياري)...">
-            </div>
+          <div style="display: grid; grid-template-columns: 1fr; gap: 12px;">
             <div class="form-group">
               <label class="form-label">اسم الإكسسوار</label>
               <input type="text" id="new-acc-name" class="form-control" placeholder="مثال: قميص أبيض كلاسيك أو ربطة عنق">
@@ -13636,10 +14370,11 @@
             <label class="form-label">حد إعادة الطلب (تنبيه قرب النفاد)</label>
             <input type="number" id="new-acc-reorder" class="form-control" value="5" min="0">
           </div>
+          ${window.currentAppMode !== 'SALE' ? `
           <div class="form-group" style="display: flex; align-items: center; gap: 8px; background: rgba(212,175,55,0.06); border: 1px solid rgba(212,175,55,0.25); border-radius: 6px; padding: 8px 12px;">
             <input type="checkbox" id="new-acc-auto-units" checked style="width: 16px; height: 16px; accent-color: var(--color-gold-400);">
             <label for="new-acc-auto-units" style="margin: 0; font-size: 12px; cursor: pointer;">🧩 تتبع كل قطعة كوحدة فردية (باركود + حالة + سجل حركات — للإيجار والبيع مثل البدل)</label>
-          </div>
+          </div>` : ''}
         `,
         footerHtml: `
           <button class="btn-secondary" onclick="AppModal.close()">إلغاء</button>
@@ -13781,7 +14516,6 @@
         const category_id = selectedCatOpt?.getAttribute('data-id') ? Number(selectedCatOpt.getAttribute('data-id')) : mainAccCat.id;
         const category_type = selectedCatOpt?.getAttribute('data-code') || mainAccCat.code || 'ACCESSORIES';
 
-        const code = document.getElementById('new-acc-code')?.value?.trim();
         const name = document.getElementById('new-acc-name')?.value?.trim();
         const warehouse_id = Number(document.getElementById('new-acc-wh')?.value) || 1;
 
@@ -13836,8 +14570,7 @@
         }
 
         try {
-          await electronApi.invoke('inventory:create-quantity-product', {
-            code: code || undefined,
+          await _invokeStrict('inventory:create-quantity-product', {
             name,
             category_id,
             category_type,
@@ -13850,7 +14583,7 @@
             warehouse_id,
             targetWarehouse: warehouse_id,
             variants: finalVariants.length > 0 ? finalVariants : undefined,
-            auto_units: document.getElementById('new-acc-auto-units')?.checked === true
+            auto_units: window.currentAppMode !== 'SALE' && document.getElementById('new-acc-auto-units')?.checked === true
           });
           AppToast.success('تمت إضافة الإكسسوار ومقاساته بنجاح! 🎀');
           AppModal.close();
@@ -13948,12 +14681,17 @@
     const catId = catObj?.id;
     const icon = getCategoryIcon(catCode, catName, catObj?.type);
 
+    // Rental categories use the model + individual-units inventory page (like suits)
+    if (catObj && catObj.operation_type !== 'SALE' && window.currentAppMode !== 'SALE') {
+      return renderRentalInventoryPage(_rentalCtxFromCategory(catObj));
+    }
+
     // 2. Fetch products and warehouses for this category
     let items = [];
     let warehouses = [];
     try {
       const [res, whRes] = await Promise.all([
-        electronApi.invoke('inventory:get-quantity-products', { categoryType: catCode, categoryId: catId, code: catCode }),
+        electronApi.invoke('inventory:get-quantity-products', { categoryType: catCode, categoryId: catId, code: catCode, operationType: window.currentAppMode === 'SALE' ? 'SALE' : 'RENTAL' }),
         electronApi.invoke('admin:get-warehouses')
       ]);
       items = res?.data || [];
@@ -14051,7 +14789,6 @@
               <th>كود الصنف</th>
               <th>اسم الصنف</th>
               <th>${isSaleCategory ? 'المقاس / النوع' : 'المقاس'}</th>
-              <th>المخزن / الأرصدة</th>
               <th>الرصيد الإجمالي</th>
               <th>${isSaleCategory ? 'نوع الكمية' : 'المحجوز'}</th>
               <th>${isSaleCategory ? 'المتاح للبيع' : 'المتاح للبيع/الإيجار'}</th>
@@ -14121,7 +14858,7 @@
 
       tbody.innerHTML = list.map(it => `
         <tr>
-          <td><code>${it.code}</code></td>
+          <td>${_codeCell(it.code)}</td>
           <td>
             <strong>${it.name}</strong>
             ${isSaleCategory ? `<span class="badge badge-mode-sale" style="margin-right: 4px; font-size: 10px;">🛍️ بيع</span>` : ''}
@@ -14133,13 +14870,6 @@
                 ${it.sizes_detail.split(' | ').map(sz => `<span class="badge badge-info" style="font-size: 10px; padding: 2px 5px;">${sz}</span>`).join('')}
               </div>
             ` : `<span class="badge badge-info" style="font-size: 11px;">${it.sizes_summary || it.size_name || 'عام / موحد'}</span>`}
-          </td>
-          <td>
-            ${it.warehouses_detail ? `
-              <div style="display: flex; flex-direction: column; gap: 2px;">
-                ${it.warehouses_detail.split(' | ').map(w => `<span class="badge" style="font-size: 10px; padding: 2px 6px; background: rgba(255,255,255,0.05);">${w}</span>`).join('')}
-              </div>
-            ` : `<span style="font-size: 11px; color: var(--text-secondary);">${it.warehouse_name || 'المخزن الرئيسي'}</span>`}
           </td>
           <td>${it.total_quantity} ${unitMap[it.unit_type] || it.unit_type || 'قطعة'}</td>
           ${isSaleCategory ? `<td><span class="badge badge-info">${unitMap[it.unit_type] || it.unit_type || 'قطعة'}</span></td>` : `<td>${it.reserved_quantity || 0} قطعة</td>`}
@@ -14157,7 +14887,7 @@
           <td>
             <div style="display: flex; gap: 6px; flex-wrap: wrap;">
               <button class="btn-primary-action" style="padding: 4px 8px; font-size: 11px;" onclick="window._openProductHistoryDrawer(${it.id}, '${it.code}', '${it.name.replace(/'/g, "\\'")}')">السجل</button>
-              <button class="btn-secondary" style="padding: 4px 8px; font-size: 11px;" onclick="window._openDynAdjustModal(${it.id}, '${it.name.replace(/'/g, "\\'")}', '${catCode}')">تسوية (+/-)</button>
+              <button class="btn-secondary" style="padding: 4px 8px; font-size: 11px;" onclick="window._openAdjustProductQuantity(${it.id}, '${it.name.replace(/'/g, "\\'")}', '${catCode}')">🔢 تعديل الكمية</button>
               <button class="btn-secondary" style="padding: 4px 8px; font-size: 11px;" onclick="window._openEditQuantityProduct(${it.id}, '${it.name.replace(/'/g, "\\'")}', '${catCode}')">✏️ تعديل</button>
               <button class="btn-secondary" style="padding: 4px 8px; font-size: 11px; color: var(--color-danger);" onclick="window._deleteQuantityProduct(${it.id}, '${it.name.replace(/'/g, "\\'")}', '${catCode}')">🗑️ حذف</button>
             </div>
@@ -14174,8 +14904,10 @@
     document.getElementById('dyn-status-filter')?.addEventListener('change', renderDynList);
     document.getElementById('dyn-sort')?.addEventListener('change', renderDynList);
 
-    // Load individual units table for this section
-    window._loadUnitsTableSection('dyn-units-section', items.map(i => i.id), `🏷️ الوحدات الفردية — ${catName}`);
+    // Load individual units table for this section (rental sections only — sale sections have no unit tracking)
+    if (!isSaleCategory) {
+      window._loadUnitsTableSection('dyn-units-section', items.map(i => i.id), `🏷️ الوحدات الفردية — ${catName}`);
+    }
 
     // Hook Add Dynamic Product
     document.getElementById('btn-add-dynamic-product')?.addEventListener('click', async () => {
@@ -14193,8 +14925,6 @@
         colorsList = (colRes?.data || (Array.isArray(colRes) ? colRes : [])).filter(c => c.is_active !== 0);
       } catch (e) { }
 
-      const suggestedCode = `${catCode.slice(0, 4).toUpperCase()}-${String(items.length + 1).padStart(3, '0')}`;
-
       // Load custom units if any
       let customUnitOptions = '';
       try {
@@ -14211,11 +14941,7 @@
       window.AppModal.open({
         title: isSaleCategory ? `➕ إضافة منتج بيع جديد في قسم [${catName}]` : `➕ إضافة صنف جديد في قسم [${catName}] بالمقاسات`,
         contentHtml: `
-          <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px;">
-            <div class="form-group">
-              <label class="form-label">كود الصنف</label>
-              <input type="text" id="dyn-prod-code" class="form-control" value="${suggestedCode}" placeholder="كود الصنف...">
-            </div>
+          <div style="display: grid; grid-template-columns: 1fr; gap: 12px;">
             <div class="form-group">
               <label class="form-label">المخزن / الفرع المستهدف</label>
               <select id="dyn-prod-wh" class="form-control">
@@ -14376,10 +15102,11 @@
             <label class="form-label">حد إعادة الطلب (تنبيه قرب النفاد)</label>
             <input type="number" id="dyn-prod-reorder" class="form-control" value="2" min="0">
           </div>
+          ${!isSaleCategory ? `
           <div class="form-group" style="display: flex; align-items: center; gap: 8px; background: rgba(212,175,55,0.06); border: 1px solid rgba(212,175,55,0.25); border-radius: 6px; padding: 8px 12px;">
             <input type="checkbox" id="dyn-prod-auto-units" checked style="width: 16px; height: 16px; accent-color: var(--color-gold-400);">
             <label for="dyn-prod-auto-units" style="margin: 0; font-size: 12px; cursor: pointer;">🧩 تتبع كل قطعة كوحدة فردية (باركود + حالة + سجل حركات — للإيجار والبيع مثل البدل)</label>
-          </div>
+          </div>` : ''}
         `,
         footerHtml: `
           <button class="btn-secondary" onclick="AppModal.close()">إلغاء</button>
@@ -14546,7 +15273,6 @@
       });
 
       window._saveDynamicProduct = async () => {
-        const code = document.getElementById('dyn-prod-code')?.value?.trim();
         const name = document.getElementById('dyn-prod-name')?.value?.trim();
         let sale_price = Number(document.getElementById('dyn-prod-sale-price')?.value) || 0;
         const rental_price = isSaleCategory ? 0 : (Number(document.getElementById('dyn-prod-rental-price')?.value) || 0);
@@ -14637,8 +15363,7 @@
         }
 
         try {
-          await electronApi.invoke('inventory:create-quantity-product', {
-            code: code || undefined,
+          await _invokeStrict('inventory:create-quantity-product', {
             name,
             category_id: catId || undefined,
             category_type: catCode,
@@ -14653,7 +15378,7 @@
             operation_type,
             unit_type,
             variants: finalVariants.length > 0 ? finalVariants : undefined,
-            auto_units: unit_type === 'PIECE' && document.getElementById('dyn-prod-auto-units')?.checked === true
+            auto_units: !isSaleCategory && unit_type === 'PIECE' && document.getElementById('dyn-prod-auto-units')?.checked === true
           });
           AppToast.success(`تمت إضافة الصنف بنجاح في قسم [${catName}]! 📦`);
           AppModal.close();
@@ -15384,7 +16109,7 @@
         }
 
         try {
-          await electronApi.invoke('customers:create', { name, phone, address });
+          await _invokeStrict('customers:create', { name, phone, address });
           AppToast.success('تمت إضافة العميل بنجاح! 👤');
           AppModal.close();
           renderCustomersPage();
@@ -15770,9 +16495,10 @@
           if (existingPhones.has(cleanPhone)) { existing++; continue; }
 
           try {
-            const cres = await electronApi.invoke('customers:create', { name, phone, address, shoe_size: shoe });
-            existingPhones.add(normPhone(cres?.phone || phone));
-            if (cres?.is_existing) existing++; else created++;
+            const cres = await _invokeStrict('customers:create', { name, phone, address, shoe_size: shoe });
+            const cdata = cres?.data || cres || {};
+            existingPhones.add(normPhone(cdata.phone || phone));
+            if (cdata.is_existing) existing++; else created++;
           } catch (err) {
             if (errors.length < 10) errors.push(`صف ${i + 2}: ${name} — ${err.message || err}`);
           }
@@ -16403,7 +17129,7 @@
           return;
         }
         try {
-          const res = await electronApi.invoke('customers:create', { name, phone });
+          const res = await _invokeStrict('customers:create', { name, phone });
           const newId = res?.data?.id || res?.id;
           const newCust = { id: newId, name, phone };
           customersList.push(newCust);
@@ -17786,10 +18512,26 @@
         </div>
       ` : `
         <div style="max-height: 520px; overflow-y: auto; border: 1px solid var(--border-color); border-radius: 6px;">
-          <table class="app-table" style="margin: 0;">
+          <style>
+            #tx-table th, #tx-table td { padding: 6px 8px !important; }
+            #tx-table td { overflow: hidden; }
+          </style>
+          <table class="app-table" id="tx-table" style="margin: 0; table-layout: fixed; width: 100%;">
+            <colgroup>
+              <col style="width: 42px;">
+              <col style="width: 72px;">
+              <col style="width: 142px;">
+              <col style="width: 145px;">
+              <col>
+              <col style="width: 135px;">
+              <col style="width: 108px;">
+              <col style="width: 92px;">
+              <col style="width: 118px;">
+              <col style="width: 68px;">
+            </colgroup>
             <thead>
               <tr>
-                <th style="width: 45px;">#</th>
+                <th>#</th>
                 <th>النوع</th>
                 <th>الجلسة</th>
                 <th>طريقة الدفع</th>
@@ -17798,7 +18540,7 @@
                 <th>العقد / الفاتورة</th>
                 <th>المبلغ</th>
                 <th>التاريخ والوقت</th>
-                <th style="width: 70px; text-align: center;">التفاصيل</th>
+                <th style="text-align: center;">التفاصيل</th>
               </tr>
             </thead>
             <tbody id="session-transactions-body">
@@ -17815,14 +18557,25 @@
                   <tr class="clickable-tx-row" data-index="${idx}" style="cursor: pointer; transition: background 0.15s ease;" title="انقر لعرض تفاصيل الحركة والملاحظات كاملة 🔍">
                     <td><span style="font-weight: 700; color: var(--text-secondary);">${t.id}</span></td>
                     <td><span class="badge ${badgeClass}">${isIncome ? 'وارد 📥' : 'صادر 📤'}</span></td>
-                    <td><span class="badge ${t.session_status === 'OPEN' ? 'badge-success' : 'badge-secondary'}" style="font-size: 10px;">${t.session_code || 'عامة'}</span></td>
-                    <td><span class="badge" style="background: rgba(255,255,255,0.06); font-size: 11px; border: 1px solid var(--border-color);">${t.payment_method_label || catNames[t.payment_method] || '💵 كاش'}</span></td>
+                    <td>
+                      <div style="display: flex; align-items: center; gap: 3px;">
+                        <span class="badge ${t.session_status === 'OPEN' ? 'badge-success' : 'badge-secondary'}" style="font-size: 10px; max-width: 95px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;" title="${t.session_code || ''}">${t.session_code || 'عامة'}</span>
+                        ${t.session_code ? `<button type="button" class="btn-secondary btn-copy-ref" data-ref="${String(t.session_code).replace(/&/g, '&amp;').replace(/"/g, '&quot;')}" style="font-size: 10px; padding: 1px 4px; flex-shrink: 0;" title="نسخ رمز الجلسة">📋</button>` : ''}
+                      </div>
+                      ${t.cash_session_id ? `<span style="display: block; font-size: 10px; color: var(--text-secondary); margin-top: 2px;" dir="ltr">#${t.cash_session_id}</span>` : ''}
+                    </td>
+                    <td><span class="badge" style="background: rgba(255,255,255,0.06); font-size: 10px; border: 1px solid var(--border-color); white-space: normal; line-height: 1.35; text-align: center;">${t.payment_method_label || catNames[t.payment_method] || '💵 كاش'}</span></td>
                     <td>${opBadge} <strong>${catNames[t.category] || t.category}</strong> <span style="font-size: 11px; color: var(--text-secondary); display: block;">${t.notes || ''}</span></td>
                     <td>
                       <strong>${t.customer_name || '-'}</strong>
                       ${t.customer_phone ? `<span style="display: block; font-size: 11px; color: var(--text-secondary);" dir="ltr">${t.customer_phone}</span>` : ''}
                     </td>
-                    <td><span class="badge badge-info" style="font-size: 11px;">${t.reference_number || '-'}</span></td>
+                    <td>
+                      <div style="display: flex; align-items: center; gap: 3px;">
+                        <span class="badge badge-info" style="font-size: 10px; max-width: 68px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;" title="${String(t.reference_number || '-').replace(/&/g, '&amp;').replace(/"/g, '&quot;')}">${t.reference_number || '-'}</span>
+                        <button type="button" class="btn-secondary btn-copy-ref" data-ref="${String(t.reference_number || '').replace(/&/g, '&amp;').replace(/"/g, '&quot;')}" style="font-size: 10px; padding: 1px 4px; flex-shrink: 0;" title="نسخ رقم الفاتورة / العقد">📋</button>
+                      </div>
+                    </td>
                     <td style="font-weight: 800; color: ${color}; direction: ltr; text-align: right; font-size: 13px;">${sign}${fmt(t.amount)}</td>
                     <td style="font-size: 11px; color: var(--text-secondary); white-space: nowrap;">${window.UiUtils ? window.UiUtils.formatDate(t.created_at, true) : t.created_at}</td>
                     <td style="text-align: center;">
@@ -17858,6 +18611,19 @@
         if (idx !== null && window._sessionTransactionsList && window._sessionTransactionsList[idx]) {
           window._openTransactionDetailModal(window._sessionTransactionsList[idx]);
         }
+      });
+    });
+
+    // نسخ رقم الفاتورة / العقد
+    container.querySelectorAll('.btn-copy-ref').forEach(btn => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const txt = btn.getAttribute('data-ref') || '';
+        if (!txt) return;
+        const done = () => { if (window.AppToast) window.AppToast.success('تم نسخ الرقم بنجاح 📋', 1800); };
+        if (navigator.clipboard?.writeText) {
+          navigator.clipboard.writeText(txt).then(done).catch(done);
+        } else { done(); }
       });
     });
   }
@@ -19740,9 +20506,19 @@
                     const dName = d === 0 ? 'اليوم' : (d === 1 ? 'غداً' : dt.toLocaleDateString('ar-EG', { weekday: 'short' }));
                     const dNum = `${dt.getDate()}/${dt.getMonth() + 1}`;
                     const count = bookings.filter(b => (b.status === 'PREPARED' || b.status === 'CONFIRMED') && b.pickup_date === iso).length;
+                    const isToday = d === 0;
+                    const isActive = currentDeliveryDateFilter === iso;
+                    // الأخضر = اليوم الحالي دائماً | الذهبي = اليوم المفتوح/المحدد (حلقة ذهبية حول الأخضر لو الاتنين)
+                    const isBoth = isToday && isActive;
+                    const dayBorder = isToday ? '#10B981' : (isActive ? '#D4AF37' : 'var(--border-color)');
+                    const dayBg = isToday ? 'rgba(16,185,129,0.12)' : (isActive ? 'rgba(212,175,55,0.16)' : 'rgba(255,255,255,0.03)');
+                    const dayNameColor = isToday ? '#10B981' : (isActive ? '#D4AF37' : 'var(--text-primary)');
+                    const dayShadow = isBoth
+                      ? '0 0 0 2px rgba(212,175,55,0.65), 0 0 10px rgba(16,185,129,0.3)'
+                      : (isToday ? '0 0 8px rgba(16,185,129,0.25)' : (isActive ? '0 0 10px rgba(212,175,55,0.3)' : 'none'));
                     days.push(`
-                      <button type="button" class="btn-cal-day ${currentDeliveryDateFilter === iso ? 'active-cal-day' : ''}" data-date="${iso}" style="flex: 1; min-width: 58px; padding: 5px 3px; text-align: center; border-radius: 6px; border: 1px solid ${currentDeliveryDateFilter === iso ? '#10B981' : 'var(--border-color)'}; background: ${currentDeliveryDateFilter === iso ? 'rgba(16,185,129,0.2)' : 'rgba(255,255,255,0.03)'}; cursor: pointer; transition: all 0.15s ease;">
-                        <div style="font-size: 11px; font-weight: 700; color: ${currentDeliveryDateFilter === iso ? '#10B981' : 'var(--text-primary)'};">${dName}</div>
+                      <button type="button" class="btn-cal-day ${isActive && !isToday ? 'active-cal-day' : ''}" data-date="${iso}" style="flex: 1; min-width: 58px; padding: 5px 3px; text-align: center; border-radius: 6px; border: 1px solid ${dayBorder}; background: ${dayBg}; cursor: pointer; transition: all 0.15s ease; box-shadow: ${dayShadow};">
+                        <div style="font-size: 11px; font-weight: 700; color: ${dayNameColor};">${dName}${isToday ? ' ●' : ''}</div>
                         <div style="font-size: 9px; color: var(--text-muted);">${dNum}</div>
                         <div style="margin-top: 3px;">
                           <span class="badge ${count > 0 ? 'badge-success' : 'badge-secondary'}" style="font-size: 9px; padding: 1px 5px; font-weight: 800;">${count} مهام</span>
@@ -19902,14 +20678,6 @@
                     ${b.customer_phone ? `<a href="tel:${b.customer_phone}" class="btn-secondary" style="padding: 1px 6px; font-size: 10px; text-decoration: none;">اتصال</a>` : ''}
                   </div>
                 </div>
-                <div style="flex: 1; min-width: 170px;">
-                  <div style="font-size: 12px; font-weight: 700; color: var(--text-primary); margin-bottom: 2px;">👔 ${b.items_summary || 'بدلة فاخرة'}</div>
-                  <div style="font-size: 11px; color: var(--text-muted); display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
-                    <span>عقد <strong style="color: var(--color-gold-400);">#${b.booking_number}</strong></span>
-                    <span>📅 الاستلام: <strong style="color: var(--color-success);">${b.pickup_date}</strong></span>
-                    ${statusBadge(b.status)}
-                  </div>
-                </div>
               </div>
 
               <!-- Main Action & Toggle Details Button -->
@@ -19925,6 +20693,12 @@
 
             <!-- Collapsible Details Drawer -->
             <div id="task-details-del-${b.id}" style="display: none; margin-top: 10px; padding-top: 10px; border-top: 1px dashed var(--border-color);">
+              <div style="font-size: 12px; font-weight: 700; color: var(--text-primary); margin-bottom: 6px;">👔 ${b.items_summary || 'بدلة فاخرة'}</div>
+              <div style="font-size: 11px; color: var(--text-muted); display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 10px;">
+                <span>عقد <strong style="color: var(--color-gold-400);">#${b.booking_number}</strong></span>
+                <span>📅 الاستلام: <strong style="color: var(--color-success);">${b.pickup_date}</strong></span>
+                ${statusBadge(b.status)}
+              </div>
               <div style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; margin-bottom: 10px; font-size: 12px; background: var(--bg-card-hover); padding: 8px 10px; border-radius: 6px;">
                 <div>الإجمالي: <strong>${b.final_amount} ج.م</strong></div>
                 <div>المسدد: <strong style="color: var(--color-success);">${b.paid_amount} ج.م</strong></div>
@@ -20022,14 +20796,6 @@
                     ${b.customer_phone ? `<a href="tel:${b.customer_phone}" class="btn-secondary" style="padding: 1px 6px; font-size: 10px; text-decoration: none;">اتصال</a>` : ''}
                   </div>
                 </div>
-                <div style="flex: 1; min-width: 170px;">
-                  <div style="font-size: 12px; font-weight: 700; color: var(--text-primary); margin-bottom: 2px;">👔 ${b.items_summary || 'بدلة فاخرة'}</div>
-                  <div style="font-size: 11px; color: var(--text-muted); display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
-                    <span>عقد <strong style="color: var(--color-gold-400);">#${b.booking_number}</strong></span>
-                    <span>🔄 موعد الإرجاع: <strong style="color: ${isOverdue ? 'var(--color-danger)' : 'var(--color-warning)'};">${b.return_due_date}</strong></span>
-                    ${isOverdue ? '<span class="badge badge-danger" style="font-size: 10px; font-weight: 700;">⚠️ متأخرة</span>' : '<span class="badge badge-warning" style="font-size: 10px;">مستحق اليوم</span>'}
-                  </div>
-                </div>
               </div>
 
               <!-- Main Action & Toggle Details Button -->
@@ -20045,6 +20811,12 @@
 
             <!-- Collapsible Details Drawer -->
             <div id="task-details-ret-${b.id}" style="display: none; margin-top: 10px; padding-top: 10px; border-top: 1px dashed var(--border-color);">
+              <div style="font-size: 12px; font-weight: 700; color: var(--text-primary); margin-bottom: 6px;">👔 ${b.items_summary || 'بدلة فاخرة'}</div>
+              <div style="font-size: 11px; color: var(--text-muted); display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 10px;">
+                <span>عقد <strong style="color: var(--color-gold-400);">#${b.booking_number}</strong></span>
+                <span>🔄 موعد الإرجاع: <strong style="color: ${isOverdue ? 'var(--color-danger)' : 'var(--color-warning)'};">${b.return_due_date}</strong></span>
+                ${isOverdue ? '<span class="badge badge-danger" style="font-size: 10px; font-weight: 700;">⚠️ متأخرة</span>' : '<span class="badge badge-warning" style="font-size: 10px;">مستحق اليوم</span>'}
+              </div>
               <div style="margin-bottom: 10px; padding: 8px 10px; background: ${hasRemaining ? 'rgba(239, 68, 68, 0.12)' : 'rgba(16, 185, 129, 0.12)'}; border-radius: 6px; border: 1px solid ${hasRemaining ? 'rgba(239, 68, 68, 0.35)' : 'rgba(16, 185, 129, 0.35)'};">
                 <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 6px;">
                   <div style="font-size: 12px;">
@@ -20102,13 +20874,22 @@
     };
 
     // Helper to sync Week Calendar Day buttons styling
+    // الأخضر = اليوم الحالي فقط | الذهبي = اليوم المفتوح/المحدد
     const syncCalendarButtons = (selectedDate) => {
+      const todayIso = toLocalDateStr(new Date());
       document.querySelectorAll('#delivery-week-calendar .btn-cal-day').forEach(b => {
-        const isSel = b.getAttribute('data-date') === selectedDate;
-        b.style.borderColor = isSel ? '#10B981' : 'var(--border-color)';
-        b.style.background = isSel ? 'rgba(16,185,129,0.2)' : 'rgba(255,255,255,0.03)';
+        const iso = b.getAttribute('data-date');
+        const isSel = iso === selectedDate;
+        const isToday = iso === todayIso;
+        const isBoth = isToday && isSel;
+        b.classList.toggle('active-cal-day', isSel && !isToday);
+        b.style.borderColor = isToday ? '#10B981' : (isSel ? '#D4AF37' : 'var(--border-color)');
+        b.style.background = isToday ? 'rgba(16,185,129,0.12)' : (isSel ? 'rgba(212,175,55,0.16)' : 'rgba(255,255,255,0.03)');
+        b.style.boxShadow = isBoth
+          ? '0 0 0 2px rgba(212,175,55,0.65), 0 0 10px rgba(16,185,129,0.3)'
+          : (isToday ? '0 0 8px rgba(16,185,129,0.25)' : (isSel ? '0 0 10px rgba(212,175,55,0.3)' : 'none'));
         const tDiv = b.querySelector('div:first-child');
-        if (tDiv) tDiv.style.color = isSel ? '#10B981' : 'var(--text-primary)';
+        if (tDiv) tDiv.style.color = isToday ? '#10B981' : (isSel ? '#D4AF37' : 'var(--text-primary)');
       });
     };
 
@@ -21564,6 +22345,9 @@
 
     // 2. Build dynamic inventory categories in sidebar
     await buildDynamicInventoryNav();
+
+    // 2.5. Sidebar update indicator (فحص GitHub تلقائي — لا يظهر إلا عند وجود إصدار جديد)
+    initSidebarUpdateChecker();
 
     // 3. Check initial hash and navigate
     const hash = window.location.hash.replace('#', '');

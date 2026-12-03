@@ -13,6 +13,7 @@ class WhatsappDirectService {
     this.isReady = false;
     this.pollInterval = null;
     this.onReadyCallback = null; // callback عند اكتمال الربط
+    this.defaultBatchSendDelayMs = 120000; // افتراضي: دقيقتان بين الرسائل في الإرسال الجماعي (قابل للتعديل من إعدادات الإشعارات)
   }
 
   /**
@@ -92,6 +93,8 @@ class WhatsappDirectService {
           if (!this.isReady) {
             this.isReady = true;
             logger.info('WhatsApp Web paired and ready! Hiding window automatically.');
+            // إعادة إرسال تلقائية للرسائل الفاشلة عند استعادة الاتصال
+            this._autoRetryFailed().catch(e => logger.warn(`Auto-retry failed logs error: ${e.message}`));
             if (typeof this.onReadyCallback === 'function') {
               try {
                 this.onReadyCallback();
@@ -167,16 +170,21 @@ class WhatsappDirectService {
   openPairingWindow() {
     const win = this.getOrCreateWindow();
     if (win && !win.isDestroyed()) {
-      // إعادة تحميل الصفحة لضمان ظهور QR code
-      win.loadURL('https://web.whatsapp.com').then(() => {
-        // انتظار قصير ثم إظهار النافذة
-        setTimeout(() => {
-          win.show();
-          win.focus();
-          win.maximize();
-          logger.info('WhatsApp pairing window opened and maximized for QR code scanning.');
-        }, 1000);
-      });
+      // إظهار النافذة فوراً قبل أي تحميل — يمنع الإحساس بالتعليق
+      try {
+        if (!win.isVisible()) win.show();
+        win.focus();
+        if (!win.isMaximized()) win.maximize();
+      } catch (_) {}
+
+      // إعادة التحميل فقط لو النافذة مش على صفحة واتساب ويب بالفعل
+      const currentUrl = (win.webContents.getURL && win.webContents.getURL()) || '';
+      if (!currentUrl.includes('web.whatsapp.com')) {
+        win.loadURL('https://web.whatsapp.com').catch(err => {
+          logger.warn(`WhatsApp pairing loadURL failed: ${err.message}`);
+        });
+      }
+      logger.info('WhatsApp pairing window opened for QR code scanning.');
       return { success: true };
     }
     return { success: false, error: 'تعذر فتح نافذة واتساب.' };
@@ -255,7 +263,9 @@ class WhatsappDirectService {
     // التحقق من حالة الجاهزية وتسجيل الدخول
     const status = await this.getStatus();
     if (!status.isReady) {
-      throw new Error('واتساب غير متصل على هذا الجهاز. يرجى مسح باركود الربط أولاً من زر (ربط واتساب) بالأعلى.');
+      const notReadyErr = new Error('واتساب غير متصل على هذا الجهاز. يرجى مسح باركود الربط أولاً من زر (ربط واتساب) بالأعلى.');
+      this._logSendAttempt({ phone: cleanPhone, message, customerId, sentStatus: 'FAILED', errorMessage: notReadyErr.message });
+      throw notReadyErr;
     }
 
     // منع التكرار: منع إرسال نفس الرسالة لنفس الرقم خلال 5 ثوانٍ
@@ -436,27 +446,173 @@ class WhatsappDirectService {
 
       logger.info(`WhatsApp message successfully sent to +${cleanPhone}!`);
 
-      // تسجيل العملية في جدول الإشعارات
-      try {
-        this.dbConn.run(`
-          INSERT INTO notification_logs (customer_id, channel, phone, message_template, sent_status, created_at)
-          VALUES (?, 'WHATSAPP', ?, ?, 'SENT', datetime('now', 'localtime'))
-        `, [customerId, cleanPhone, message.slice(0, 500)]);
-      } catch (logErr) {
-        logger.warn(`Could not log notification record: ${logErr.message}`);
-      }
+      // تسجيل العملية في سجل رسائل الواتساب + مركز الإشعارات
+      this._logSendAttempt({ phone: cleanPhone, message, customerId, sentStatus: 'SENT' });
 
       return {
         success: true,
         phone: cleanPhone,
         timestamp: toLocalDateTime()
       };
+    } catch (sendErr) {
+      this._logSendAttempt({ phone: cleanPhone, message, customerId, sentStatus: 'FAILED', errorMessage: sendErr.message });
+      throw sendErr;
     } finally {
       this.isSending = false;
       // معالجة الرسالة التالية في الطابور إن وجدت
       if (this.sendQueue.length > 0) {
         const next = this.sendQueue.shift();
         this.sendMessage(next).then(next.resolve).catch(next.reject);
+      }
+    }
+  }
+
+  /**
+   * تسجيل محاولة إرسال واتساب في notification_logs + إشعار في مركز الإشعارات
+   */
+  _logSendAttempt({ phone, message, customerId = null, sentStatus = 'SENT', errorMessage = null }) {
+    try {
+      const db = this.dbConn.getDb();
+      const safeMsg = String(message || '').slice(0, 2000);
+      // دمج المحاولات المتكررة لنفس الرسالة (نفس الهاتف + نفس النص) في سجل واحد محدث —
+      // يمنع تراكم سجلات الفشل المتطابقة من التنبيهات التلقائية الدورية
+      const existing = db.prepare(`
+        SELECT id FROM notification_logs
+        WHERE channel = 'WHATSAPP' AND phone = ? AND message_template = ?
+        ORDER BY id DESC LIMIT 1
+      `).get(phone, safeMsg);
+      if (existing) {
+        db.prepare(`
+          UPDATE notification_logs
+          SET sent_status = ?, error_message = ?, created_at = datetime('now', 'localtime')
+          WHERE id = ?
+        `).run(sentStatus, errorMessage || null, existing.id);
+      } else {
+        db.prepare(`
+          INSERT INTO notification_logs (customer_id, channel, phone, message_template, sent_status, error_message, created_at)
+          VALUES (?, 'WHATSAPP', ?, ?, ?, ?, datetime('now', 'localtime'))
+        `).run(customerId || null, phone, safeMsg, sentStatus, errorMessage || null);
+      }
+      // ملاحظة: سجل الواتساب يُعرض في قائمة الواتساب المخصصة فقط — لا إشعارات في مركز الإشعارات
+    } catch (logErr) {
+      logger.warn(`Could not log WhatsApp send attempt: ${logErr.message}`);
+    }
+  }
+
+  /**
+   * سجل رسائل الواتساب (مرسلة / فاشلة / روابط مولدة) لعرضها في قائمة الواتساب
+   */
+  getLogs({ limit = 100 } = {}) {
+    return this.dbConn.all(`
+      SELECT nl.id, nl.customer_id, nl.phone, nl.message_template, nl.sent_status, nl.error_message, nl.created_at,
+             c.name AS customer_name, c.phone AS customer_phone_db
+      FROM notification_logs nl
+      LEFT JOIN customers c ON nl.customer_id = c.id
+      WHERE nl.channel = 'WHATSAPP' AND COALESCE(nl.is_hidden, 0) = 0
+      ORDER BY nl.created_at DESC, nl.id DESC
+      LIMIT ?
+    `, [Math.min(Number(limit) || 100, 500)]);
+  }
+
+  deleteLog(logId) {
+    if (!logId) throw new Error('معرف السجل مطلوب.');
+    // حذف نهائي من الواجهة: إخفاء السجل نهائياً — لا يُحذف من القاعدة حتى لا تعود المحاولات الجديدة لإظهاره
+    this.dbConn.run(`UPDATE notification_logs SET is_hidden = 1 WHERE id = ? AND channel = 'WHATSAPP'`, [logId]);
+    return { success: true, logId };
+  }
+
+  clearLogs() {
+    this.dbConn.run(`UPDATE notification_logs SET is_hidden = 1 WHERE channel = 'WHATSAPP' AND COALESCE(is_hidden, 0) = 0`);
+    return { success: true };
+  }
+
+  /**
+   * إعادة إرسال رسالة فاشلة من السجل
+   */
+  async resendLog(logId) {
+    const log = this.dbConn.get(`
+      SELECT id, customer_id, phone, message_template, sent_status
+      FROM notification_logs WHERE id = ? AND channel = 'WHATSAPP'
+    `, [logId]);
+    if (!log) throw new Error('سجل الرسالة غير موجود.');
+    if (!log.message_template) throw new Error('نص الرسالة غير محفوظ في السجل — لا يمكن إعادة الإرسال.');
+    // تجاوز قفل منع التكرار (5 ثوانٍ) حتى لا تُحظر إعادة الإرسال المباشرة بعد فشل
+    try {
+      const clean = this.normalizePhone(log.phone);
+      if (this._lastSentMap) this._lastSentMap.delete(`${clean}:${String(log.message_template).trim()}`);
+    } catch (_) {}
+    return this.sendMessage({
+      phone: log.phone,
+      message: log.message_template,
+      customerId: log.customer_id
+    });
+  }
+
+  /**
+   * الفاصل الزمني بين الرسائل في الإرسال الجماعي — يُقرأ من الإعدادات (whatsapp_batch_delay_seconds)
+   */
+  _getBatchDelayMs() {
+    try {
+      const row = this.dbConn.get("SELECT value FROM settings WHERE key = 'whatsapp_batch_delay_seconds'");
+      const secs = parseInt(row?.value, 10);
+      if (Number.isFinite(secs) && secs >= 1) return Math.min(secs, 3600) * 1000;
+    } catch (e) { /* ignore */ }
+    return this.defaultBatchSendDelayMs;
+  }
+
+  /**
+   * إعادة إرسال كل الرسائل الفاشلة خلال آخر 24 ساعة (يدوي أو تلقائي عند عودة الاتصال)
+   */
+  async retryFailedLogs() {
+    const delayMs = this._getBatchDelayMs();
+    const logs = this.dbConn.all(`
+      SELECT id, customer_id, phone, message_template
+      FROM notification_logs
+      WHERE channel = 'WHATSAPP' AND sent_status = 'FAILED'
+        AND created_at >= datetime('now', 'localtime', '-1 day')
+      ORDER BY id ASC
+      LIMIT 20
+    `);
+    let retried = 0, succeeded = 0;
+    const errors = [];
+    for (const log of logs) {
+      if (!log.message_template) continue;
+      retried++;
+      try {
+        await this.sendMessage({ phone: log.phone, message: log.message_template, customerId: log.customer_id });
+        succeeded++;
+        await new Promise(r => setTimeout(r, delayMs));
+      } catch (e) {
+        errors.push({ id: log.id, phone: log.phone, error: e.message });
+        await new Promise(r => setTimeout(r, delayMs));
+      }
+    }
+    return { success: true, retried, succeeded, failed: errors.length, errors };
+  }
+
+  /**
+   * إعادة إرسال تلقائية عند انتقال الجلسة لجاهزة — بحد أقصى 10 رسائل فاشلة حديثة
+   */
+  async _autoRetryFailed() {
+    const logs = this.dbConn.all(`
+      SELECT id, customer_id, phone, message_template
+      FROM notification_logs
+      WHERE channel = 'WHATSAPP' AND sent_status = 'FAILED'
+        AND created_at >= datetime('now', 'localtime', '-1 day')
+      ORDER BY id ASC
+      LIMIT 10
+    `);
+    if (logs.length === 0) return;
+    const delayMs = this._getBatchDelayMs();
+    logger.info(`Auto-retrying ${logs.length} failed WhatsApp message(s) after reconnect...`);
+    for (const log of logs) {
+      if (!log.message_template) continue;
+      try {
+        await this.sendMessage({ phone: log.phone, message: log.message_template, customerId: log.customer_id });
+        await new Promise(r => setTimeout(r, delayMs));
+      } catch (e) {
+        logger.warn(`Auto-retry failed for log #${log.id} (${log.phone}): ${e.message}`);
+        await new Promise(r => setTimeout(r, delayMs));
       }
     }
   }

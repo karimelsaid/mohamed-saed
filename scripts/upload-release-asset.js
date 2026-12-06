@@ -20,12 +20,19 @@ const REPO = 'karimelsaid/mohamed-saed';
 const pkgPath = path.resolve(__dirname, '..', 'package.json');
 const pkg = JSON.parse(fs.readFileSync(pkgPath, 'utf8'));
 const TAG = `v${pkg.version}`;
-const EXE_PATH = path.resolve(__dirname, '..', 'dist', `نظام إدارة محلات بيع وتأجير بدل Setup ${pkg.version}.exe`);
+const distDir = path.resolve(__dirname, '..', 'dist');
+// اسم ملف التثبيت بيتولّد من اسم المتجر — ندوّر على أحدث Setup بالإصدار الحالي
+const setupCandidates = fs.readdirSync(distDir)
+  .filter(f => f.toLowerCase().endsWith('.exe') && f.includes(`Setup ${pkg.version}`))
+  .map(f => ({ f, t: fs.statSync(path.join(distDir, f)).mtimeMs }))
+  .sort((a, b) => b.t - a.t);
+const EXE_PATH = setupCandidates.length ? path.join(distDir, setupCandidates[0].f) : null;
 
-if (!fs.existsSync(EXE_PATH)) {
-  console.error('Installer EXE not found at:', EXE_PATH);
+if (!EXE_PATH || !fs.existsSync(EXE_PATH)) {
+  console.error(`Installer EXE not found for version ${pkg.version} in:`, distDir);
   process.exit(1);
 }
+console.log('Using installer:', path.basename(EXE_PATH));
 
 function githubRequest(url, options = {}, data = null) {
   return new Promise((resolve, reject) => {

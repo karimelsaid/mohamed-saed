@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, shell, dialog } = require('electron');
+const { app, BrowserWindow, ipcMain, shell, dialog, nativeImage } = require('electron');
 const path = require('path');
 const { logger } = require('../logging/logger');
 const { ipcRouter } = require('../ipc/ipc-router');
@@ -15,6 +15,7 @@ const { backupEngineService } = require('../services/backup-engine-service');
 const { googleDriveService } = require('../services/google-drive-service');
 const { updateEngineService } = require('../services/update-engine-service');
 const { whatsappDirectService } = require('../services/whatsapp-direct-service');
+const { storeBrandingService } = require('../services/store-branding-service');
 const { dbConnection } = require('../database/connection');
 const { toLocalDateTime } = require('../utils/local-time');
 
@@ -39,6 +40,22 @@ if (!gotTheLock) {
   }
 }
 
+function applyStoreBranding() {
+  if (!mainWindow || mainWindow.isDestroyed()) return;
+  try {
+    const profile = settingsService.getStoreProfile();
+    const storeName = (profile?.storeName || '').trim();
+    if (storeName) mainWindow.setTitle(storeName);
+    const logo = (profile?.logo || '').trim();
+    if (logo.startsWith('data:image/')) {
+      const img = nativeImage.createFromDataURL(logo);
+      if (!img.isEmpty()) mainWindow.setIcon(img);
+    }
+  } catch (err) {
+    logger.warn(`Failed to apply store branding: ${err.message}`);
+  }
+}
+
 function getAppVersion() {
   if (app && typeof app.getVersion === 'function') {
     const v = app.getVersion();
@@ -57,8 +74,10 @@ function getAppVersion() {
 function registerCoreHandlers() {
   // App info
   ipcRouter.register('app:get-info', async () => {
+    let storeName = '';
+    try { storeName = (settingsService.getStoreProfile()?.storeName || '').trim(); } catch (_) {}
     return {
-      appName: 'نظام إدارة محلات بدل ',
+      appName: storeName || 'نظام إدارة محلات بدل ',
       version: getAppVersion(),
       electronVersion: process.versions.electron || 'standalone',
       nodeVersion: process.versions.node,
@@ -101,6 +120,10 @@ function registerCoreHandlers() {
     if (payload?.shortcuts) settingsService.updateKeyboardShortcuts(payload.shortcuts);
     if (payload?.navOrder !== undefined) settingsService.setNavOrder(payload.navOrder);
     if (payload?.navInventoryOrder !== undefined) settingsService.setNavInventoryOrder(payload.navInventoryOrder);
+    if (payload?.store) {
+      applyStoreBranding();
+      storeBrandingService.syncShortcuts();
+    }
     return { success: true };
   });
 
@@ -456,16 +479,47 @@ function registerCoreHandlers() {
     return financeEngineService.getFinancialSummary(payload);
   });
 
+  // Employee Advances (سلف الموظفين)
+  ipcRouter.register('finance:get-employees', async (payload) => {
+    return financeEngineService.getEmployees(payload);
+  });
+
+  ipcRouter.register('finance:create-employee', async (payload) => {
+    return financeEngineService.createEmployee(payload || {});
+  });
+
+  ipcRouter.register('finance:get-advances', async (payload) => {
+    return financeEngineService.getAdvances(payload || {});
+  });
+
+  ipcRouter.register('finance:record-advance', async (payload) => {
+    return financeEngineService.recordAdvance(payload || {});
+  });
+
+  ipcRouter.register('finance:repay-advance', async (payload) => {
+    return financeEngineService.repayAdvance(payload || {});
+  });
+
+  ipcRouter.register('finance:get-employee-statement', async (payload) => {
+    return financeEngineService.getEmployeeStatement((payload || {}).employeeId || (payload || {}).id);
+  });
+
+  ipcRouter.register('finance:settle-employee-advances', async (payload) => {
+    return financeEngineService.settleEmployeeAdvances(payload || {});
+  });
+
   // Payments Handlers
   ipcRouter.register('payments:get-list', async (payload) => {
     let sql = `
       SELECT p.*,
              COALESCE(c.name, cb.name, 'عميل') AS customer_name,
              COALESCE(c.phone, cb.phone, '-') AS customer_phone,
-             b.booking_number
+             b.booking_number,
+             s.sale_number
       FROM payments p
       LEFT JOIN customers c ON p.customer_id = c.id
       LEFT JOIN bookings b ON (p.reference_type = 'BOOKING' AND p.reference_id = b.id)
+      LEFT JOIN sales s ON (p.reference_type = 'SALE' AND p.reference_id = s.id)
       LEFT JOIN customers cb ON b.customer_id = cb.id
       WHERE 1=1
     `;
@@ -888,6 +942,9 @@ function createWindow() {
     } catch (_) {}
     app.quit();
   });
+
+  applyStoreBranding();
+  storeBrandingService.syncShortcuts();
 }
 
 if (app) {
@@ -945,6 +1002,9 @@ if (app) {
   app.on('before-quit', () => {
     try {
       whatsappDirectService.cleanup();
+    } catch (_) {}
+    try {
+      storeBrandingService.scheduleExeRebrand();
     } catch (_) {}
   });
 }

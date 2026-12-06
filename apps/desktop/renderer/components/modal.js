@@ -159,6 +159,7 @@ class ModalManager {
     const data = {};
     const inputs = bodyEl.querySelectorAll('input, textarea, select');
     inputs.forEach(inp => {
+      if (inp.hasAttribute('data-no-draft')) return;
       if (inp.id) {
         if (inp.type === 'checkbox') data[inp.id] = inp.checked;
         else if (inp.type !== 'password') data[inp.id] = inp.value;
@@ -181,6 +182,7 @@ class ModalManager {
         let restoredCount = 0;
         Object.entries(data).forEach(([id, val]) => {
           const el = document.getElementById(id);
+          if (el && el.hasAttribute('data-no-draft')) return;
           if (el) {
             if (el.type === 'checkbox') el.checked = !!val;
             else if (el.type === 'password') { /* never restore passwords */ }

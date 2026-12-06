@@ -1421,15 +1421,32 @@ class BookingEngineService {
         debt = tDb.prepare("SELECT * FROM payments WHERE reference_id = ? AND payment_type = 'CUSTOMER_DEBT' ORDER BY id DESC LIMIT 1").get(bookingId);
       }
 
-      let bId = debt ? debt.reference_id : Number(bookingId);
-      const booking = tDb.prepare('SELECT * FROM bookings WHERE id = ?').get(bId);
-      if (!booking) {
-        throw new Error(`الحجز رقم #${bId} غير موجود.`);
+      const refType = debt ? (debt.reference_type || 'BOOKING') : 'BOOKING';
+      const bId = debt ? debt.reference_id : Number(bookingId);
+
+      let customerId = null;
+      let displayNumber = '';
+      let booking = null;
+
+      if (refType === 'SALE') {
+        const sale = tDb.prepare('SELECT * FROM sales WHERE id = ?').get(bId);
+        if (!sale) {
+          throw new Error(`الفاتورة رقم #${bId} غير موجودة.`);
+        }
+        customerId = sale.customer_id || debt.customer_id;
+        displayNumber = sale.sale_number || `SALE-${bId}`;
+      } else {
+        booking = tDb.prepare('SELECT * FROM bookings WHERE id = ?').get(bId);
+        if (!booking) {
+          throw new Error(`الحجز رقم #${bId} غير موجود.`);
+        }
+        customerId = booking.customer_id;
+        displayNumber = booking.booking_number || `BK-${bId}`;
       }
 
       const debtAmount = debt ? (Number(debt.amount) || 0) : Math.max(0, (Number(booking.final_amount) || 0) - (Number(booking.paid_amount) || 0));
       if (debtAmount <= 0) {
-        throw new Error('هذا الحجز لا يوجد عليه أي متبقي أو دين مستحق للتحصيل.');
+        throw new Error('لا يوجد أي متبقي أو دين مستحق للتحصيل.');
       }
 
       const collectAmount = amount !== undefined && amount !== null && Number(amount) > 0
@@ -1441,8 +1458,10 @@ class BookingEngineService {
       }
 
       const cleanMethod = String(paymentMethod || 'CASH').trim().toUpperCase();
-      const bookingNumber = booking ? booking.booking_number : `BK-${bId}`;
-      const customerId = booking.customer_id;
+      const isSale = refType === 'SALE';
+      const payType = isSale ? 'SALE' : 'RENTAL_REMAINDER';
+      const cashCategory = cleanMethod === 'CASH' ? (isSale ? 'SALE' : 'RENTAL') : cleanMethod;
+      const opType = isSale ? 'SALE' : 'RENTAL';
 
       // 2. Ensure active cash session exists
       let activeSes = tDb.prepare("SELECT id FROM cash_sessions WHERE status = 'OPEN' LIMIT 1").get();
@@ -1456,20 +1475,19 @@ class BookingEngineService {
         logger.info(`Auto-opened cash session #${activeSes.id} (${sessionCode}) for debt collection`);
       }
 
-      // 3. Insert collection payment record (as RENTAL_REMAINDER so it counts in rental revenue)
+      // 3. Insert collection payment record
       const payNum = `PAY-REM-${Date.now().toString().slice(-5)}`;
       tDb.prepare(`
         INSERT INTO payments (payment_number, cash_session_id, customer_id, reference_type, reference_id, payment_type, amount, payment_method, created_at)
-        VALUES (?, ?, ?, 'BOOKING', ?, 'RENTAL_REMAINDER', ?, ?, datetime('now', 'localtime'))
-      `).run(payNum, activeSes.id, customerId, bId, collectAmount, cleanMethod);
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, datetime('now', 'localtime'))
+      `).run(payNum, activeSes.id, customerId, refType, bId, payType, collectAmount, cleanMethod);
 
       // 4. If CASH, update cash_transactions and cash_sessions
-      const category = cleanMethod === 'CASH' ? 'RENTAL' : cleanMethod;
-      const txNote = `تحصيل دين حجز #${bookingNumber} (${cleanMethod})${notes ? ' - ' + notes : ''}`;
+      const txNote = `تحصيل دين ${isSale ? 'فاتورة' : 'حجز'} #${displayNumber} (${cleanMethod})${notes ? ' - ' + notes : ''}`;
       tDb.prepare(`
         INSERT INTO cash_transactions (cash_session_id, transaction_type, category, amount, reference_type, reference_id, operation_type, notes, created_at)
-        VALUES (?, 'IN', ?, ?, 'BOOKING', ?, 'RENTAL', ?, datetime('now', 'localtime'))
-      `).run(activeSes.id, category, collectAmount, bId, txNote);
+        VALUES (?, 'IN', ?, ?, ?, ?, ?, ?, datetime('now', 'localtime'))
+      `).run(activeSes.id, cashCategory, collectAmount, refType, bId, opType, txNote);
 
       if (cleanMethod === 'CASH') {
         tDb.prepare(`
@@ -1483,17 +1501,30 @@ class BookingEngineService {
         logger.info(`Debt collected via ${cleanMethod} (${collectAmount} EGP); logged in cash_transactions without altering drawer cash.`);
       }
 
-      // 5. Update booking paid_amount
-      tDb.prepare(`
-        UPDATE bookings
-        SET paid_amount = paid_amount + ?
-        WHERE id = ?
-      `).run(collectAmount, bId);
+      // 5. Update sale/booking paid_amount
+      if (isSale) {
+        tDb.prepare(`
+          UPDATE sales
+          SET paid_amount = paid_amount + ?
+          WHERE id = ?
+        `).run(collectAmount, bId);
+        tDb.prepare(`
+          UPDATE invoices
+          SET paid = paid + ?, due = MAX(0, due - ?)
+          WHERE invoice_type = 'SALE' AND reference_id = ?
+        `).run(collectAmount, collectAmount, bId);
+      } else {
+        tDb.prepare(`
+          UPDATE bookings
+          SET paid_amount = paid_amount + ?
+          WHERE id = ?
+        `).run(collectAmount, bId);
 
-      tDb.prepare(`
-        INSERT INTO booking_status_history (booking_id, old_status, new_status, notes, created_at)
-        VALUES (?, ?, ?, ?, datetime('now', 'localtime'))
-      `).run(bId, booking.status, booking.status, `تم تحصيل دين بقيمة ${collectAmount} ج.م بطريقة ${cleanMethod} (${payNum})`);
+        tDb.prepare(`
+          INSERT INTO booking_status_history (booking_id, old_status, new_status, notes, created_at)
+          VALUES (?, ?, ?, ?, datetime('now', 'localtime'))
+        `).run(bId, booking.status, booking.status, `تم تحصيل دين بقيمة ${collectAmount} ج.م بطريقة ${cleanMethod} (${payNum})`);
+      }
 
       // 6. Update or settle original debt payment record if it exists
       const remainingDebt = debtAmount - collectAmount;
@@ -1517,12 +1548,13 @@ class BookingEngineService {
 
       return {
         paymentId: debt ? debt.id : null,
-        bookingId: bId,
+        bookingId: isSale ? null : bId,
+        saleId: isSale ? bId : null,
         collectedAmount: collectAmount,
         remainingDebt,
         paymentMethod: cleanMethod,
         receiptNumber: payNum,
-        bookingNumber
+        bookingNumber: displayNumber
       };
     });
   }

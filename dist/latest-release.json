@@ -1,11 +1,11 @@
 {
-  "version": "1.0.13",
-  "previousVersion": "1.0.12",
-  "releaseDate": "2026-12-03",
-  "releaseNotes": "تحديث رسمي جديد للإصدار v1.0.13 يتضمن تحسينات الأداء، تكامل واتساب، وسرعة الاستجابة.",
-  "downloadUrl": "https://github.com/karimelsaid/mohamed-saed/releases/download/v1.0.13/suit-store-update-1.0.13.exe",
-  "sha256": "cb99a5bdb7f50de67127d4e147f7ed8aed5c9b7f54b779482297d04d8205e2f9",
-  "fileSizeBytes": 123887903,
+  "version": "1.0.17",
+  "previousVersion": "1.0.16",
+  "releaseDate": "2026-12-06",
+  "releaseNotes": "تحديث رسمي جديد للإصدار v1.0.17 يتضمن تحسينات الأداء، تكامل واتساب، وسرعة الاستجابة.",
+  "downloadUrl": "https://github.com/karimelsaid/mohamed-saed/releases/download/v1.0.17/suit-store-update-1.0.17.exe",
+  "sha256": "56b9591c8df51e1b8262ab3d048013bee295a4d904a93a497f3b192d96bdf4bd",
+  "fileSizeBytes": 124032368,
   "mandatory": false,
-  "publishedAt": "2026-12-03T02:24:29.478Z"
+  "publishedAt": "2026-12-06T20:59:43.852Z"
 }

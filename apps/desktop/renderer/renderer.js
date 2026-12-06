@@ -2561,7 +2561,7 @@
   const pageContent = document.getElementById('page-content');
   const unlockedPagesSession = new Set();
   let cachedAppSettings = null;
-  let currentAppVersion = '1.0.13';
+  let currentAppVersion = '1.0.17';
 
   const PAGE_TITLES = {
     dashboard: 'لوحة التحكم',
@@ -2671,18 +2671,10 @@
           window._onInventoryNavRendered?.();
         } else {
           container.innerHTML = `
-            <a href="#suits" class="nav-item" data-page="suits">
-              <span class="icon">🤵</span>
-              <span class="label">مخزون البدل</span>
-            </a>
-            <a href="#shoes" class="nav-item" data-page="shoes">
-              <span class="icon">👞</span>
-              <span class="label">مخزون الأحذية</span>
-            </a>
-            <a href="#accessories" class="nav-item" data-page="accessories">
-              <span class="icon">🎀</span>
-              <span class="label">الإكسسوارات</span>
-            </a>
+            <div style="padding: 10px 8px; margin: 4px 0; background: rgba(212,175,55,0.06); border: 1px dashed rgba(212,175,55,0.3); border-radius: 8px; text-align: center;">
+              <div style="font-size: 11px; color: var(--text-secondary); margin-bottom: 6px;">لا توجد أقسام إيجار مسجلة بعد.</div>
+              <a href="#admin" class="btn-secondary" style="font-size: 10px; padding: 3px 8px; color: var(--color-gold-400); display: inline-block;">➕ أضف قسم إيجار</a>
+            </div>
           `;
           window._onInventoryNavRendered?.();
         }
@@ -5441,18 +5433,17 @@
       if (!container) return;
 
       try {
-        let cats = (Array.isArray(this.categories) ? this.categories : [])
+        const cats = (Array.isArray(this.categories) ? this.categories : [])
           .filter(c => c.operation_type !== 'SALE' && String(c.type || '').toUpperCase() !== 'SALE' && !String(c.code || '').toUpperCase().startsWith('SALE'));
 
-        // Ensure primary categories exist
-        const hasSuits = cats.some(c => String(c.type || '').toUpperCase() === 'SUITS' || Number(c.id) === 1 || String(c.name || '').includes('بدل'));
-        if (!hasSuits) cats.unshift({ id: 1, name: 'بدل رجالي', type: 'SUITS' });
-
-        const hasShoes = cats.some(c => String(c.type || '').toUpperCase() === 'SHOES' || Number(c.id) === 2 || String(c.name || '').includes('أحذية') || String(c.name || '').includes('حذاء'));
-        if (!hasShoes) cats.push({ id: 2, name: 'أحذية', type: 'SHOES' });
-
-        const hasAcc = cats.some(c => String(c.type || '').toUpperCase() === 'ACCESSORIES' || Number(c.id) === 3 || String(c.name || '').includes('إكسسوار') || String(c.name || '').includes('اضافات'));
-        if (!hasAcc) cats.push({ id: 3, name: 'إضافات وإكسسوارات', type: 'ACCESSORIES' });
+        if (!cats.length) {
+          container.innerHTML = `
+            <div style="padding: 20px; text-align: center; color: var(--text-secondary); font-size: 13px; background: var(--bg-surface); border: 1px dashed var(--border-color); border-radius: 8px;">
+              لا توجد أقسام إيجار معتمدة حالياً — أضف قسماً من <a href="#admin" style="color: var(--color-gold-400);">الإعدادات ← الأقسام</a> لبدء الحجز.
+            </div>
+          `;
+          return;
+        }
 
         container.innerHTML = cats.map(cat => {
           const icon = this.getCategoryIcon(cat);
@@ -7287,6 +7278,9 @@
           AppToast.success(`تم حذف القسم "${name}" بنجاح.`);
           await buildDynamicInventoryNav();
           loadAdminTabContent('categories');
+          if (window.BookingTabsManager?.isOpen) {
+            window.BookingTabsManager.loadResources().then(() => window.BookingTabsManager.renderCategoryRows?.());
+          }
         } catch (err) {
           AppToast.error(err.message || 'فشل حذف القسم');
         }
@@ -12791,11 +12785,23 @@
     }, overrides);
   }
 
+  function _renderMissingRentalCategory(catName) {
+    pageContent.innerHTML = `
+      <div class="state-container" style="text-align:center; padding:60px 20px;">
+        <div style="font-size:42px; margin-bottom:12px;">🗂️</div>
+        <h3 style="margin-bottom:8px;">القسم "${catName}" غير موجود</h3>
+        <p style="color: var(--text-secondary); font-size: 13px; margin-bottom: 18px;">يبدو أن هذا القسم تم حذفه أو إيقافه من الإعدادات.</p>
+        <a href="#dashboard" class="btn-secondary" style="display:inline-block; padding: 8px 18px;">🏠 العودة للوحة التحكم</a>
+      </div>
+    `;
+  }
+
   async function renderSuitsPage() {
     const cat = await _resolveCategoryByMatcher(c =>
       String(c.type || '').toUpperCase() === 'SUITS' || String(c.code || '').toUpperCase() === 'SUITS' || Number(c.id) === 1
     );
-    return renderRentalInventoryPage(_rentalCtxFromCategory(cat || { id: 1, name: 'بدل رجالي', type: 'SUITS', code: 'SUITS' }));
+    if (!cat) { _renderMissingRentalCategory('بدل رجالي'); return; }
+    return renderRentalInventoryPage(_rentalCtxFromCategory(cat));
   }
 
   // --- Global Unit/Product Action Handlers (تعمل من أي صفحة مخزون) ---
@@ -13239,7 +13245,8 @@
       const cat = await _resolveCategoryByMatcher(c =>
         ['SHOES', 'SHOE'].includes(String(c.type || '').toUpperCase()) || ['SHOES', 'SHOE'].includes(String(c.code || '').toUpperCase())
       );
-      return renderRentalInventoryPage(_rentalCtxFromCategory(cat || { id: 2, name: 'أحذية', type: 'SHOES', code: 'SHOES' }));
+      if (!cat) { _renderMissingRentalCategory('أحذية'); return; }
+      return renderRentalInventoryPage(_rentalCtxFromCategory(cat));
     }
     const res = await electronApi.invoke('inventory:get-quantity-products', { categoryType: 'SHOES', operationType: 'SALE' });
     const shoes = res.data || [];
@@ -14066,7 +14073,8 @@
       const cat = await _resolveCategoryByMatcher(c =>
         ['ACCESSORIES', 'ACCESSORY', 'TIES'].includes(String(c.type || '').toUpperCase()) || ['ACCESSORIES', 'ACCESSORY', 'TIES'].includes(String(c.code || '').toUpperCase())
       );
-      return renderRentalInventoryPage(_rentalCtxFromCategory(cat || { id: 13, name: 'إكسسوارات', type: 'ACCESSORIES', code: 'ACCESSORIES' }));
+      if (!cat) { _renderMissingRentalCategory('إكسسوارات'); return; }
+      return renderRentalInventoryPage(_rentalCtxFromCategory(cat));
     }
     const res = await electronApi.invoke('inventory:get-quantity-products', { categoryType: 'ACCESSORIES', operationType: 'SALE' });
     const items = res.data || [];
@@ -14248,19 +14256,12 @@
       const allCats = catRes.data || [];
       const warehouses = (whRes?.data || []).filter(w => w.is_active !== 0);
       const colorsList = (colRes?.data || (Array.isArray(colRes) ? colRes : [])).filter(c => c.is_active !== 0);
-      // Ensure a real ACCESSORIES category exists — fallback id=3 may not exist in DB (FK failure)
-      let mainAccCat = allCats.find(c => c.code === 'TIES' || c.type === 'ACCESSORIES' || c.code === 'ACCESSORIES');
-      if (!mainAccCat) {
-        try {
-          await electronApi.invoke('admin:create-category', { code: 'ACCESSORIES', name: 'إكسسوارات', type: 'ACCESSORIES', operation_type: 'RENTAL' });
-          const refreshedCats = await electronApi.invoke('admin:get-categories');
-          const refreshedList = refreshedCats?.data || [];
-          mainAccCat = refreshedList.find(c => c.code === 'ACCESSORIES' || c.type === 'ACCESSORIES');
-          if (mainAccCat) allCats.push(mainAccCat);
-        } catch (e) { console.warn('Could not auto-create ACCESSORIES category:', e); }
+      const accCats = allCats.filter(c => (c.type === 'ACCESSORIES' || c.code === 'TIES' || c.code === 'ACCESSORIES') && c.is_active !== 0 && c.operation_type !== 'SALE');
+      if (!accCats.length) {
+        if (window.AppToast) window.AppToast.warning('لا توجد أقسام إكسسوارات معتمدة — أضف قسماً من الإعدادات أولاً.');
+        return;
       }
-      if (!mainAccCat) mainAccCat = { id: null, code: 'ACCESSORIES', name: 'إكسسوارات' };
-      const accCats = allCats.filter(c => (c.type === 'ACCESSORIES' || c.code === 'TIES' || c.code === 'ACCESSORIES') && c.is_active !== 0);
+      const mainAccCat = accCats[0];
       const accSizes = Array.isArray(sizesRes) ? sizesRes : (sizesRes?.data || []);
       const allSizes = Array.isArray(allSizesRes) ? allSizesRes : (allSizesRes?.data || []);
 
@@ -14278,10 +14279,6 @@
               <label class="form-label">تصنيف الإكسسوار (من الأقسام المعتمدة)</label>
               <select id="new-acc-category" class="form-control">
                 ${accCats.map(c => `<option value="${c.name}" data-code="${c.code}" data-id="${c.id}">${c.name}</option>`).join('')}
-                <option value="ربطات عنق وببيونات" data-code="${mainAccCat.code}" data-id="${mainAccCat.id}">ربطات عنق وببيونات</option>
-                <option value="أزرار أكمام وإكسسوارات" data-code="${mainAccCat.code}" data-id="${mainAccCat.id}">أزرار أكمام وإكسسوارات</option>
-                <option value="قمصان بدل" data-code="${mainAccCat.code}" data-id="${mainAccCat.id}">قمصان بدل</option>
-                <option value="أحزمة وجلود" data-code="${mainAccCat.code}" data-id="${mainAccCat.id}">أحزمة وجلود</option>
               </select>
             </div>
             <div class="form-group">
@@ -14674,6 +14671,11 @@
       catObj = allCats.find(c => c.code === categoryCode || String(c.id) === categoryCode || c.type === categoryCode);
     } catch (e) {
       console.warn('Error fetching category metadata:', e);
+    }
+
+    if (!catObj) {
+      _renderMissingRentalCategory(explicitName || categoryCode);
+      return;
     }
 
     const catName = explicitName || catObj?.name || categoryCode;
@@ -15775,7 +15777,7 @@
           <!-- محرر نص الرسالة -->
           <div>
             <label style="font-size: 13px; font-weight: 700; display: block; margin-bottom: 6px;">نص الرسالة المراد إرسالها:</label>
-            <textarea id="bulk-msg-text" class="form-control" rows="4" style="width: 100%; font-family: inherit; font-size: 13px; resize: vertical;" placeholder="اكتب نص الرسالة هنا...">مرحباً بك عميلنا العزيز {name}، يسعدنا في محل mohamed saed إعلامك بتوفر أحدث تشكيلات البدل والإكسسوارات الرجالي لجميع المناسبات والأفراح، مع عروض وخصومات مميزة بانتظارك! 👔✨</textarea>
+            <textarea id="bulk-msg-text" class="form-control" rows="4" style="width: 100%; font-family: inherit; font-size: 13px; resize: vertical;" placeholder="اكتب نص الرسالة هنا..." data-no-draft="1">مرحباً بك عميلنا العزيز {name}، يسعدنا في محل mohamed saed إعلامك بتوفر أحدث تشكيلات البدل والإكسسوارات الرجالي لجميع المناسبات والأفراح، مع عروض وخصومات مميزة بانتظارك! 👔✨</textarea>
           </div>
 
           <!-- التحكم في الفاصل الزمني لتجنب حظر الواتساب -->
@@ -16523,6 +16525,7 @@
   let posCatalog = [];
   let posActiveCat = 'ALL';
   let posDiscount = 0;
+  let posMinProfitMargin = 0;
   let posPaymentMethod = 'CASH';
   let posPaidAmount = 0;
   let posSelectedCustomer = null;
@@ -16550,6 +16553,14 @@
       }
     } catch (e) {
       console.warn('Error loading categories for POS:', e);
+    }
+
+    // حد النسبة المئوية للربح للتحذير من الخصومات العالية
+    try {
+      const polRes = await electronApi.invoke('admin:get-policies');
+      posMinProfitMargin = Number(polRes?.data?.minProfitMargin) || 0;
+    } catch (e) {
+      console.warn('Error loading profit margin policy for POS:', e);
     }
 
     pageContent.innerHTML = `
@@ -16657,6 +16668,8 @@
               <input type="number" id="pos-discount-input" min="0" value="${posDiscount}" style="width: 80px; padding: 4px 8px; font-size: 13px; text-align: center; background: var(--input-bg); border: 1px solid var(--border-color); border-radius: 4px; color: var(--text-primary);">
             </div>
 
+            <div id="pos-disc-warn" style="display: none; background: rgba(239, 68, 68, 0.12); border: 1px solid var(--color-danger); border-radius: 6px; padding: 6px 10px; font-size: 12px; color: var(--color-danger); font-weight: 700; margin-top: 4px; line-height: 1.5;"></div>
+
             <div class="pos-summary-row total">
               <span>الإجمالي النهائي المستحق:</span>
               <span id="pos-grand-total" style="color: var(--color-gold-500);">0.00 ج.م</span>
@@ -16667,13 +16680,13 @@
               <label style="font-size: 12px; color: var(--text-secondary); margin-bottom: 4px; display: block;">طريقة الدفع:</label>
               <div class="pos-pay-methods">
                 <button class="pos-pay-btn ${posPaymentMethod === 'CASH' ? 'active' : ''}" data-method="CASH">💵 كاش (درج)</button>
-                <button class="pos-pay-btn ${posPaymentMethod === 'CARD' ? 'active' : ''}" data-method="CARD">💳 بطاقة فيزا</button>
-                <button class="pos-pay-btn ${posPaymentMethod === 'WALLET' ? 'active' : ''}" data-method="WALLET">📱 محفظة ذكية</button>
+                <button class="pos-pay-btn ${posPaymentMethod === 'VISA_CARD' ? 'active' : ''}" data-method="VISA_CARD">💳 بطاقة فيزا</button>
+                <button class="pos-pay-btn ${posPaymentMethod === 'VODAFONE_CASH' ? 'active' : ''}" data-method="VODAFONE_CASH">📱 محفظة ذكية</button>
               </div>
             </div>
 
-            <!-- Cash Payment Details -->
-            <div id="pos-cash-details" style="${posPaymentMethod === 'CASH' ? '' : 'display: none;'}">
+            <!-- Payment Received Details (متاح لكل طرق الدفع) -->
+            <div id="pos-cash-details">
               <div style="display: flex; gap: 8px; align-items: center; margin-bottom: 6px;">
                 <span style="font-size: 12px; color: var(--text-secondary);">المبلغ المستلم:</span>
                 <input type="number" id="pos-paid-input" min="0" placeholder="0.00" style="flex: 1; padding: 6px 10px; font-size: 14px; font-weight: 700; background: var(--input-bg); border: 1px solid var(--border-color); border-radius: 4px; color: var(--color-success);">
@@ -16839,23 +16852,74 @@
     });
   }
 
+  // حساب إجمالي البند: الكميات العشرية تُقرَّب لأقرب مضاعف للخمسة، وغير العشرية لأقرب صحيح للأعلى
+  function _posLineTotal(item) {
+    const qty = Number(item.quantity) || 0;
+    const raw = (Number(item.unit_price) || 0) * qty;
+    if (qty % 1 !== 0) return Math.max(0, Math.round(raw / 5) * 5);
+    return raw % 1 !== 0 ? Math.ceil(raw) : raw;
+  }
+
+  // الإجمالي النهائي: عند وجود خصم يُقرَّب لأعلى مضاعف للخمسة
+  function _posGrandTotal(subtotal) {
+    const base = Math.max(0, (Number(subtotal) || 0) - posDiscount);
+    return posDiscount > 0 ? Math.ceil(base / 5) * 5 : base;
+  }
+
+  const _posUnitLabels = { METER: 'متر', KILO: 'كجم', GRAM: 'جرام', PACKET: 'علبة', SET: 'طقم' };
+  function _posIsFractional(item) {
+    return item.unit_type && item.unit_type !== 'PIECE';
+  }
+  function _posFormatQty(q) {
+    const n = Number(q) || 0;
+    return Number.isInteger(n) ? String(n) : String(parseFloat(n.toFixed(2)));
+  }
+
+  // تحذير مكتوب عند تجاوز الخصم حد نسبة الربح الدنيا
+  function _updatePosDiscountWarning(subtotal) {
+    const warnEl = document.getElementById('pos-disc-warn');
+    if (!warnEl) return;
+    if (!posMinProfitMargin || posMinProfitMargin <= 0 || !posDiscount || posDiscount <= 0) {
+      warnEl.style.display = 'none';
+      return;
+    }
+    const profitPct = posMinProfitMargin / 100;
+    const saleCost = posCart.reduce((sum, i) => sum + (Number(i.cost_price) || 0) * (Number(i.quantity) || 0), 0);
+    const maxDiscount = Math.max(0, Math.round(subtotal * (1 - profitPct) - saleCost));
+    if (posDiscount > maxDiscount) {
+      warnEl.style.display = 'block';
+      warnEl.textContent = `⚠️ تحذير: الخصم (${posDiscount} ج.م) مرتفع جداً — الحد الأقصى الموصى به ${maxDiscount} ج.م للحفاظ على ربحية مقبولة.`;
+    } else {
+      warnEl.style.display = 'none';
+    }
+  }
+
   function addPosItemToCart(item) {
     const key = `${item.item_type}_${item.variant_id || item.suit_unit_id}`;
     const existing = posCart.find(ci => ci.key === key);
 
     if (existing) {
-      if (item.item_type === 'SUIT_UNIT') {
-        if (window.AppToast) window.AppToast.warning('بدلة البيع قطعة فريدة ذات باركود لا يمكن إضافة أكثر من قطعة واحدة منها.');
-        return;
+      if (item.item_type === 'SUIT_UNIT' || !_posIsFractional(existing)) {
+        if (item.item_type === 'SUIT_UNIT') {
+          if (window.AppToast) window.AppToast.warning('بدلة البيع قطعة فريدة ذات باركود لا يمكن إضافة أكثر من قطعة واحدة منها.');
+          return;
+        }
+        if (existing.quantity >= item.available_quantity) {
+          if (window.AppToast) window.AppToast.warning(`الكمية المتاحة في المخزن [${item.available_quantity}] فقط. يمنع الرصيد السالب.`);
+          return;
+        }
+        existing.quantity += 1;
+      } else {
+        const step = 0.25;
+        if (existing.quantity + step > item.available_quantity) {
+          if (window.AppToast) window.AppToast.warning(`الكمية المتاحة في المخزن [${item.available_quantity}] فقط. يمنع الرصيد السالب.`);
+          return;
+        }
+        existing.quantity = parseFloat((existing.quantity + step).toFixed(2));
       }
-      if (existing.quantity >= item.available_quantity) {
-        if (window.AppToast) window.AppToast.warning(`الكمية المتاحة في المخزن [${item.available_quantity}] فقط. يمنع الرصيد السالب.`);
-        return;
-      }
-      existing.quantity += 1;
-      existing.total = existing.quantity * existing.unit_price;
+      existing.total = _posLineTotal(existing);
     } else {
-      posCart.push({
+      const newItem = {
         key,
         item_type: item.item_type,
         variant_id: item.variant_id || null,
@@ -16865,10 +16929,14 @@
         size_name: item.size_name || '',
         color_name: item.color_name || '',
         unit_price: Number(item.unit_price) || 0,
+        unit_type: item.unit_type || 'PIECE',
+        cost_price: Number(item.cost_price) || 0,
         quantity: 1,
         max_quantity: item.available_quantity,
-        total: Number(item.unit_price) || 0
-      });
+        total: 0
+      };
+      newItem.total = _posLineTotal(newItem);
+      posCart.push(newItem);
     }
 
     if (window.AppToast) {
@@ -16898,12 +16966,15 @@
       if (subtotalEl) subtotalEl.textContent = '0.00 ج.م';
       if (grandTotalEl) grandTotalEl.textContent = '0.00 ج.م';
       if (changeEl) changeEl.textContent = '0.00 ج.م';
+      const warnEl = document.getElementById('pos-disc-warn');
+      if (warnEl) warnEl.style.display = 'none';
       return;
     }
 
     const totalCount = posCart.reduce((sum, item) => sum + item.quantity, 0);
     const subtotal = posCart.reduce((sum, item) => sum + item.total, 0);
-    const grandTotal = Math.max(0, subtotal - posDiscount);
+    const grandTotal = _posGrandTotal(subtotal);
+    _updatePosDiscountWarning(subtotal);
 
     if (countBadge) countBadge.textContent = `${totalCount} قطع (${posCart.length} بنود)`;
     if (subtotalEl) subtotalEl.textContent = window.UiUtils ? window.UiUtils.formatCurrency(subtotal) : `${subtotal} ج.م`;
@@ -16912,16 +16983,21 @@
     // Render Cart rows
     container.innerHTML = posCart.map((item, idx) => {
       const lineTotalFormatted = window.UiUtils ? window.UiUtils.formatCurrency(item.total) : `${item.total} ج.م`;
+      const isFrac = _posIsFractional(item);
+      const unitLabel = _posUnitLabels[item.unit_type] || 'قطعة';
+      const qtyDisplay = isFrac
+        ? `<input type="number" class="pos-qty-input" data-idx="${idx}" step="0.01" min="0.01" max="${item.max_quantity}" value="${_posFormatQty(item.quantity)}" style="width: 58px; padding: 3px 5px; font-size: 13px; font-weight: 700; text-align: center; background: var(--input-bg); border: 1px solid var(--color-gold-500); border-radius: 4px; color: var(--text-primary);">`
+        : `<span style="font-weight: 700; min-width: 20px; text-align: center; font-size: 13px;">${_posFormatQty(item.quantity)}</span>`;
       return `
         <div class="pos-cart-row">
           <div class="cart-info">
             <div class="cart-title">${item.name}</div>
-            <div class="cart-sub">${item.size_name ? item.size_name + ' • ' : ''}${window.UiUtils ? window.UiUtils.formatCurrency(item.unit_price) : item.unit_price + ' ج.م'}</div>
+            <div class="cart-sub">${item.size_name ? item.size_name + ' • ' : ''}${window.UiUtils ? window.UiUtils.formatCurrency(item.unit_price) : item.unit_price + ' ج.م'}${isFrac ? ' / ' + unitLabel : ''}</div>
           </div>
           <div class="pos-qty-controls">
-            <button class="pos-qty-btn btn-cart-minus" data-idx="${idx}">-</button>
-            <span style="font-weight: 700; min-width: 20px; text-align: center; font-size: 13px;">${item.quantity}</span>
-            <button class="pos-qty-btn btn-cart-plus" data-idx="${idx}">+</button>
+            <button class="pos-qty-btn btn-cart-minus" data-idx="${idx}" data-step="${isFrac ? '0.25' : '1'}">-</button>
+            ${qtyDisplay}
+            <button class="pos-qty-btn btn-cart-plus" data-idx="${idx}" data-step="${isFrac ? '0.25' : '1'}">+</button>
           </div>
           <div style="font-weight: 700; font-size: 13px; min-width: 65px; text-align: left;">
             ${lineTotalFormatted}
@@ -16942,12 +17018,18 @@
           if (window.AppToast) window.AppToast.warning('البدلة قطعة فريدة مقاسها واحد.');
           return;
         }
-        if (item.quantity >= item.max_quantity) {
+        const step = Number(btn.getAttribute('data-step')) || 1;
+        if (_posIsFractional(item) || item.quantity < item.max_quantity) {
+          if (item.quantity + step > item.max_quantity + 1e-9) {
+            if (window.AppToast) window.AppToast.warning(`الكمية المتاحة في المخزن [${_posFormatQty(item.max_quantity)}] فقط.`);
+            return;
+          }
+          item.quantity = parseFloat((item.quantity + step).toFixed(2));
+        } else {
           if (window.AppToast) window.AppToast.warning(`الكمية المتاحة في المخزن [${item.max_quantity}] فقط.`);
           return;
         }
-        item.quantity += 1;
-        item.total = item.quantity * item.unit_price;
+        item.total = _posLineTotal(item);
         updatePosCartUI();
       });
     });
@@ -16955,12 +17037,37 @@
     container.querySelectorAll('.btn-cart-minus').forEach(btn => {
       btn.addEventListener('click', () => {
         const idx = Number(btn.getAttribute('data-idx'));
-        if (posCart[idx].quantity > 1) {
-          posCart[idx].quantity -= 1;
-          posCart[idx].total = posCart[idx].quantity * posCart[idx].unit_price;
-        } else {
+        const item = posCart[idx];
+        const step = Number(btn.getAttribute('data-step')) || 1;
+        const next = parseFloat((item.quantity - step).toFixed(2));
+        if (next <= 0) {
           posCart.splice(idx, 1);
+        } else {
+          item.quantity = next;
+          item.total = _posLineTotal(item);
         }
+        updatePosCartUI();
+      });
+    });
+
+    container.querySelectorAll('.pos-qty-input').forEach(input => {
+      input.addEventListener('change', () => {
+        const idx = Number(input.getAttribute('data-idx'));
+        const item = posCart[idx];
+        if (!item) return;
+        let val = parseFloat(input.value);
+        if (isNaN(val) || val <= 0) {
+          if (window.AppToast) window.AppToast.warning('أدخل كمية صحيحة أكبر من صفر.');
+          updatePosCartUI();
+          return;
+        }
+        val = Math.round(val * 100) / 100;
+        if (val > item.max_quantity) {
+          if (window.AppToast) window.AppToast.warning(`الكمية المتاحة في المخزن [${_posFormatQty(item.max_quantity)}] فقط.`);
+          val = item.max_quantity;
+        }
+        item.quantity = val;
+        item.total = _posLineTotal(item);
         updatePosCartUI();
       });
     });
@@ -17195,7 +17302,7 @@
 
         const cashDetails = document.getElementById('pos-cash-details');
         if (cashDetails) {
-          cashDetails.style.display = posPaymentMethod === 'CASH' ? 'block' : 'none';
+          cashDetails.style.display = 'block';
         }
         updatePosCartUI();
       });
@@ -17214,7 +17321,7 @@
     if (exactCashBtn) {
       exactCashBtn.addEventListener('click', () => {
         const subtotal = posCart.reduce((sum, item) => sum + item.total, 0);
-        const grandTotal = Math.max(0, subtotal - posDiscount);
+        const grandTotal = _posGrandTotal(subtotal);
         paidInput.value = grandTotal;
         updatePosCartUI();
       });
@@ -17254,13 +17361,28 @@
         }
 
         const subtotal = posCart.reduce((sum, item) => sum + item.total, 0);
-        const grandTotal = Math.max(0, subtotal - posDiscount);
+        const grandTotal = _posGrandTotal(subtotal);
         const custId = document.getElementById('pos-selected-customer-id')?.value || null;
-        const paidVal = posPaymentMethod === 'CASH' ? (Number(paidInput.value) || grandTotal) : grandTotal;
+        const paidInputEl = document.getElementById('pos-paid-input');
+        const paidVal = paidInputEl && paidInputEl.value !== '' && paidInputEl.value !== null
+          ? Math.max(0, Number(paidInputEl.value) || 0)
+          : grandTotal;
 
-        if (posPaymentMethod === 'CASH' && paidVal < grandTotal) {
-          if (window.AppToast) window.AppToast.warning(`المبلغ المستلم [${paidVal}] أقل من إجمالي الفاتورة المطلوب [${grandTotal}].`);
-          return;
+        if (paidVal < grandTotal) {
+          if (!custId) {
+            if (window.AppToast) window.AppToast.warning('المبلغ المستلم أقل من إجمالي الفاتورة — يجب تحديد عميل لتسجيل الباقي كدين على حسابه.');
+            return;
+          }
+          const remaining = grandTotal - paidVal;
+          if (!confirm(`المبلغ المستلم (${paidVal} ج.م) أقل من الإجمالي (${grandTotal} ج.م).\nسيتم تسجيل ${remaining} ج.م كدين على حساب العميل.\nهل تريد المتابعة؟`)) {
+            return;
+          }
+        }
+
+        // ⚠️ تنبيه: فاتورة بدون عميل = عميل نقدي فقط
+        if (!custId) {
+          const proceedCash = confirm('⚠️ لم يتم تحديد عميل لهذه الفاتورة.\n\nلو أكملت الآن ستُسجَّل الفاتورة على "عميل نقدي" فقط بدون اسم أو رقم.\n\nاضغط "موافق" للإتمام بدون عميل — أو "إلغاء" للرجوع واختيار العميل.');
+          if (!proceedCash) return;
         }
 
         const salePayload = {
@@ -17294,8 +17416,19 @@
               });
             }
 
-            // Show Receipt Modal
-            showReceiptModal(data, posCart, posDiscount);
+            // Show Receipt Modal — resolve customer robustly (list may be stale)
+            let custObj = custId ? (customersList.find(c => Number(c.id) === Number(custId)) || null) : null;
+            if ((!custObj || !custObj.phone) && custId) {
+              try {
+                const custDet = await electronApi.invoke('customers:get-details', { id: Number(custId) });
+                const d = custDet?.data?.data || custDet?.data || custDet;
+                if (d && (d.phone || d.alt_phone)) {
+                  custObj = { id: custId, name: d.name || custObj?.name || 'عميل', phone: d.phone || d.alt_phone };
+                }
+              } catch (_) {}
+            }
+            if (!custObj) custObj = selectedCustomer;
+            showReceiptModal(data, posCart, posDiscount, custObj);
 
             // Reset cart
             posCart = [];
@@ -17321,9 +17454,92 @@
     }
   }
 
-  function showReceiptModal(saleResult, items, discount) {
+  function _posStoreName() {
+    const st = (typeof cachedAppSettings !== 'undefined' ? cachedAppSettings : null) || window.cachedAppSettings || null;
+    return st?.store?.storeName || 'mohamed saed والعرائس';
+  }
+
+  function _normalizeWaPhone(input) {
+    let p = String(input || '').replace(/\D/g, '');
+    if (p.startsWith('0020') && p.length === 14) p = p.slice(4);
+    else if (p.startsWith('20') && p.length === 12) p = '0' + p.slice(2);
+    else if (p.length === 10 && p.startsWith('1')) p = '0' + p;
+    return (p.length === 11 && p.startsWith('01')) ? p : null;
+  }
+
+  // مودال إدخال رقم هاتف لإرسال الفاتورة واتساب (prompt() غير مدعوم في Electron)
+  function _posAskPhoneViaModal(defaultPhone = '') {
+    return new Promise((resolve) => {
+      if (!window.AppModal) { resolve(null); return; }
+      const inputId = 'wa-phone-input-' + Date.now();
+      const escDef = String(defaultPhone || '').replace(/"/g, '&quot;');
+      window.AppModal.open({
+        title: '📲 إرسال الفاتورة واتساب',
+        contentHtml: `
+          <div style="padding: 8px 0;">
+            <p style="font-size: 13px; color: var(--text-secondary); margin: 0 0 10px 0;">أدخل رقم هاتف العميل لإرسال الفاتورة عليه:</p>
+            <input type="tel" id="${inputId}" class="form-control" value="${escDef}" placeholder="مثال: 01012345678" style="font-size: 15px; text-align: center; letter-spacing: 1px;" dir="ltr" data-no-draft="1">
+            <p style="font-size: 11px; color: var(--text-muted); margin: 8px 0 0 0;">سيتم تخطي الإرسال لو تركت الحقل فارغاً أو ضغطت إلغاء.</p>
+          </div>
+        `,
+        footerHtml: `
+          <button class="btn-secondary" id="wa-phone-cancel-btn" style="padding: 8px 16px;">إلغاء</button>
+          <button class="btn-primary-action" id="wa-phone-ok-btn" style="padding: 8px 16px; background: #25D366; border-color: #25D366;">📲 إرسال</button>
+        `,
+        width: '380px'
+      });
+      const done = (val) => { try { window.AppModal.close(); } catch (_) {} resolve(val); };
+      document.getElementById('wa-phone-ok-btn')?.addEventListener('click', () => {
+        const v = document.getElementById(inputId)?.value?.trim() || '';
+        done(v || null);
+      });
+      document.getElementById('wa-phone-cancel-btn')?.addEventListener('click', () => done(null));
+      document.getElementById(inputId)?.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') document.getElementById('wa-phone-ok-btn')?.click();
+      });
+      setTimeout(() => document.getElementById(inputId)?.focus(), 50);
+    });
+  }
+
+  function _posBuildWaInvoiceMessage(saleResult, items, discount, customerName) {
+    const fmtN = (v) => window.UiUtils ? window.UiUtils.formatCurrency(v) : `${v} ج.م`;
+    const now = new Date();
+    const h24 = now.getHours();
+    const h12 = h24 % 12 || 12;
+    const ampm = h24 < 12 ? 'ص' : 'م';
+    const timeStr = `${String(h12).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')} ${ampm}`;
+    const qtyFmt = (v) => _posFormatQty(v);
+    const unitOf = (i) => (_posIsFractional(i) ? (_posUnitLabels[i.unit_type] || 'متر') : 'قطعة');
+    const lines = items.map(i => {
+      const size = (i.size_name && i.size_name !== '1') ? ` (${i.size_name})` : '';
+      const qtyPart = `${qtyFmt(i.quantity)} ${unitOf(i)}`;
+      return `• ${i.name}${size}\n   ${qtyPart} × ${fmtN(i.unit_price)} = ${fmtN(i.total)}`;
+    }).join('\n');
+    return [
+      '🧾 *فاتورة مبيعات*',
+      `📄 رقم الفاتورة: ${saleResult.saleNumber}`,
+      `👤 العميل: ${customerName || 'عميل'}`,
+      `📅 التاريخ: ${now.toLocaleDateString('ar-EG')}`,
+      `🕐 الوقت: ${timeStr}`,
+      '─────────────',
+      lines,
+      '─────────────',
+      `💰 الإجمالي: ${fmtN(saleResult.subtotal ?? items.reduce((s, i) => s + (Number(i.total) || 0), 0))}`,
+      discount > 0 ? `🏷️ الخصم: -${fmtN(discount)}` : null,
+      discount > 0 ? `💵 الصافي: ${fmtN(saleResult.totalAmount)}` : null,
+      `💵 المدفوع: ${fmtN(saleResult.paidAmount)}`,
+      saleResult.debtAmount > 0 ? `⚠️ متبقي كدين: ${fmtN(saleResult.debtAmount)}` : null,
+      '─────────────',
+      `${_posStoreName()} • شكراً لتعاملكم معنا 🌹`
+    ].filter(Boolean).join('\n');
+  }
+
+  function showReceiptModal(saleResult, items, discount, customer = null) {
     if (!window.AppModal) return;
 
+    const storeName = _posStoreName();
+    const _st = (typeof cachedAppSettings !== 'undefined' ? cachedAppSettings : null) || window.cachedAppSettings || null;
+    const storePhone = _st?.store?.phone || '';
     const subtotal = items.reduce((sum, i) => sum + i.total, 0);
     const dateStr = window.UiUtils ? window.UiUtils.formatDate(new Date(), true) : new Date().toLocaleString('ar-EG', { hour: '2-digit', minute: '2-digit', hour12: true });
 
@@ -17332,8 +17548,8 @@
       contentHtml: `
         <div style="background: #FFFFFF; color: #111827; padding: 20px; border-radius: 8px; font-family: monospace; font-size: 13px;">
           <div style="text-align: center; border-bottom: 1px dashed #9CA3AF; padding-bottom: 12px; margin-bottom: 12px;">
-            <h2 style="font-size: 18px; margin: 0 0 4px 0;">mohamed saed والعرائس</h2>
-            <div>هاتف: <span dir="ltr">01012345678</span></div>
+            <h2 style="font-size: 18px; margin: 0 0 4px 0;">${storeName}</h2>
+            ${storePhone ? `<div>هاتف: <span dir="ltr">${storePhone}</span></div>` : ''}
             <div style="font-weight: bold; margin-top: 6px;">فاتورة مبيعات #${saleResult.saleNumber}</div>
             <div style="font-size: 11px; color: #4B5563;">التاريخ: ${new Date().toLocaleDateString('ar-EG')}</div>
             <div style="font-size: 11px; color: #4B5563;">وقت الإنشاء: ${window.UiUtils ? window.UiUtils.formatTime(new Date()) : new Date().toLocaleTimeString('ar-EG')}</div>
@@ -17377,25 +17593,71 @@
               <span>المدفوع:</span>
               <span>${saleResult.paidAmount} ج.م</span>
             </div>
-            <div style="display: flex; justify-content: space-between; margin-top: 4px;">
-              <span>المتبقي (الفكة):</span>
-              <span>${saleResult.changeAmount} ج.م</span>
-            </div>
+            ${saleResult.debtAmount > 0 ? `
+              <div style="display: flex; justify-content: space-between; margin-top: 4px; color: #DC2626; font-weight: bold;">
+                <span>مسجل كدين على العميل:</span>
+                <span>${saleResult.debtAmount} ج.م</span>
+              </div>
+            ` : ''}
           </div>
 
           <div style="text-align: center; margin-top: 16px; font-size: 11px; color: #6B7280; border-top: 1px dashed #9CA3AF; padding-top: 8px;">
-            شكرًا لتعاملكم معنا • البضاعة المباعة ترد وتستبدل خلال 14 يومًا بوجود الفاتورة
+            شكرًا لتعاملكم معنا • ونرجوا ان نكون علي قدر ثقتكم بنا
           </div>
         </div>
       `,
       footerHtml: `
-        <button class="btn-secondary" onclick="AppModal.close()">إغلاق</button>
-        <button class="btn-primary-action" id="btn-print-pos-receipt">
-          🖨️ طباعة إيصال 80mm
-        </button>
+        <div style="display: flex; flex-wrap: wrap; gap: 8px; width: 100%; justify-content: flex-end;">
+          <button class="btn-secondary" onclick="AppModal.close()" style="padding: 8px 14px; font-size: 12px;">إغلاق</button>
+          <button class="btn-secondary" id="btn-wa-send-invoice" style="color: #25D366; border-color: #25D366; padding: 8px 14px; font-size: 12px;" title="إرسال الفاتورة على واتساب">
+            📲 إرسال الفاتورة واتساب
+          </button>
+          <button class="btn-primary-action" id="btn-print-pos-receipt" style="padding: 8px 14px; font-size: 12px;">
+            🖨️ طباعة إيصال 80mm
+          </button>
+        </div>
       `,
       width: '420px'
     });
+
+    const btnWaSend = document.getElementById('btn-wa-send-invoice');
+    if (btnWaSend) {
+      btnWaSend.addEventListener('click', async () => {
+        btnWaSend.disabled = true;
+        btnWaSend.innerHTML = '<span>⏳</span> جاري الإرسال...';
+        try {
+          // رقم الهاتف: من العميل المحدد أو يُطلب يدوياً
+          let waPhone = _normalizeWaPhone(customer && (customer.phone || customer.alt_phone));
+          if (!waPhone) {
+            const entered = await _posAskPhoneViaModal('');
+            if (!entered) {
+              btnWaSend.disabled = false;
+              btnWaSend.innerHTML = '📲 إرسال الفاتورة واتساب';
+              return;
+            }
+            waPhone = _normalizeWaPhone(entered);
+            if (!waPhone) {
+              if (window.AppToast) window.AppToast.error('رقم الهاتف غير صالح — يجب أن يكون 11 رقماً ويبدأ بـ 01.');
+              btnWaSend.disabled = false;
+              btnWaSend.innerHTML = '📲 إرسال الفاتورة واتساب';
+              return;
+            }
+          }
+          const msg = _posBuildWaInvoiceMessage(saleResult, items, discount, customer?.name || 'عميل');
+          const res = await electronApi.invoke('whatsapp:send-direct', { phone: waPhone, message: msg });
+          if (res && res.success !== false) {
+            if (window.AppToast) window.AppToast.success('تم إرسال الفاتورة على واتساب بنجاح! 📲');
+          } else {
+            if (window.AppToast) window.AppToast.error(res?.error || 'تعذر إرسال الفاتورة عبر واتساب.');
+          }
+        } catch (err) {
+          if (window.AppToast) window.AppToast.error(`خطأ: ${err.message}`);
+        } finally {
+          btnWaSend.disabled = false;
+          btnWaSend.innerHTML = '📲 إرسال الفاتورة واتساب';
+        }
+      });
+    }
 
     const btnPrintRec = document.getElementById('btn-print-pos-receipt');
     if (btnPrintRec) {
@@ -17455,7 +17717,7 @@
                   <tr>
                     <td><strong>${s.sale_number}</strong></td>
                     <td>${s.customer_name || 'عميل نقدي سريع'}</td>
-                    <td><span class="badge badge-info">${s.payment_method === 'CASH' ? 'كاش' : s.payment_method === 'CARD' ? 'فيزا' : 'محفظة'}</span></td>
+                    <td><span class="badge badge-info">${_salePayLabel(s.payment_method, false)}</span></td>
                     <td style="font-weight: 700; color: var(--color-gold-500);">${window.UiUtils ? window.UiUtils.formatCurrency(s.total_amount) : s.total_amount + ' ج.م'}</td>
                     <td style="font-size: 12px; color: var(--text-secondary);">${window.UiUtils ? window.UiUtils.formatDate(s.created_at, true) : s.created_at}</td>
                     <td>
@@ -17628,6 +17890,29 @@
   // ══════════════════════════════════════════════════════════════════════════
   // SALES RECORDS & ORDERS HISTORY PAGE (سجل فواتير المبيعات ونقطة البيع)
   // ══════════════════════════════════════════════════════════════════════════
+
+  // توحيد تسميات وطرق الدفع — يدعم القيم القياسية والقديمة (CARD/WALLET)
+  function _salePayLabel(m, emoji = true) {
+    const map = {
+      CASH: emoji ? 'كاش 💵' : 'كاش',
+      CARD: emoji ? 'فيزا 💳' : 'فيزا',
+      VISA_CARD: emoji ? 'فيزا 💳' : 'فيزا',
+      BANK_TRANSFER: emoji ? 'تحويل بنكي 🏦' : 'تحويل بنكي',
+      WALLET: emoji ? 'محفظة 📱' : 'محفظة',
+      VODAFONE_CASH: emoji ? 'محفظة 📱' : 'محفظة',
+      INSTAPAY: emoji ? 'إنستاباي ⚡' : 'إنستاباي'
+    };
+    return map[m] || (emoji ? 'محفظة 📱' : (m || '—'));
+  }
+
+  function _salePayInGroup(m, group) {
+    if (group === 'ALL') return true;
+    if (group === 'CASH') return m === 'CASH';
+    if (group === 'CARD') return m === 'CARD' || m === 'VISA_CARD';
+    if (group === 'WALLET') return ['WALLET', 'VODAFONE_CASH', 'INSTAPAY', 'BANK_TRANSFER'].includes(m);
+    return m === group;
+  }
+
   async function renderSalesRecordsPage() {
     pageContent.innerHTML = `
       <div style="display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 60px 20px; gap: 20px;">
@@ -17765,7 +18050,7 @@
           if (activeFilter === 'RETURNS' && !(s.return_count > 0)) return false;
 
           // Payment Filter
-          if (activePayFilter !== 'ALL' && s.payment_method !== activePayFilter) return false;
+          if (!_salePayInGroup(s.payment_method, activePayFilter)) return false;
 
           // Search Term
           if (searchTerm) {
@@ -17809,7 +18094,7 @@
             ? `<span class="badge badge-danger" style="font-size: 10px;">مرتجع (${fmt(s.total_refunded)})</span>`
             : `<span class="badge badge-success" style="font-size: 10px;">سليمة ✅</span>`;
 
-          const payLabel = s.payment_method === 'CASH' ? 'كاش 💵' : (s.payment_method === 'CARD' ? 'فيزا 💳' : 'محفظة 📱');
+          const payLabel = _salePayLabel(s.payment_method);
           const dateFormatted = window.UiUtils ? window.UiUtils.formatDate(s.created_at, true) : s.created_at;
           const linkedBadge = s.booking_id && s.linked_booking_number
             ? `<div style="margin-top: 3px;"><span class="badge badge-info" style="font-size: 10px;" title="فاتورة مرتبطة بحجز ${s.linked_booking_number}">👔 حجز</span></div>`
@@ -17886,7 +18171,7 @@
         if (!s) return;
 
         const hasReturn = s.return_count > 0;
-        const payLabel = s.payment_method === 'CASH' ? 'كاش 💵' : (s.payment_method === 'CARD' ? 'فيزا 💳' : 'محفظة 📱');
+        const payLabel = _salePayLabel(s.payment_method);
         const dateFormatted = window.UiUtils ? window.UiUtils.formatDate(s.created_at, true) : s.created_at;
         const statusBadge = hasReturn
           ? `<span class="badge badge-danger">مرتجع (${fmt(s.total_refunded)})</span>`
@@ -18053,6 +18338,9 @@
             </button>
             <button class="admin-tab-btn ${activeFinanceTab === 'expenses' ? 'active' : ''}" data-tab="expenses">
               🧾 المصروفات والنثريات
+            </button>
+            <button class="admin-tab-btn ${activeFinanceTab === 'advances' ? 'active' : ''}" data-tab="advances">
+              💸 سلف الموظفين
             </button>
             <button class="admin-tab-btn ${activeFinanceTab === 'debts' ? 'active' : ''}" data-tab="debts">
               💳 مديونيات العملاء
@@ -18222,6 +18510,8 @@
       await renderSessionTransactionsTab(container);
     } else if (activeFinanceTab === 'expenses') {
       await renderExpensesTab(container);
+    } else if (activeFinanceTab === 'advances') {
+      await renderAdvancesTab(container);
     } else if (activeFinanceTab === 'debts') {
       await renderCustomerDebtsTab(container);
     } else if (activeFinanceTab === 'escrow') {
@@ -18253,6 +18543,8 @@
       MANUAL_IN: 'إيداع نثريات بالدرج',
       MANUAL_OUT: 'سحب نقدي من الدرج',
       DEBT: 'سداد مديونية عميل',
+      ADVANCE: '💸 سلفة موظف',
+      ADVANCE_REPAY: '💰 سداد سلفة موظف',
       CASH: '💵 كاش بالدرج',
       VISA_CARD: '💳 بطاقة بنكية',
       VODAFONE_CASH: '📱 محفظة إلكترونية (فودافون كاش)',
@@ -18440,6 +18732,8 @@
       MANUAL_IN: 'إيداع نثريات بالدرج',
       MANUAL_OUT: 'سحب نقدي من الدرج',
       DEBT: 'سداد مديونية عميل',
+      ADVANCE: '💸 سلفة موظف',
+      ADVANCE_REPAY: '💰 سداد سلفة موظف',
       CASH: '💵 كاش بالدرج',
       VISA_CARD: '💳 بطاقة بنكية',
       VODAFONE_CASH: '📱 محفظة إلكترونية',
@@ -18711,6 +19005,442 @@
     if (addExpBtn) addExpBtn.addEventListener('click', openExpenseModal);
   }
 
+  // --- Sub-Tab: Employee Advances (سلف الموظفين) ---
+  async function renderAdvancesTab(container) {
+    const [advRes, empRes] = await Promise.all([
+      electronApi.invoke('finance:get-advances', { limit: 100 }),
+      electronApi.invoke('finance:get-employees')
+    ]);
+    const advances = advRes.success && Array.isArray(advRes.data) ? advRes.data : [];
+    const employees = empRes.success && Array.isArray(empRes.data) ? empRes.data : [];
+    const fmt = window.UiUtils ? window.UiUtils.formatCurrency : (v) => `${v} ج.م`;
+
+    const totalAdvanced = advances.reduce((s, a) => s + Number(a.amount || 0), 0);
+    const totalRemaining = advances.reduce((s, a) => s + Number(a.remaining_amount || 0), 0);
+
+    container.innerHTML = `
+      <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; flex-wrap: wrap; gap: 8px;">
+        <h4 style="margin: 0; font-size: 14px;">سلف الموظفين (${advances.length})</h4>
+        <div style="display: flex; gap: 8px; align-items: center;">
+          <span class="badge badge-info" style="font-size: 12px;">إجمالي السلف: ${fmt(totalAdvanced)}</span>
+          <span class="badge badge-danger" style="font-size: 12px;">متبقي غير مسدد: ${fmt(totalRemaining)}</span>
+          <button class="btn-primary-action" id="btn-tab-add-advance" style="padding: 6px 14px; font-size: 12px;">
+            ➕ تسجيل سلفة جديدة
+          </button>
+        </div>
+      </div>
+
+      ${employees.length === 0 ? `
+        <div style="padding: 16px; background: rgba(245,158,11,0.08); border: 1px dashed var(--color-warning); border-radius: var(--radius-sm); font-size: 13px; margin-bottom: 12px;">
+          لا يوجد موظفون مسجلون بعد — عند تسجيل أول سلفة يمكنك إضافة موظف جديد بالاسم والرقم مباشرة.
+        </div>
+      ` : ''}
+
+      <div style="max-height: 400px; overflow-y: auto;">
+        <table class="app-table">
+          <thead>
+            <tr>
+              <th>رقم السلفة</th>
+              <th>الموظف</th>
+              <th>الوظيفة</th>
+              <th>البيان</th>
+              <th>إجمالي السلفة</th>
+              <th>المسدد</th>
+              <th>المتبقي</th>
+              <th>الحالة</th>
+              <th>التاريخ</th>
+              <th>الإجراءات</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${advances.length === 0 ? `
+              <tr><td colspan="10" style="text-align: center; padding: 24px;">لا توجد سلف مسجلة للموظفين حتى الآن.</td></tr>
+            ` : advances.map(a => {
+              const remaining = Number(a.remaining_amount || 0);
+              const statusBadge = a.status === 'SETTLED'
+                ? '<span class="badge badge-success">مسددة</span>'
+                : '<span class="badge badge-warning">مفتوحة</span>';
+              return `
+              <tr>
+                <td><strong>${a.advance_number}</strong></td>
+                <td><a href="#" onclick="event.preventDefault(); window._openEmployeeStatement(${a.employee_id}, '${(a.employee_name || '').replace(/'/g, "\\'")}')" style="color: var(--color-info); font-weight: 700; text-decoration: none; border-bottom: 1px dashed var(--color-info);">${a.employee_name}</a></td>
+                <td style="font-size: 12px; color: var(--text-secondary);">${a.employee_job || '-'}</td>
+                <td style="font-size: 13px;">${a.description || '-'}</td>
+                <td style="font-weight: 700;">${fmt(a.amount)}</td>
+                <td style="color: var(--color-success); font-weight: 600;">${fmt(a.paid_amount)}</td>
+                <td style="font-weight: 800; color: ${remaining > 0 ? 'var(--color-danger)' : 'var(--color-success)'};">${fmt(remaining)}</td>
+                <td>${statusBadge}</td>
+                <td style="font-size: 12px; color: var(--text-secondary);">${window.UiUtils ? window.UiUtils.formatDate(a.created_at, true) : a.created_at}</td>
+                <td>
+                  ${remaining > 0 ? `<button class="btn-primary-action" style="padding: 4px 10px; font-size: 11px; font-weight: 700;" onclick="window._openRepayAdvanceModal(${a.id}, '${a.advance_number}', '${(a.employee_name || '').replace(/'/g, "\\'")}', ${remaining})">💰 تسجيل سداد</button>` : '<span style="font-size: 11px; color: var(--text-muted);">—</span>'}
+                </td>
+              </tr>`;
+            }).join('')}
+          </tbody>
+        </table>
+      </div>
+    `;
+
+    const addAdvBtn = document.getElementById('btn-tab-add-advance');
+    if (addAdvBtn) addAdvBtn.addEventListener('click', openAdvanceModal);
+  }
+
+  async function openEmployeeModal(onCreated) {
+    if (!window.AppModal) return;
+    window.AppModal.open({
+      title: '👤 إضافة موظف جديد',
+      contentHtml: `
+        <div class="form-group">
+          <label class="form-label">اسم الموظف</label>
+          <input type="text" id="modal-emp-name" class="form-control" placeholder="مثال: أحمد محمد">
+        </div>
+        <div class="form-group">
+          <label class="form-label">رقم الهاتف (اختياري)</label>
+          <input type="text" id="modal-emp-phone" class="form-control" placeholder="01xxxxxxxxx">
+        </div>
+        <div class="form-group">
+          <label class="form-label">الوظيفة (اختياري)</label>
+          <input type="text" id="modal-emp-job" class="form-control" placeholder="مثال: خياط، مغسلة، عامل">
+        </div>
+      `,
+      footerHtml: `
+        <button class="btn-secondary" onclick="AppModal.close()">إلغاء</button>
+        <button class="btn-primary-action" id="btn-submit-emp">حفظ الموظف</button>
+      `,
+      width: '400px'
+    });
+
+    document.getElementById('btn-submit-emp').addEventListener('click', async () => {
+      const name = document.getElementById('modal-emp-name').value.trim();
+      if (!name) {
+        if (window.AppToast) window.AppToast.warning('يرجى إدخال اسم الموظف.');
+        return;
+      }
+      try {
+        const res = await electronApi.invoke('finance:create-employee', {
+          name,
+          phone: document.getElementById('modal-emp-phone').value.trim(),
+          jobTitle: document.getElementById('modal-emp-job').value.trim()
+        });
+        if (res.success) {
+          AppModal.close();
+          if (window.AppToast) window.AppToast.success(res.data.duplicate ? 'الموظف موجود بالفعل.' : `تم إضافة الموظف "${name}" بنجاح.`);
+          if (typeof onCreated === 'function') onCreated(res.data);
+        } else {
+          if (window.AppToast) window.AppToast.error(res.error?.message || 'فشل إضافة الموظف.');
+        }
+      } catch (err) {
+        if (window.AppToast) window.AppToast.error(`خطأ: ${err.message}`);
+      }
+    });
+  }
+
+  async function openAdvanceModal() {
+    if (!window.AppModal) return;
+
+    let employees = [];
+    try {
+      const empRes = await electronApi.invoke('finance:get-employees');
+      if (empRes.success && Array.isArray(empRes.data)) employees = empRes.data;
+    } catch (_) {}
+
+    window.AppModal.open({
+      title: '💸 تسجيل سلفة جديدة لموظف',
+      contentHtml: `
+        <div class="form-group">
+          <label class="form-label">الموظف</label>
+          <div style="display: flex; gap: 8px;">
+            <select id="modal-adv-emp" class="form-control" style="flex: 1;">
+              ${employees.length === 0 ? '<option value="">— لا يوجد موظفون —</option>' : employees.map(e => `<option value="${e.id}">${e.name}${e.phone ? ' (' + e.phone + ')' : ''}</option>`).join('')}
+            </select>
+            <button type="button" class="btn-secondary" id="btn-adv-new-emp" style="white-space: nowrap;">➕ جديد</button>
+          </div>
+        </div>
+        <div id="modal-adv-new-emp-fields" style="display: none; border: 1px dashed var(--border-color); border-radius: var(--radius-sm); padding: 12px; margin-bottom: 10px;">
+          <div class="form-group" style="margin-bottom: 8px;">
+            <input type="text" id="modal-adv-new-emp-name" class="form-control" placeholder="اسم الموظف الجديد">
+          </div>
+          <div class="form-group" style="margin-bottom: 0;">
+            <input type="text" id="modal-adv-new-emp-phone" class="form-control" placeholder="رقم الهاتف (اختياري)">
+          </div>
+        </div>
+        <div class="form-group">
+          <label class="form-label">مبلغ السلفة (ج.م)</label>
+          <input type="number" id="modal-adv-amount" class="form-control" placeholder="0.00" min="1">
+        </div>
+        <div class="form-group">
+          <label class="form-label">البيان / الغرض</label>
+          <input type="text" id="modal-adv-desc" class="form-control" placeholder="مثال: سلفة شهر / ظروف شخصية">
+        </div>
+        <div class="form-group">
+          <label class="form-label">طريقة الصرف</label>
+          <select id="modal-adv-method" class="form-control">
+            <option value="CASH">نقداً من الدرج (خصم من الصندوق)</option>
+            <option value="CARD">بطاقة بنكية / تحويل</option>
+          </select>
+        </div>
+      `,
+      footerHtml: `
+        <button class="btn-secondary" onclick="AppModal.close()">إلغاء</button>
+        <button class="btn-primary-action" id="btn-submit-advance">تسجيل السلفة</button>
+      `,
+      width: '450px'
+    });
+
+    // زرار إضافة موظف جديد بدون مغادرة المودال
+    document.getElementById('btn-adv-new-emp').addEventListener('click', () => {
+      const wrap = document.getElementById('modal-adv-new-emp-fields');
+      const showing = wrap.style.display !== 'none';
+      wrap.style.display = showing ? 'none' : 'block';
+      if (!showing) document.getElementById('modal-adv-new-emp-name').focus();
+    });
+
+    document.getElementById('btn-submit-advance').addEventListener('click', async () => {
+      const amount = Number(document.getElementById('modal-adv-amount').value);
+      const desc = document.getElementById('modal-adv-desc').value.trim();
+      const method = document.getElementById('modal-adv-method').value;
+      const newEmpFields = document.getElementById('modal-adv-new-emp-fields');
+      const isNewEmp = newEmpFields.style.display !== 'none';
+
+      if (!amount || amount <= 0) {
+        if (window.AppToast) window.AppToast.warning('يرجى إدخال مبلغ صحيح.');
+        return;
+      }
+
+      try {
+        let empId = Number(document.getElementById('modal-adv-emp').value);
+
+        // لو الموظف جديد — هنشئه الأول
+        if (isNewEmp) {
+          const newName = document.getElementById('modal-adv-new-emp-name').value.trim();
+          if (!newName) {
+            if (window.AppToast) window.AppToast.warning('يرجى إدخال اسم الموظف الجديد.');
+            return;
+          }
+          const empRes = await electronApi.invoke('finance:create-employee', {
+            name: newName,
+            phone: document.getElementById('modal-adv-new-emp-phone').value.trim()
+          });
+          if (!empRes.success) {
+            if (window.AppToast) window.AppToast.error(empRes.error?.message || 'فشل إضافة الموظف.');
+            return;
+          }
+          empId = empRes.data.id;
+        }
+
+        if (!empId) {
+          if (window.AppToast) window.AppToast.warning('يرجى اختيار الموظف أو إضافته كموظف جديد.');
+          return;
+        }
+
+        const res = await electronApi.invoke('finance:record-advance', {
+          employeeId: empId,
+          amount,
+          description: desc,
+          paymentMethod: method
+        });
+
+        if (res.success) {
+          AppModal.close();
+          if (window.AppToast) window.AppToast.success(`تم تسجيل السلفة بنجاح [${res.data.advanceNumber}]`);
+          await refreshFinanceData();
+        } else {
+          if (window.AppToast) window.AppToast.error(res.error?.message || 'فشل تسجيل السلفة.');
+        }
+      } catch (err) {
+        if (window.AppToast) window.AppToast.error(`خطأ: ${err.message}`);
+      }
+    });
+  }
+
+  window._openEmployeeStatement = async (employeeId, employeeName) => {
+    if (!window.AppModal) return;
+    const fmt = window.UiUtils ? window.UiUtils.formatCurrency : (v) => `${v} ج.م`;
+
+    const res = await electronApi.invoke('finance:get-employee-statement', { employeeId });
+    if (!res.success || !res.data) {
+      if (window.AppToast) window.AppToast.error(res.error?.message || 'تعذر تحميل كشف الحساب.');
+      return;
+    }
+    const { employee, advances, payments, totals } = res.data;
+    const remaining = Number(totals.totalRemaining || 0);
+
+    window.AppModal.open({
+      title: `👤 كشف حساب الموظف — ${employee.name}`,
+      contentHtml: `
+        <div style="display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 14px;">
+          <div style="flex: 1; min-width: 110px; padding: 10px; background: var(--bg-surface); border-radius: var(--radius-sm); text-align: center;">
+            <div style="font-size: 11px; color: var(--text-secondary);">إجمالي السلف</div>
+            <div style="font-size: 16px; font-weight: 800;">${fmt(totals.totalAdvanced)}</div>
+          </div>
+          <div style="flex: 1; min-width: 110px; padding: 10px; background: var(--bg-surface); border-radius: var(--radius-sm); text-align: center;">
+            <div style="font-size: 11px; color: var(--text-secondary);">المسدد</div>
+            <div style="font-size: 16px; font-weight: 800; color: var(--color-success);">${fmt(totals.totalPaid)}</div>
+          </div>
+          <div style="flex: 1; min-width: 110px; padding: 10px; background: rgba(239,68,68,0.08); border: 1px solid rgba(239,68,68,0.3); border-radius: var(--radius-sm); text-align: center;">
+            <div style="font-size: 11px; color: var(--text-secondary);">المتبقي عليه</div>
+            <div style="font-size: 16px; font-weight: 800; color: var(--color-danger);">${fmt(remaining)}</div>
+          </div>
+        </div>
+
+        ${employee.phone || employee.job_title ? `<div style="font-size: 12px; color: var(--text-secondary); margin-bottom: 12px;">${employee.job_title ? 'الوظيفة: ' + employee.job_title : ''}${employee.phone ? ' • الهاتف: ' + employee.phone : ''}</div>` : ''}
+
+        ${remaining > 0 ? `
+        <div style="border: 1px dashed var(--color-success); border-radius: var(--radius-sm); padding: 12px; margin-bottom: 14px; background: rgba(16,185,129,0.05);">
+          <div style="font-size: 13px; font-weight: 700; margin-bottom: 4px;">⚡ تحصيل دفعة واحدة — يسدد السلف المفتوحة بالترتيب (الأقدم أولاً)</div>
+          <div style="font-size: 11px; color: var(--text-secondary); margin-bottom: 8px;">ممكن تحصّل جزء من المتبقي — المبلغ بيتوزع على السلف من الأقدم للأحدث.</div>
+          <div style="display: flex; gap: 8px; flex-wrap: wrap; align-items: center;">
+            <input type="number" id="stmt-settle-amount" class="form-control" value="${remaining}" min="1" max="${remaining}" style="width: 130px;" title="المبلغ">
+            <button type="button" class="btn-secondary" id="btn-stmt-settle-full" style="padding: 6px 10px; font-size: 11px; white-space: nowrap;">💰 كامل المتبقي</button>
+            <select id="stmt-settle-method" class="form-control" style="width: 150px;">
+              <option value="CASH">💵 نقداً للدرج</option>
+              <option value="CARD">💳 بطاقة / تحويل</option>
+            </select>
+            <input type="text" id="stmt-settle-notes" class="form-control" placeholder="ملاحظات (اختياري)" style="flex: 1; min-width: 130px;">
+            <button class="btn-primary-action" id="btn-stmt-settle" style="white-space: nowrap;">💰 تحصيل</button>
+          </div>
+        </div>` : ''}
+
+        <div style="max-height: 220px; overflow-y: auto; margin-bottom: 14px;">
+          <table class="app-table">
+            <thead><tr><th>رقم السلفة</th><th>التاريخ</th><th>الإجمالي</th><th>المسدد</th><th>المتبقي</th><th>الحالة</th></tr></thead>
+            <tbody>
+              ${advances.length === 0 ? '<tr><td colspan="6" style="text-align:center; padding:16px;">لا توجد سلف.</td></tr>' : advances.map(a => `
+                <tr>
+                  <td><strong>${a.advance_number}</strong></td>
+                  <td style="font-size: 12px;">${window.UiUtils ? window.UiUtils.formatDate(a.created_at, true) : a.created_at}</td>
+                  <td>${fmt(a.amount)}</td>
+                  <td style="color: var(--color-success);">${fmt(a.paid_amount)}</td>
+                  <td style="font-weight: 700; color: ${Number(a.remaining_amount) > 0 ? 'var(--color-danger)' : 'var(--color-success)'};">${fmt(a.remaining_amount)}</td>
+                  <td>${a.status === 'SETTLED' ? '<span class="badge badge-success">مسددة</span>' : '<span class="badge badge-warning">مفتوحة</span>'}</td>
+                </tr>`).join('')}
+            </tbody>
+          </table>
+        </div>
+
+        ${payments.length > 0 ? `
+        <div style="font-size: 13px; font-weight: 700; margin-bottom: 6px;">سجل السدادات (${payments.length})</div>
+        <div style="max-height: 140px; overflow-y: auto;">
+          <table class="app-table">
+            <thead><tr><th>التاريخ</th><th>السلفة</th><th>المبلغ</th><th>الطريقة</th><th>ملاحظات</th></tr></thead>
+            <tbody>
+              ${payments.map(p => `
+                <tr>
+                  <td style="font-size: 12px;">${window.UiUtils ? window.UiUtils.formatDate(p.created_at, true) : p.created_at}</td>
+                  <td style="font-size: 12px;">${p.advance_number || '-'}</td>
+                  <td style="color: var(--color-success); font-weight: 600;">${fmt(p.amount)}</td>
+                  <td style="font-size: 12px;">${p.payment_method === 'CASH' ? 'كاش' : p.payment_method}</td>
+                  <td style="font-size: 12px; color: var(--text-secondary);">${p.notes || '-'}</td>
+                </tr>`).join('')}
+            </tbody>
+          </table>
+        </div>` : ''}
+      `,
+      footerHtml: `
+        <button class="btn-secondary" onclick="AppModal.close()">إغلاق</button>
+      `,
+      width: '720px'
+    });
+
+    const fullBtn = document.getElementById('btn-stmt-settle-full');
+    if (fullBtn) fullBtn.addEventListener('click', () => {
+      const inp = document.getElementById('stmt-settle-amount');
+      if (inp) inp.value = remaining;
+    });
+
+    const settleBtn = document.getElementById('btn-stmt-settle');
+    if (settleBtn) {
+      settleBtn.addEventListener('click', async () => {
+        const amount = Number(document.getElementById('stmt-settle-amount').value);
+        if (!amount || amount <= 0) {
+          if (window.AppToast) window.AppToast.warning('يرجى إدخال مبلغ صحيح.');
+          return;
+        }
+        settleBtn.disabled = true;
+        try {
+          const sRes = await electronApi.invoke('finance:settle-employee-advances', {
+            employeeId,
+            amount,
+            paymentMethod: document.getElementById('stmt-settle-method').value,
+            notes: document.getElementById('stmt-settle-notes').value.trim()
+          });
+          if (sRes.success) {
+            const d = sRes.data || {};
+            if (window.AppToast) window.AppToast.success(`تم تحصيل ${fmt(d.collectedAmount)} من ${d.employeeName} — سُددت ${d.settledCount} سلفة${Number(d.remainingAmount) > 0 ? ` — متبقي عليه ${fmt(d.remainingAmount)}` : ' — مسددة بالكامل'}`);
+            await refreshFinanceData();
+            window._openEmployeeStatement(employeeId, employeeName);
+          } else {
+            if (window.AppToast) window.AppToast.error(sRes.error?.message || 'فشل التحصيل.');
+            settleBtn.disabled = false;
+          }
+        } catch (err) {
+          if (window.AppToast) window.AppToast.error(`خطأ: ${err.message}`);
+          settleBtn.disabled = false;
+        }
+      });
+    }
+  };
+
+  window._openRepayAdvanceModal = (advanceId, advanceNumber, employeeName, remaining) => {
+    if (!window.AppModal) return;
+    const fmt = window.UiUtils ? window.UiUtils.formatCurrency : (v) => `${v} ج.م`;
+
+    window.AppModal.open({
+      title: `💰 تسجيل سداد سلفة — ${employeeName}`,
+      contentHtml: `
+        <div style="padding: 10px 12px; background: var(--bg-surface); border-radius: var(--radius-sm); margin-bottom: 12px; font-size: 13px;">
+          السلفة: <strong>${advanceNumber}</strong> • المتبقي: <strong style="color: var(--color-danger);">${fmt(remaining)}</strong>
+        </div>
+        <div class="form-group">
+          <label class="form-label">مبلغ السداد (ج.م)</label>
+          <input type="number" id="modal-repay-amount" class="form-control" value="${remaining}" min="1" max="${remaining}">
+        </div>
+        <div class="form-group">
+          <label class="form-label">طريقة التحصيل</label>
+          <select id="modal-repay-method" class="form-control">
+            <option value="CASH">نقداً إلى الدرج</option>
+            <option value="CARD">بطاقة بنكية / تحويل</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label class="form-label">ملاحظات (اختياري)</label>
+          <input type="text" id="modal-repay-notes" class="form-control" placeholder="مثال: سداد من المرتب">
+        </div>
+      `,
+      footerHtml: `
+        <button class="btn-secondary" onclick="AppModal.close()">إلغاء</button>
+        <button class="btn-primary-action" id="btn-submit-repay">تسجيل السداد</button>
+      `,
+      width: '420px'
+    });
+
+    document.getElementById('btn-submit-repay').addEventListener('click', async () => {
+      const amount = Number(document.getElementById('modal-repay-amount').value);
+      if (!amount || amount <= 0) {
+        if (window.AppToast) window.AppToast.warning('يرجى إدخال مبلغ صحيح.');
+        return;
+      }
+      try {
+        const res = await electronApi.invoke('finance:repay-advance', {
+          advanceId,
+          amount,
+          paymentMethod: document.getElementById('modal-repay-method').value,
+          notes: document.getElementById('modal-repay-notes').value.trim()
+        });
+        if (res.success) {
+          AppModal.close();
+          const d = res.data || {};
+          if (window.AppToast) window.AppToast.success(d.status === 'SETTLED' ? `تم سداد السلفة بالكامل [${d.advanceNumber}]` : `تم تسجيل سداد ${fmt(d.collectedAmount)} — متبقي ${fmt(d.remainingAmount)}`);
+          await refreshFinanceData();
+        } else {
+          if (window.AppToast) window.AppToast.error(res.error?.message || 'فشل تسجيل السداد.');
+        }
+      } catch (err) {
+        if (window.AppToast) window.AppToast.error(`خطأ: ${err.message}`);
+      }
+    });
+  };
+
   // --- Sub-Tab 3: Customer Debts ---
   async function renderCustomerDebtsTab(container) {
     const res = await electronApi.invoke('payments:get-list', { payment_type: 'CUSTOMER_DEBT' });
@@ -18736,7 +19466,9 @@
         }
       }
 
-      const bkDisplay = d.booking_number ? `#${d.booking_number}` : (d.reference_id ? `حجز #${d.reference_id}` : '-');
+      const bkDisplay = d.reference_type === 'SALE'
+        ? `فاتورة #${d.sale_number || d.reference_id}`
+        : (d.booking_number ? `#${d.booking_number}` : (d.reference_id ? `حجز #${d.reference_id}` : '-'));
 
       return {
         ...d,
@@ -18759,7 +19491,7 @@
               <th>رقم الدفع</th>
               <th>العميل</th>
               <th>رقم الهاتف</th>
-              <th>رقم الحجز</th>
+              <th>رقم المرجع</th>
               <th>المبلغ المستحق</th>
               <th>التاريخ</th>
               <th>الإجراءات</th>
@@ -18773,7 +19505,7 @@
                 <td><strong>${d.payment_number}</strong></td>
                 <td>${d.customer_name}</td>
                 <td style="font-size: 12px;">${d.customer_phone}</td>
-                <td><strong>${d.booking_display || ("حجز #" + d.reference_id)}</strong></td>
+                <td><strong>${d.booking_display || (d.reference_type === 'SALE' ? `فاتورة #${d.reference_id}` : `حجز #${d.reference_id}`)}</strong></td>
                 <td style="font-weight: 800; color: var(--color-danger);">${fmt(d.amount)}</td>
                 <td style="font-size: 12px; color: var(--text-secondary);">${window.UiUtils ? window.UiUtils.formatDate(d.created_at, true) : d.created_at}</td>
                 <td>
@@ -21325,7 +22057,7 @@
 
         <div class="form-group" style="margin-bottom: 12px;">
           <label class="form-label">قالب الرسالة:</label>
-          <select id="modal-wa-template" class="form-control" style="font-size: 12px;">
+          <select id="modal-wa-template" class="form-control" style="font-size: 12px;" data-no-draft="1">
             <option value="BOOKING_CONFIRMATION" ${defaultKey === 'BOOKING_CONFIRMATION' ? 'selected' : ''}>📅 تأكيد حجز جديد (العقد)</option>
             <option value="PICKUP_HANDOVER" ${defaultKey === 'PICKUP_HANDOVER' ? 'selected' : ''}>🤝 إشعار تسليم واستلام البدلة</option>
             <option value="RETURN_REMINDER" ${defaultKey === 'RETURN_REMINDER' ? 'selected' : ''}>⏰ تذكير بموعد إرجاع البدلة</option>
@@ -21341,13 +22073,13 @@
 
         <div class="form-group" style="margin-bottom: 12px;">
           <label class="form-label">رقم هاتف العميل (واتساب):</label>
-          <input type="text" id="modal-wa-phone" class="form-control" value="${payload.phone || ''}" placeholder="01xxxxxxxxx" style="font-size: 13px; font-weight: 700; letter-spacing: 1px;">
+          <input type="text" id="modal-wa-phone" class="form-control" value="${payload.phone || ''}" placeholder="01xxxxxxxxx" style="font-size: 13px; font-weight: 700; letter-spacing: 1px;" data-no-draft="1">
           <span style="font-size: 11px; color: var(--text-secondary); margin-top: 4px; display: block;">تم إدراج رقم العميل المسجل تلقائياً. سيتم إرسال الرسالة إلى الكود الدولي المصري (+20)</span>
         </div>
 
         <div class="form-group" style="margin-bottom: 8px;">
           <label class="form-label">نص الرسالة للمعاينة والتعديل:</label>
-          <textarea id="modal-wa-text" class="form-control" rows="4" style="font-size: 12px; line-height: 1.5;"></textarea>
+          <textarea id="modal-wa-text" class="form-control" rows="4" style="font-size: 12px; line-height: 1.5;" data-no-draft="1"></textarea>
         </div>
       `,
       footerHtml: `

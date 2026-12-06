@@ -202,11 +202,16 @@ if (shouldPush) {
   }
 
   // 9. رفع ملف الـ EXE كـ GitHub Release Asset
-  console.log('\n[5/5] رفع ملف التثبيت التنفيذي إلى GitHub Releases...');
-  try {
-    execSync('node scripts/upload-release-asset.js', { cwd: rootDir, stdio: 'inherit' });
-  } catch (assetErr) {
-    console.warn(`  ⚠️ ملاحظة أثناء رفع الـ Asset: ${assetErr.message}`);
+  // SKIP_ASSET_UPLOAD=1 لتخطّي الرفع (مثلاً لما uploads.github.com بيختنق — ارفع على Drive بدلاً منه)
+  if (!process.env.SKIP_ASSET_UPLOAD) {
+    console.log('\n[5/5] رفع ملف التثبيت التنفيذي إلى GitHub Releases...');
+    try {
+      execSync('node scripts/upload-release-asset.js', { cwd: rootDir, stdio: 'inherit' });
+    } catch (assetErr) {
+      console.warn(`  ⚠️ ملاحظة أثناء رفع الـ Asset: ${assetErr.message}`);
+    }
+  } else {
+    console.log('\n[5/5] ⏭️ تم تخطي رفع GitHub Asset (SKIP_ASSET_UPLOAD=1) — استخدم scripts/upload-release-to-drive.js');
   }
 }
 

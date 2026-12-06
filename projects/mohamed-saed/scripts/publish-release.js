@@ -97,12 +97,18 @@ try {
 // 6. حساب البصمة الرقمية SHA-256 والحجم الفعلي لملف التثبيت
 console.log('\n[3/5] حساب البصمة الرقمية المعتمدة (SHA-256)...');
 const distDir = path.join(rootDir, 'dist');
-const setupExePath = path.join(distDir, `نظام إدارة محلات بيع وتأجير بدل Setup ${newVersion}.exe`);
+// اسم ملف التثبيت بيتولّد من اسم المتجر في الإعدادات — ندوّر على أحدث Setup بالإصدار الحالي
+const setupCandidates = fs.readdirSync(distDir)
+  .filter(f => f.toLowerCase().endsWith('.exe') && f.includes(`Setup ${newVersion}`))
+  .map(f => ({ f, t: fs.statSync(path.join(distDir, f)).mtimeMs }))
+  .sort((a, b) => b.t - a.t);
+const setupExePath = setupCandidates.length ? path.join(distDir, setupCandidates[0].f) : null;
 
-if (!fs.existsSync(setupExePath)) {
-  console.error(`  ❌ لم يتم العثور على ملف التثبيت الناتج: ${setupExePath}`);
+if (!setupExePath || !fs.existsSync(setupExePath)) {
+  console.error(`  ❌ لم يتم العثور على ملف التثبيت الناتج للإصدار ${newVersion} في ${distDir}`);
   process.exit(1);
 }
+console.log(`  📦 ملف التثبيت: ${path.basename(setupExePath)}`);
 
 const exeBuffer = fs.readFileSync(setupExePath);
 const computedSha = crypto.createHash('sha256').update(exeBuffer).digest('hex');

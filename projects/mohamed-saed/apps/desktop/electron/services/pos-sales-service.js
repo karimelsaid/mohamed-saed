@@ -51,6 +51,7 @@ class PosSalesService {
              p.id as product_id,
              p.code as product_code,
              p.name as product_name,
+             p.unit_type as unit_type,
              c.name as category_name,
              c.type as category_type,
              s.name as size_name,
@@ -114,6 +115,7 @@ class PosSalesService {
              0 as quantity_reserved,
              1 as available_quantity,
              u.warehouse_id,
+             'PIECE' as unit_type,
              'SUIT_UNIT' as item_type
       FROM suit_units u
       LEFT JOIN suit_models m ON u.suit_model_id = m.id
@@ -155,6 +157,7 @@ class PosSalesService {
              p.id as product_id,
              p.code as product_code,
              p.name as product_name,
+             p.unit_type as unit_type,
              c.name as category_name,
              s.name as size_name,
              col.name as color_name,
@@ -204,6 +207,7 @@ class PosSalesService {
              (CASE WHEN u.status = 'AVAILABLE' THEN 1 ELSE 0 END) as available_quantity,
              u.warehouse_id,
              u.status,
+             'PIECE' as unit_type,
              'SUIT_UNIT' as item_type
       FROM suit_units u
       LEFT JOIN suit_models m ON u.suit_model_id = m.id
@@ -304,7 +308,11 @@ class PosSalesService {
 
           const unitPrice = Number(item.unit_price) || 0;
           const itemDiscount = Number(item.discount) || 0;
-          const lineTotal = Math.max(0, (unitPrice * qty) - itemDiscount);
+          const rawLine = unitPrice * qty;
+          const lineBase = (qty % 1 !== 0)
+            ? Math.round(rawLine / 5) * 5
+            : (rawLine % 1 !== 0 ? Math.ceil(rawLine) : rawLine);
+          const lineTotal = Math.max(0, lineBase - itemDiscount);
           calculatedSubtotal += lineTotal;
 
           validatedItems.push({
@@ -358,9 +366,24 @@ class PosSalesService {
       // 3. Totals calculation
       const overallDiscount = Math.max(0, Number(discount) || 0);
       const taxAmount = Math.max(0, Number(tax) || 0);
-      const finalTotal = Math.max(0, calculatedSubtotal - overallDiscount + taxAmount);
-      const paid = Number(paid_amount) >= finalTotal ? Number(paid_amount) : finalTotal;
-      const change = Math.max(0, paid - finalTotal);
+      const discountedBase = Math.max(0, calculatedSubtotal - overallDiscount);
+      const roundedBase = overallDiscount > 0 ? Math.ceil(discountedBase / 5) * 5 : discountedBase;
+      const finalTotal = Math.max(0, roundedBase + taxAmount);
+      const paidRaw = (paid_amount === undefined || paid_amount === null || paid_amount === '')
+        ? finalTotal
+        : Math.max(0, Number(paid_amount) || 0);
+      let paid, change, debtAmount = 0;
+      if (paidRaw >= finalTotal) {
+        paid = paidRaw;
+        change = paidRaw - finalTotal;
+      } else {
+        debtAmount = finalTotal - paidRaw;
+        paid = paidRaw;
+        change = 0;
+        if (!customer_id) {
+          throw new Error('المبلغ المستلم أقل من إجمالي الفاتورة — يجب تحديد عميل لتسجيل الباقي كدين على حسابه.');
+        }
+      }
 
       // 4. Generate unique sale number
       const saleNumber = `SALE-${toLocalDateCompact()}-${Date.now().toString().slice(-4)}`;
@@ -422,8 +445,8 @@ class PosSalesService {
       const invoiceNumber = `INV-S-${toLocalDateCompact()}-${Date.now().toString().slice(-4)}`;
       const invRes = tDb.prepare(`
         INSERT INTO invoices (invoice_number, invoice_type, reference_id, customer_id, subtotal, discount, total, paid, due, created_at)
-        VALUES (?, 'SALE', ?, ?, ?, ?, ?, ?, 0, datetime('now', 'localtime'))
-      `).run(invoiceNumber, saleId, customer_id || null, calculatedSubtotal, overallDiscount, finalTotal, finalTotal);
+        VALUES (?, 'SALE', ?, ?, ?, ?, ?, ?, ?, datetime('now', 'localtime'))
+      `).run(invoiceNumber, saleId, customer_id || null, calculatedSubtotal, overallDiscount, finalTotal, paid, debtAmount);
       const invoiceId = invRes.lastInsertRowid;
 
       // Invoice line items
@@ -437,24 +460,36 @@ class PosSalesService {
       }
 
       // 8. Record Payment & Cash Transaction
-      const paymentNumber = `PAY-S-${Date.now().toString().slice(-8)}`;
-      tDb.prepare(`
-        INSERT INTO payments (payment_number, cash_session_id, customer_id, reference_type, reference_id, payment_type, amount, payment_method, created_at)
-        VALUES (?, ?, ?, 'SALE', ?, 'SALE', ?, ?, datetime('now', 'localtime'))
-      `).run(paymentNumber, cashSession.id, customer_id || null, saleId, finalTotal, payment_method);
+      if (paid > 0) {
+        const paymentNumber = `PAY-S-${Date.now().toString().slice(-8)}`;
+        tDb.prepare(`
+          INSERT INTO payments (payment_number, cash_session_id, customer_id, reference_type, reference_id, payment_type, amount, payment_method, created_at)
+          VALUES (?, ?, ?, 'SALE', ?, 'SALE', ?, ?, datetime('now', 'localtime'))
+        `).run(paymentNumber, cashSession.id, customer_id || null, saleId, paid, payment_method);
+      }
 
-      if (payment_method === 'CASH') {
+      // 8b. Record unpaid remainder as customer debt
+      if (debtAmount > 0) {
+        const debtNum = `DEBT-S-${Date.now().toString().slice(-5)}`;
+        tDb.prepare(`
+          INSERT INTO payments (payment_number, cash_session_id, customer_id, reference_type, reference_id, payment_type, amount, payment_method, created_at)
+          VALUES (?, NULL, ?, 'SALE', ?, 'CUSTOMER_DEBT', ?, 'DEBT', datetime('now', 'localtime'))
+        `).run(debtNum, customer_id, saleId, debtAmount);
+        logger.info(`Recorded SALE customer debt: ${debtNum}, amount: ${debtAmount} EGP, sale: #${saleNumber}, customer: #${customer_id}`);
+      }
+
+      if (payment_method === 'CASH' && paid > 0) {
         tDb.prepare(`
           INSERT INTO cash_transactions (cash_session_id, transaction_type, category, amount, reference_type, reference_id, operation_type, notes, created_at)
           VALUES (?, 'IN', 'SALE', ?, 'SALE', ?, 'SALE', ?, datetime('now', 'localtime'))
-        `).run(cashSession.id, finalTotal, saleId, `مبيعات نقدية فاتورة #${saleNumber}`);
+        `).run(cashSession.id, paid, saleId, `مبيعات نقدية فاتورة #${saleNumber}`);
 
         tDb.prepare(`
           UPDATE cash_sessions
           SET total_cash_in = total_cash_in + ?,
               calculated_balance = calculated_balance + ?
           WHERE id = ?
-        `).run(finalTotal, finalTotal, cashSession.id);
+        `).run(paid, paid, cashSession.id);
       }
 
       logger.info(`Sale created successfully: #${saleNumber} for amount: ${finalTotal} EGP`);
@@ -468,6 +503,7 @@ class PosSalesService {
         totalAmount: finalTotal,
         paidAmount: paid,
         changeAmount: change,
+        debtAmount,
         paymentMethod: payment_method
       };
     });

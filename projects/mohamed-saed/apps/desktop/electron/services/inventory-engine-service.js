@@ -1207,6 +1207,8 @@ class InventoryEngineService {
         Number(id)
       );
     }
+    // أسعار/تكلفة المنتج هي المرجع — امسح القيم القديمة للمتغيرات لتورث القيم المحدّثة تلقائياً
+    db.prepare(`UPDATE product_variants SET cost_price = NULL, sale_price = NULL, rental_price = NULL WHERE product_id = ?`).run(Number(id));
     logger.info(`Updated Quantity Product ID: ${id}`);
     return true;
   }

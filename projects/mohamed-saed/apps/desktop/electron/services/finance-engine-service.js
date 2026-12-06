@@ -1000,6 +1000,271 @@ class FinanceEngineService {
       activeSessionCode: activeSession ? activeSession.session_code : null
     };
   }
+
+  // =========================================================================
+  // 6. EMPLOYEES & SALARY ADVANCES (سلف الموظفين)
+  // =========================================================================
+
+  getEmployees({ includeInactive = false } = {}) {
+    const sql = includeInactive
+      ? 'SELECT * FROM employees ORDER BY name COLLATE NOCASE ASC'
+      : "SELECT * FROM employees WHERE is_active = 1 ORDER BY name COLLATE NOCASE ASC";
+    return this.dbConn.all(sql);
+  }
+
+  createEmployee({ name, phone = '', jobTitle = '' }) {
+    const cleanName = String(name || '').trim();
+    if (!cleanName) throw new Error('اسم الموظف حقل إلزامي.');
+
+    const existing = this.dbConn.get('SELECT id FROM employees WHERE name = ? COLLATE NOCASE', [cleanName]);
+    if (existing) return { id: existing.id, name: cleanName, duplicate: true };
+
+    const res = this.dbConn.run(
+      'INSERT INTO employees (name, phone, job_title) VALUES (?, ?, ?)',
+      [cleanName, String(phone || '').trim(), String(jobTitle || '').trim()]
+    );
+    return { id: res.lastInsertRowid, name: cleanName, duplicate: false };
+  }
+
+  getAdvances({ employeeId = null, status = null, limit = 100, offset = 0 } = {}) {
+    let sql = `
+      SELECT a.*,
+             e.name AS employee_name,
+             e.phone AS employee_phone,
+             e.job_title AS employee_job,
+             cs.session_code,
+             (a.amount - a.paid_amount) AS remaining_amount
+      FROM employee_advances a
+      JOIN employees e ON a.employee_id = e.id
+      LEFT JOIN cash_sessions cs ON a.cash_session_id = cs.id
+      WHERE 1=1
+    `;
+    const params = [];
+    if (employeeId) { sql += ' AND a.employee_id = ?'; params.push(employeeId); }
+    if (status === 'OPEN' || status === 'SETTLED') { sql += ' AND a.status = ?'; params.push(status); }
+    sql += ' ORDER BY a.id DESC LIMIT ? OFFSET ?';
+    params.push(limit, offset);
+    return this.dbConn.all(sql, params);
+  }
+
+  recordAdvance({ employeeId, amount, description = '', paymentMethod = 'CASH' }) {
+    const advAmount = Number(amount);
+    if (!advAmount || advAmount <= 0) throw new Error('قيمة السلفة يجب أن تكون أكبر من الصفر.');
+
+    const cleanMethod = String(paymentMethod || 'CASH').trim().toUpperCase();
+    const db = this.dbConn.getDb();
+    return TransactionHelper.runInTransaction(db, (tDb) => {
+      const emp = tDb.prepare('SELECT * FROM employees WHERE id = ? AND is_active = 1').get(employeeId);
+      if (!emp) throw new Error('الموظف غير موجود أو غير نشط.');
+
+      let cashSession = tDb.prepare("SELECT id, session_code, calculated_balance FROM cash_sessions WHERE status = 'OPEN' LIMIT 1").get();
+      if (!cashSession) {
+        const sessionRes = this.financeRepo.openCashSession(0, `SES-ADV-${Date.now().toString().slice(-6)}`);
+        cashSession = { id: sessionRes.id, session_code: sessionRes.sessionCode, calculated_balance: 0 };
+      }
+
+      const advanceNumber = `ADV-${toLocalDateCompact()}-${Date.now().toString().slice(-4)}`;
+      const desc = String(description || '').trim() || `سلفة للموظف: ${emp.name}`;
+
+      const ins = tDb.prepare(`
+        INSERT INTO employee_advances (advance_number, employee_id, amount, paid_amount, description, cash_session_id, status, created_at)
+        VALUES (?, ?, ?, 0, ?, ?, 'OPEN', datetime('now', 'localtime'))
+      `).run(advanceNumber, emp.id, advAmount, desc, cashSession.id);
+      const advanceId = ins.lastInsertRowid;
+
+      if (cleanMethod === 'CASH') {
+        tDb.prepare(`
+          INSERT INTO cash_transactions (cash_session_id, transaction_type, category, amount, reference_type, reference_id, notes, created_at)
+          VALUES (?, 'OUT', 'ADVANCE', ?, 'EMPLOYEE_ADVANCE', ?, ?, datetime('now', 'localtime'))
+        `).run(cashSession.id, advAmount, advanceId, `سلفة موظف: ${emp.name} - ${desc}`);
+
+        tDb.prepare(`
+          UPDATE cash_sessions
+          SET total_cash_out = total_cash_out + ?,
+              calculated_balance = calculated_balance - ?
+          WHERE id = ?
+        `).run(advAmount, advAmount, cashSession.id);
+      }
+
+      logger.info(`Recorded employee advance #${advanceNumber}: ${advAmount} EGP for ${emp.name} (${cleanMethod})`);
+      return { success: true, advanceId, advanceNumber, employeeName: emp.name, amount: advAmount, paymentMethod: cleanMethod };
+    });
+  }
+
+  repayAdvance({ advanceId, amount, paymentMethod = 'CASH', notes = '' }) {
+    const payAmount = Number(amount);
+    if (!payAmount || payAmount <= 0) throw new Error('مبلغ السداد يجب أن يكون أكبر من الصفر.');
+
+    const cleanMethod = String(paymentMethod || 'CASH').trim().toUpperCase();
+    const db = this.dbConn.getDb();
+    return TransactionHelper.runInTransaction(db, (tDb) => {
+      const adv = tDb.prepare(`
+        SELECT a.*, e.name AS employee_name
+        FROM employee_advances a
+        JOIN employees e ON a.employee_id = e.id
+        WHERE a.id = ?
+      `).get(advanceId);
+      if (!adv) throw new Error('السلفة غير موجودة.');
+
+      const remaining = Math.max(0, Number(adv.amount) - Number(adv.paid_amount));
+      if (remaining <= 0) throw new Error('هذه السلفة مسددة بالكامل بالفعل.');
+
+      const collectAmount = Math.min(remaining, payAmount);
+
+      let cashSession = tDb.prepare("SELECT id, session_code, calculated_balance FROM cash_sessions WHERE status = 'OPEN' LIMIT 1").get();
+      if (!cashSession) {
+        const sessionRes = this.financeRepo.openCashSession(0, `SES-ADVR-${Date.now().toString().slice(-6)}`);
+        cashSession = { id: sessionRes.id, session_code: sessionRes.sessionCode, calculated_balance: 0 };
+      }
+
+      tDb.prepare(`
+        INSERT INTO employee_advance_payments (advance_id, amount, payment_method, notes, cash_session_id, created_at)
+        VALUES (?, ?, ?, ?, ?, datetime('now', 'localtime'))
+      `).run(adv.id, collectAmount, cleanMethod, String(notes || '').trim(), cashSession.id);
+
+      const newPaid = Number(adv.paid_amount) + collectAmount;
+      const newStatus = newPaid >= Number(adv.amount) ? 'SETTLED' : 'OPEN';
+      tDb.prepare('UPDATE employee_advances SET paid_amount = ?, status = ? WHERE id = ?')
+        .run(newPaid, newStatus, adv.id);
+
+      if (cleanMethod === 'CASH') {
+        tDb.prepare(`
+          INSERT INTO cash_transactions (cash_session_id, transaction_type, category, amount, reference_type, reference_id, notes, created_at)
+          VALUES (?, 'IN', 'ADVANCE_REPAY', ?, 'EMPLOYEE_ADVANCE', ?, ?, datetime('now', 'localtime'))
+        `).run(cashSession.id, collectAmount, adv.id, `سداد سلفة موظف: ${adv.employee_name} (${adv.advance_number})${notes ? ' - ' + notes : ''}`);
+
+        tDb.prepare(`
+          UPDATE cash_sessions
+          SET total_cash_in = total_cash_in + ?,
+              calculated_balance = calculated_balance + ?
+          WHERE id = ?
+        `).run(collectAmount, collectAmount, cashSession.id);
+      }
+
+      logger.info(`Employee advance #${adv.advance_number} repayment: ${collectAmount} EGP (${cleanMethod}), remaining: ${remaining - collectAmount} EGP`);
+      return {
+        success: true,
+        advanceId: adv.id,
+        advanceNumber: adv.advance_number,
+        employeeName: adv.employee_name,
+        collectedAmount: collectAmount,
+        remainingAmount: remaining - collectAmount,
+        status: newStatus,
+        paymentMethod: cleanMethod
+      };
+    });
+  }
+
+  /**
+   * كشف حساب موظف: بياناته + كل سلفه + سجل السدادات + الإجماليات
+   */
+  getEmployeeStatement(employeeId) {
+    const emp = this.dbConn.get('SELECT * FROM employees WHERE id = ?', [employeeId]);
+    if (!emp) throw new Error('الموظف غير موجود.');
+
+    const advances = this.getAdvances({ employeeId, limit: 200 });
+    const advanceIds = advances.map(a => a.id);
+    let payments = [];
+    if (advanceIds.length > 0) {
+      const placeholders = advanceIds.map(() => '?').join(',');
+      payments = this.dbConn.all(`
+        SELECT p.*, a.advance_number
+        FROM employee_advance_payments p
+        JOIN employee_advances a ON p.advance_id = a.id
+        WHERE p.advance_id IN (${placeholders})
+        ORDER BY p.id DESC
+      `, advanceIds);
+    }
+
+    const totals = advances.reduce((acc, a) => {
+      acc.totalAdvanced += Number(a.amount || 0);
+      acc.totalPaid += Number(a.paid_amount || 0);
+      acc.totalRemaining += Number(a.remaining_amount || 0);
+      if (a.status === 'OPEN') acc.openCount += 1;
+      return acc;
+    }, { totalAdvanced: 0, totalPaid: 0, totalRemaining: 0, openCount: 0 });
+
+    return { employee: emp, advances, payments, totals };
+  }
+
+  /**
+   * تحصيل دفعة واحدة: يسدد كل السلف المفتوحة للموظف (أو جزء من المتبقي)
+   * بتوزيع المبلغ على السلف الأقدم أولاً
+   */
+  settleEmployeeAdvances({ employeeId, amount, paymentMethod = 'CASH', notes = '' }) {
+    const cleanMethod = String(paymentMethod || 'CASH').trim().toUpperCase();
+    const db = this.dbConn.getDb();
+    return TransactionHelper.runInTransaction(db, (tDb) => {
+      const emp = tDb.prepare('SELECT * FROM employees WHERE id = ? AND is_active = 1').get(employeeId);
+      if (!emp) throw new Error('الموظف غير موجود أو غير نشط.');
+
+      const openAdvances = tDb.prepare(`
+        SELECT * FROM employee_advances
+        WHERE employee_id = ? AND status = 'OPEN'
+        ORDER BY id ASC
+      `).all(employeeId);
+      if (openAdvances.length === 0) throw new Error('لا توجد سلف مفتوحة لهذا الموظف.');
+
+      const totalRemaining = openAdvances.reduce((s, a) => s + Math.max(0, Number(a.amount) - Number(a.paid_amount)), 0);
+      const requested = (amount !== undefined && amount !== null && Number(amount) > 0) ? Number(amount) : totalRemaining;
+      const collectAmount = Math.min(totalRemaining, requested);
+      if (collectAmount <= 0) throw new Error('مبلغ التحصيل يجب أن يكون أكبر من الصفر.');
+
+      let cashSession = tDb.prepare("SELECT id, session_code, calculated_balance FROM cash_sessions WHERE status = 'OPEN' LIMIT 1").get();
+      if (!cashSession) {
+        const sessionRes = this.financeRepo.openCashSession(0, `SES-ADVR-${Date.now().toString().slice(-6)}`);
+        cashSession = { id: sessionRes.id, session_code: sessionRes.sessionCode, calculated_balance: 0 };
+      }
+
+      // توزيع المبلغ على السلف بالترتيب (الأقدم أولاً)
+      let left = collectAmount;
+      const settled = [];
+      const insPay = tDb.prepare(`
+        INSERT INTO employee_advance_payments (advance_id, amount, payment_method, notes, cash_session_id, created_at)
+        VALUES (?, ?, ?, ?, ?, datetime('now', 'localtime'))
+      `);
+      const updAdv = tDb.prepare('UPDATE employee_advances SET paid_amount = ?, status = ? WHERE id = ?');
+
+      for (const adv of openAdvances) {
+        if (left <= 0) break;
+        const advRemaining = Math.max(0, Number(adv.amount) - Number(adv.paid_amount));
+        const take = Math.min(advRemaining, left);
+        if (take <= 0) continue;
+
+        insPay.run(adv.id, take, cleanMethod, String(notes || '').trim() || 'سداد دفعة واحدة', cashSession.id);
+        const newPaid = Number(adv.paid_amount) + take;
+        const newStatus = newPaid >= Number(adv.amount) ? 'SETTLED' : 'OPEN';
+        updAdv.run(newPaid, newStatus, adv.id);
+        settled.push({ advanceId: adv.id, advanceNumber: adv.advance_number, amount: take, status: newStatus });
+        left -= take;
+      }
+
+      if (cleanMethod === 'CASH') {
+        tDb.prepare(`
+          INSERT INTO cash_transactions (cash_session_id, transaction_type, category, amount, reference_type, reference_id, notes, created_at)
+          VALUES (?, 'IN', 'ADVANCE_REPAY', ?, 'EMPLOYEE_ADVANCE', ?, ?, datetime('now', 'localtime'))
+        `).run(cashSession.id, collectAmount, employeeId, `سداد دفعة واحدة لموظف: ${emp.name} — ${settled.length} سلفة${notes ? ' - ' + notes : ''}`);
+
+        tDb.prepare(`
+          UPDATE cash_sessions
+          SET total_cash_in = total_cash_in + ?,
+              calculated_balance = calculated_balance + ?
+          WHERE id = ?
+        `).run(collectAmount, collectAmount, cashSession.id);
+      }
+
+      logger.info(`Employee #${employeeId} (${emp.name}) bulk advance settlement: ${collectAmount} EGP across ${settled.length} advances (${cleanMethod})`);
+      return {
+        success: true,
+        employeeName: emp.name,
+        collectedAmount: collectAmount,
+        settledAdvances: settled,
+        settledCount: settled.length,
+        remainingAmount: totalRemaining - collectAmount,
+        paymentMethod: cleanMethod
+      };
+    });
+  }
 }
 
 const financeEngineService = new FinanceEngineService();

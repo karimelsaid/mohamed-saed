@@ -1220,9 +1220,11 @@ body {
 }
 
 .pos-pay-btn.active {
-  background-color: rgba(212, 175, 55, 0.15);
-  border-color: var(--color-gold-500);
-  color: var(--color-gold-500);
+  background-color: rgba(212, 175, 55, 0.18);
+  border: 2px solid var(--color-gold-500);
+  color: var(--color-gold-400);
+  font-weight: 800;
+  box-shadow: 0 0 10px rgba(212, 175, 55, 0.35), inset 0 0 6px rgba(212, 175, 55, 0.12);
 }
 
 .pos-quick-cash {

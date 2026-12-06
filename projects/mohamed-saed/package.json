@@ -1,6 +1,6 @@
 {
   "name": "suit-store-system",
-  "version": "1.0.13",
+  "version": "1.0.17",
   "description": "نظام إدارة محلات بيع وتأجير بدل  - Windows Desktop (Angular + Electron + SQLite)",
   "main": "apps/desktop/electron/main/index.js",
   "private": true,
@@ -18,7 +18,7 @@
   },
   "build": {
     "appId": "com.royal.suitstore",
-    "productName": "نظام إدارة محلات بيع وتأجير بدل ",
+    "productName": "محمد",
     "copyright": "Copyright © 2026 Suit Store System",
     "directories": {
       "output": "dist",
@@ -27,7 +27,8 @@
     "files": [
       "apps/desktop/**/*",
       "packages/**/*",
-      "package.json"
+      "package.json",
+      "build-resources/rcedit.exe"
     ],
     "win": {
       "target": [
@@ -45,8 +46,11 @@
       "allowToChangeInstallationDirectory": true,
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
-      "shortcutName": "نظام إدارة محلات بدل "
-    }
+      "shortcutName": "محمد"
+    },
+    "asarUnpack": [
+      "build-resources/rcedit.exe"
+    ]
   },
   "keywords": [
     "suit-store",

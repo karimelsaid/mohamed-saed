@@ -14,7 +14,9 @@ class DatabaseConnection {
     if (this.customPath) return this.customPath;
     if (process.env.SUIT_STORE_DB_PATH) return process.env.SUIT_STORE_DB_PATH;
 
-    const baseDir = process.env.APPDATA || path.join(os.homedir(), '.suit-store');
+    const baseDir = process.platform === 'win32'
+      ? (process.env.APPDATA || path.join(os.homedir(), '.suit-store'))
+      : path.join(os.homedir(), '.config');
     const dataDir = path.join(baseDir, 'SuitStore', 'data');
     if (!fs.existsSync(dataDir)) {
       fs.mkdirSync(dataDir, { recursive: true });

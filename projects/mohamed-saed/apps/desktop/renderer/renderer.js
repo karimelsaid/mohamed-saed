@@ -2561,7 +2561,7 @@
   const pageContent = document.getElementById('page-content');
   const unlockedPagesSession = new Set();
   let cachedAppSettings = null;
-  let currentAppVersion = '1.0.18';
+  let currentAppVersion = '1.0.19';
 
   const PAGE_TITLES = {
     dashboard: 'لوحة التحكم',
@@ -12176,6 +12176,11 @@
               ${window._renderCostInputField("new-model-cost", 1200, true)}
             </div>
           </div>
+          <div class="form-group" style="margin-top: 4px;">
+            <label class="form-label">إضافة عدة موديلات دفعة واحدة (اختياري)</label>
+            <textarea id="new-models-bulk" class="form-control" rows="3" placeholder="كل سطر = موديل جديد&#10;مثال:&#10;تكسودو أسود&#10;بل كحلي - BLG-01&#10;سموكنج رمادي"></textarea>
+            <small style="color: var(--text-muted); font-size: 11px;">لو ملأت الخانة دي هيتجاهل حقل "كود واسم الموديل" وهيضيف كل سطر كموديل (الصيغة: اسم الموديل أو كود - اسم). القسم واللون والأسعار بتتطبق على الكل.</small>
+          </div>
           ${enableDeposit ? `
             <div class="form-group">
               <label class="form-label">مبلغ التأمين الافتراضي (ج.م)</label>
@@ -12189,7 +12194,7 @@
           <button class="btn-secondary" onclick="AppModal.close()">إلغاء</button>
           <button class="btn-accent-action" onclick="window._saveSuitModel()">حفظ الموديل</button>
         `,
-        width: '500px'
+        width: '540px'
       });
 
       document.getElementById('btn-quick-add-new-model-col')?.addEventListener('click', () => {
@@ -12228,19 +12233,61 @@
         const rental_price = Number(document.getElementById('new-model-rental')?.value) || 0;
         const cost_price = Number(document.getElementById('new-model-cost')?.value) || 0;
         const security_deposit = Number(document.getElementById('new-model-deposit')?.value) || 0;
-        if (!code || !name) {
-          AppToast.error('يرجى ملء الكود واسم الموديل.');
-          return;
-        }
         if (!cost_price || cost_price <= 0) {
           AppToast.error('سعر التكلفة إجباري ومطلوب لحساب الأرباح والخسائر بدقة.');
           return;
         }
-        await _invokeStrict('inventory:create-suit-model', { code, name, category_id: ctx.categoryId || null, category_name, color_id, color_name, sale_price, rental_price, cost_price, security_deposit });
-        AppToast.success(`تمت إضافة موديل ${ctx.unitWord} بنجاح! ✅`);
-        AppModal.close();
-        refresh();
-        window._notifyInventoryChanged?.();
+
+        // Bulk mode: one model per line — "اسم" or "كود - اسم"
+        const bulkText = document.getElementById('new-models-bulk')?.value?.trim();
+        if (bulkText) {
+          const lines = bulkText.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+          if (lines.length === 0) {
+            AppToast.error('قائمة الموديلات فاضية.');
+            return;
+          }
+          let created = 0;
+          const errors = [];
+          for (let i = 0; i < lines.length; i++) {
+            const line = lines[i];
+            let mCode = '';
+            let mName = line;
+            const sepMatch = line.match(/^(.{1,30}?)\s*[-–—|]\s+(.+)$/);
+            if (sepMatch) { mCode = sepMatch[1].trim(); mName = sepMatch[2].trim(); }
+            if (!mName) { errors.push(`سطر ${i + 1}: اسم فارغ`); continue; }
+            const finalCode = mCode || `MDL-${Date.now().toString(36).toUpperCase()}-${i + 1}`;
+            try {
+              await _invokeStrict('inventory:create-suit-model', { code: finalCode, name: mName, category_id: ctx.categoryId || null, category_name, color_id, color_name, sale_price, rental_price, cost_price, security_deposit });
+              created++;
+            } catch (e) {
+              errors.push(`"${mName}": ${e.message || 'فشل'}`);
+            }
+          }
+          if (created > 0) {
+            AppToast.success(`تمت إضافة ${created} موديل ${ctx.unitWord} بنجاح! ✅`);
+            if (errors.length > 0) AppToast.error(`تعذر إضافة ${errors.length}: ${errors.slice(0, 3).join(' | ')}`);
+            AppModal.close();
+            refresh();
+            window._notifyInventoryChanged?.();
+          } else {
+            AppToast.error(errors[0] || 'فشلت إضافة الموديلات.');
+          }
+          return;
+        }
+
+        if (!code || !name) {
+          AppToast.error('يرجى ملء الكود واسم الموديل.');
+          return;
+        }
+        try {
+          await _invokeStrict('inventory:create-suit-model', { code, name, category_id: ctx.categoryId || null, category_name, color_id, color_name, sale_price, rental_price, cost_price, security_deposit });
+          AppToast.success(`تمت إضافة موديل ${ctx.unitWord} بنجاح! ✅`);
+          AppModal.close();
+          refresh();
+          window._notifyInventoryChanged?.();
+        } catch (err) {
+          AppToast.error(err.message || 'فشلت إضافة الموديل.');
+        }
       };
     });
 

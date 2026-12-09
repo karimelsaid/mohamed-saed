@@ -50,11 +50,19 @@ class InventoryEngineService {
 
     // Resolve category_id from category_name if needed
     let resolvedCatId = category_id ? Number(category_id) : null;
+    if (resolvedCatId) {
+      const catExists = db.prepare('SELECT id FROM categories WHERE id = ? AND is_active = 1 LIMIT 1').get(resolvedCatId);
+      if (!catExists) resolvedCatId = null;
+    }
     if (!resolvedCatId && category_name) {
-      const catRow = db.prepare('SELECT id FROM categories WHERE name = ? OR code = ? LIMIT 1').get(category_name.trim(), category_name.trim());
+      const catRow = db.prepare('SELECT id FROM categories WHERE (name = ? OR code = ?) AND is_active = 1 LIMIT 1').get(category_name.trim(), category_name.trim());
       if (catRow) resolvedCatId = catRow.id;
     }
-    if (!resolvedCatId) resolvedCatId = 1;
+    if (!resolvedCatId) {
+      const fallback = db.prepare('SELECT id FROM categories WHERE is_active = 1 ORDER BY id ASC LIMIT 1').get();
+      if (!fallback) throw new Error('لا توجد أقسام نشطة — أضف قسماً من الإعدادات أولاً.');
+      resolvedCatId = fallback.id;
+    }
 
     // Resolve color_id from color_name if needed
     let resolvedColorId = color_id ? Number(color_id) : null;

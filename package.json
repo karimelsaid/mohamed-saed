@@ -48,18 +48,6 @@
       "createStartMenuShortcut": true,
       "shortcutName": "محمد السعيد"
     },
-    "linux": {
-      "target": [
-        "AppImage",
-        "deb"
-      ],
-      "icon": "build-resources/icon-512.png",
-      "category": "Office",
-      "executableName": "mohamed-saeed",
-      "syncDesktopName": true,
-      "synopsis": "نظام إدارة محلات بيع وتأجير بدل",
-      "description": "Suit Store Management System - Sales, Rental & Inventory (Electron + SQLite, offline-first)"
-    },
     "asarUnpack": [
       "build-resources/rcedit.exe"
     ]
@@ -73,11 +61,7 @@
     "offline-first",
     "arabic-rtl"
   ],
-  "author": {
-    "name": "Suit Store System Team",
-    "email": "karimelsaid@users.noreply.github.com"
-  },
-  "desktopName": "mohamed-saeed",
+  "author": "Suit Store System Team",
   "license": "PROPRIETARY",
   "devDependencies": {
     "electron": "^45.2.3",

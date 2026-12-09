@@ -1,11 +1,11 @@
 {
-  "version": "1.0.18",
-  "previousVersion": "1.0.17",
-  "releaseDate": "2026-12-06",
-  "releaseNotes": "تحديث v1.0.18 — هوية المتجر محمد السعيد (الشعار والاسم)",
-  "downloadUrl": "https://drive.usercontent.google.com/download?id=18wNFxtK9zYmQshhwzHxbBXezbVyFkP4d&export=download&confirm=t",
-  "sha256": "e49b39846606eeffb589aac2bca2f29126cd3b9e57a345d338f37025652c08f0",
-  "fileSizeBytes": 124040176,
+  "version": "1.0.19",
+  "previousVersion": "1.0.18",
+  "releaseDate": "2026-12-09",
+  "releaseNotes": "تحديث رسمي جديد للإصدار v1.0.19 يتضمن تحسينات الأداء، تكامل واتساب، وسرعة الاستجابة.",
+  "downloadUrl": "https://github.com/karimelsaid/mohamed-saed/releases/download/v1.0.19/suit-store-update-1.0.19.exe",
+  "sha256": "fceaf1f76dff4b17a74dc04d340d924fdfb438957aebd395b87266c9a046a070",
+  "fileSizeBytes": 124040459,
   "mandatory": false,
-  "publishedAt": "2026-12-06T22:32:40.540Z"
+  "publishedAt": "2026-12-09T19:04:05.624Z"
 }

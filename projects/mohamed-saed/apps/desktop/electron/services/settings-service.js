@@ -53,8 +53,8 @@ class SettingsService {
     const db = this.dbConn.getDb();
     const rows = db.prepare("SELECT key, value FROM settings WHERE key LIKE 'printer_%'").all();
     const settings = {
-      receiptPrinter: 'Default Thermal 80mm',
-      invoicePrinter: 'Default A4',
+      receiptPrinter: '',
+      invoicePrinter: '',
       autoPrintReceipt: true,
       previewBeforePrint: false
     };

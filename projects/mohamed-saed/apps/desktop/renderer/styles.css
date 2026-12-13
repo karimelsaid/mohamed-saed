@@ -970,9 +970,58 @@ body {
    ========================================================================== */
 .pos-layout {
   display: grid;
-  grid-template-columns: 1fr 380px;
-  gap: 20px;
+  grid-template-columns: minmax(0, 1fr) 340px 380px;
+  gap: 16px;
   height: calc(100vh - 120px);
+  align-items: stretch;
+}
+
+/* القسم الأوسط: سلة المشتريات */
+.pos-cart-pane {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+/* القسم الأيسر: الفاتورة والدفع — زرار الإتمام ثابت أسفل القسم */
+.pos-invoice-pane {
+  min-width: 0;
+}
+
+.pos-invoice-footer {
+  overflow: hidden;
+  min-height: 0;
+  flex: 1 1 auto;
+}
+
+.pos-invoice-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding-left: 4px;
+}
+
+/* تجاوب: شاشات متوسطة — تقليل عرض الأعمدة الجانبية مع الإبقاء على 3 أقسام جنب بعض */
+@media (max-width: 1280px) {
+  .pos-layout {
+    grid-template-columns: minmax(0, 1fr) 320px 340px;
+    gap: 12px;
+  }
+}
+
+/* تجاوب: شاشات صغيرة — نفس الترتيب الأفقي بأعمدة أضيق */
+@media (max-width: 900px) {
+  .pos-layout {
+    grid-template-columns: minmax(0, 1fr) 280px 300px;
+    gap: 8px;
+  }
+  .pos-items-grid {
+    grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
+    gap: 8px;
+  }
 }
 
 .pos-catalog-pane {

@@ -240,6 +240,7 @@ class PosSalesService {
     tax = 0,
     paid_amount = 0,
     payment_method = 'CASH',
+    cashier_name = null,
     warehouse_id = 1,
     notes = ''
   }) {
@@ -392,12 +393,13 @@ class PosSalesService {
       const saleRes = tDb.prepare(`
         INSERT INTO sales (
           sale_number, customer_id, subtotal, discount, tax, total_amount, paid_amount,
-          change_amount, payment_method, cash_session_id, created_at
+          change_amount, payment_method, cash_session_id, cashier_name, created_at
         )
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now', 'localtime'))
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now', 'localtime'))
       `).run(
         saleNumber, customer_id || null, calculatedSubtotal, overallDiscount,
-        taxAmount, finalTotal, paid, change, payment_method, cashSession.id
+        taxAmount, finalTotal, paid, change, payment_method, cashSession.id,
+        cashier_name ? String(cashier_name).trim() : null
       );
       const saleId = saleRes.lastInsertRowid;
 
@@ -504,7 +506,305 @@ class PosSalesService {
         paidAmount: paid,
         changeAmount: change,
         debtAmount,
-        paymentMethod: payment_method
+        paymentMethod: payment_method,
+        cashierName: cashier_name ? String(cashier_name).trim() : null
+      };
+    });
+  }
+
+  /**
+   * تعديل فاتورة بيع مباشر — يعيد بناء الأصناف والمخزون والدفعات والفاتورة المرتبطة
+   * داخل transaction واحدة حتى لا يحدث أي تضارب في الأرصدة.
+   */
+  updateDirectSale({
+    sale_id,
+    customer_id = null,
+    items = [],
+    discount = 0,
+    tax = 0,
+    paid_amount,
+    payment_method = 'CASH',
+    cashier_name = null
+  }) {
+    if (!sale_id) throw new Error('معرف الفاتورة مطلوب.');
+    if (!items || items.length === 0) throw new Error('لا يمكن حفظ فاتورة بدون أصناف.');
+
+    const db = this.dbConn.getDb();
+    return TransactionHelper.runInTransaction(db, (tDb) => {
+      const sale = tDb.prepare('SELECT * FROM sales WHERE id = ?').get(sale_id);
+      if (!sale) throw new Error(`فاتورة البيع #${sale_id} غير موجودة.`);
+      if (sale.booking_id) {
+        throw new Error('لا يمكن تعديل فاتورة مرتبطة بعقد حجز — عدّلها من شاشة الحجز.');
+      }
+      const returnCount = tDb.prepare('SELECT COUNT(*) AS c FROM sales_returns WHERE sale_id = ?').get(sale_id).c;
+      if (returnCount > 0) {
+        throw new Error('لا يمكن تعديل فاتورة عليها مرتجعات مسجلة — أنشئ مرتجعاً عكسياً أولاً.');
+      }
+
+      // =========================================================================
+      // 1) استرجاع المخزون والأصناف القديمة
+      // =========================================================================
+      const oldItems = tDb.prepare('SELECT * FROM sale_items WHERE sale_id = ?').all(sale_id);
+      for (const oi of oldItems) {
+        if (oi.product_variant_id) {
+          let wh = oi.warehouse_id;
+          if (!wh) {
+            const mv = tDb.prepare(`
+              SELECT warehouse_id FROM stock_movements
+              WHERE reference_type = 'SALE' AND reference_id = ? AND product_variant_id = ? AND movement_type = 'SALE'
+              ORDER BY id DESC LIMIT 1
+            `).get(sale_id, oi.product_variant_id);
+            wh = mv ? mv.warehouse_id : 1;
+          }
+          tDb.prepare(`
+            INSERT OR IGNORE INTO stock_balances (warehouse_id, product_variant_id, quantity_on_hand, quantity_reserved, updated_at)
+            VALUES (?, ?, 0, 0, datetime('now', 'localtime'))
+          `).run(wh, oi.product_variant_id);
+          tDb.prepare(`
+            UPDATE stock_balances
+            SET quantity_on_hand = quantity_on_hand + ?, updated_at = datetime('now', 'localtime')
+            WHERE warehouse_id = ? AND product_variant_id = ?
+          `).run(oi.quantity, wh, oi.product_variant_id);
+          tDb.prepare(`
+            INSERT INTO stock_movements (warehouse_id, product_variant_id, movement_type, quantity, reference_type, reference_id, notes, created_at)
+            VALUES (?, ?, 'SALE_EDIT_RESTORE', ?, 'SALE_EDIT', ?, ?, datetime('now', 'localtime'))
+          `).run(wh, oi.product_variant_id, oi.quantity, sale_id, `استرجاع مخزون لتعديل فاتورة #${sale.sale_number}`);
+        } else if (oi.suit_unit_id) {
+          tDb.prepare(`UPDATE suit_units SET status = 'AVAILABLE', updated_at = datetime('now', 'localtime') WHERE id = ? AND status = 'SOLD'`).run(oi.suit_unit_id);
+          tDb.prepare(`
+            INSERT INTO unit_status_history (suit_unit_id, old_status, new_status, reason, reference_type, reference_id, created_at)
+            VALUES (?, 'SOLD', 'AVAILABLE', 'استرجاع بدلة لتعديل فاتورة', 'SALE_EDIT', ?, datetime('now', 'localtime'))
+          `).run(oi.suit_unit_id, sale_id);
+        }
+      }
+      tDb.prepare('DELETE FROM sale_items WHERE sale_id = ?').run(sale_id);
+
+      // =========================================================================
+      // 2) عكس أثر الدفعة القديمة على جلسة الكاش
+      // =========================================================================
+      const oldCashIn = (sale.payment_method === 'CASH' ? Number(sale.paid_amount) || 0 : 0);
+      if (oldCashIn > 0 && sale.cash_session_id) {
+        tDb.prepare(`
+          UPDATE cash_sessions
+          SET total_cash_in = MAX(0, total_cash_in - ?),
+              calculated_balance = calculated_balance - ?
+          WHERE id = ?
+        `).run(oldCashIn, oldCashIn, sale.cash_session_id);
+      }
+      tDb.prepare(`DELETE FROM cash_transactions WHERE reference_type = 'SALE' AND reference_id = ?`).run(sale_id);
+      tDb.prepare(`DELETE FROM payments WHERE reference_type = 'SALE' AND reference_id = ?`).run(sale_id);
+
+      // =========================================================================
+      // 3) التحقق من الأصناف الجديدة وخصم المخزون
+      // =========================================================================
+      let calculatedSubtotal = 0;
+      const validatedItems = [];
+      const warehouse_id = 1; // المخزن الافتراضي (المحل) — نفس منطق إنشاء البيع
+
+      for (const item of items) {
+        const qty = Number(item.quantity) || 1;
+        if (qty <= 0) throw new Error('الكمية يجب أن تكون أكبر من الصفر.');
+
+        if (item.product_variant_id) {
+          const catCheck = tDb.prepare(`
+            SELECT c.operation_type
+            FROM product_variants pv
+            JOIN products p ON pv.product_id = p.id
+            JOIN categories c ON p.category_id = c.id
+            WHERE pv.id = ?
+          `).get(item.product_variant_id);
+          if (catCheck && catCheck.operation_type === 'RENTAL') {
+            throw new Error('لا يمكن بيع هذا الصنف — يتبع قسماً مخصصاً للإيجار.');
+          }
+
+          let bal = tDb.prepare(`
+            SELECT warehouse_id, quantity_on_hand, quantity_reserved
+            FROM stock_balances
+            WHERE warehouse_id = ? AND product_variant_id = ?
+          `).get(warehouse_id, item.product_variant_id);
+          if (!bal || (bal.quantity_on_hand - bal.quantity_reserved) < qty) {
+            const anyBal = tDb.prepare(`
+              SELECT warehouse_id, quantity_on_hand, quantity_reserved
+              FROM stock_balances
+              WHERE product_variant_id = ? AND (quantity_on_hand - quantity_reserved) >= ?
+              ORDER BY (quantity_on_hand - quantity_reserved) DESC LIMIT 1
+            `).get(item.product_variant_id, qty);
+            if (anyBal) bal = anyBal;
+          }
+          const onHand = bal ? bal.quantity_on_hand : 0;
+          const reserved = bal ? bal.quantity_reserved : 0;
+          const available = onHand - reserved;
+          const targetWh = bal ? bal.warehouse_id : warehouse_id;
+          if (available < qty) {
+            throw new Error(`عجز في المخزون: المتاح [${available}] والمطلوب [${qty}].`);
+          }
+
+          const unitPrice = Number(item.unit_price) || 0;
+          const itemDiscount = Number(item.discount) || 0;
+          const rawLine = unitPrice * qty;
+          const lineBase = (qty % 1 !== 0)
+            ? Math.round(rawLine / 5) * 5
+            : (rawLine % 1 !== 0 ? Math.ceil(rawLine) : rawLine);
+          const lineTotal = Math.max(0, lineBase - itemDiscount);
+          calculatedSubtotal += lineTotal;
+
+          validatedItems.push({ product_variant_id: item.product_variant_id, warehouse_id: targetWh, suit_unit_id: null, quantity: qty, unit_price: unitPrice, discount: itemDiscount, total_price: lineTotal });
+        } else if (item.suit_unit_id) {
+          const suitCatCheck = tDb.prepare(`
+            SELECT c.operation_type
+            FROM suit_units u
+            LEFT JOIN suit_models m ON u.suit_model_id = m.id
+            LEFT JOIN product_variants upv ON u.product_variant_id = upv.id
+            LEFT JOIN products pr ON upv.product_id = pr.id
+            JOIN categories c ON COALESCE(m.category_id, pr.category_id) = c.id
+            WHERE u.id = ?
+          `).get(item.suit_unit_id);
+          if (suitCatCheck && suitCatCheck.operation_type === 'RENTAL') {
+            throw new Error('لا يمكن بيع هذه البدلة — تتبع قسماً مخصصاً للإيجار.');
+          }
+          const unit = tDb.prepare('SELECT id, status FROM suit_units WHERE id = ?').get(item.suit_unit_id);
+          if (!unit || unit.status !== 'AVAILABLE') {
+            throw new Error(`البدلة رقم #${item.suit_unit_id} غير متاحة (${unit ? unit.status : 'غير موجودة'}).`);
+          }
+          const unitPrice = Number(item.unit_price) || 0;
+          const itemDiscount = Number(item.discount) || 0;
+          const lineTotal = Math.max(0, unitPrice - itemDiscount);
+          calculatedSubtotal += lineTotal;
+          validatedItems.push({ product_variant_id: null, suit_unit_id: item.suit_unit_id, quantity: 1, unit_price: unitPrice, discount: itemDiscount, total_price: lineTotal });
+        } else {
+          throw new Error('بيانات الصنف غير صحيحة: يجب تحديد صنف أو بدلة.');
+        }
+      }
+
+      // =========================================================================
+      // 4) الإجماليات والدفعات (نفس منطق الإنشاء)
+      // =========================================================================
+      const overallDiscount = Math.max(0, Number(discount) || 0);
+      const taxAmount = Math.max(0, Number(tax) || 0);
+      const discountedBase = Math.max(0, calculatedSubtotal - overallDiscount);
+      const roundedBase = overallDiscount > 0 ? Math.ceil(discountedBase / 5) * 5 : discountedBase;
+      const finalTotal = Math.max(0, roundedBase + taxAmount);
+      const paidRaw = (paid_amount === undefined || paid_amount === null || paid_amount === '')
+        ? finalTotal
+        : Math.max(0, Number(paid_amount) || 0);
+      let paid, change, debtAmount = 0;
+      const newCustId = customer_id || null;
+      if (paidRaw >= finalTotal) {
+        paid = paidRaw;
+        change = paidRaw - finalTotal;
+      } else {
+        debtAmount = finalTotal - paidRaw;
+        paid = paidRaw;
+        change = 0;
+        if (!newCustId) {
+          throw new Error('المبلغ المستلم أقل من الإجمالي — يجب تحديد عميل لتسجيل الباقي كدين.');
+        }
+      }
+
+      // تحديث رأس الفاتورة
+      tDb.prepare(`
+        UPDATE sales SET
+          customer_id = ?, subtotal = ?, discount = ?, tax = ?, total_amount = ?,
+          paid_amount = ?, change_amount = ?, payment_method = ?, cashier_name = ?
+        WHERE id = ?
+      `).run(newCustId, calculatedSubtotal, overallDiscount, taxAmount, finalTotal, paid, change, payment_method, cashier_name ? String(cashier_name).trim() : null, sale_id);
+
+      // =========================================================================
+      // 5) إدراج الأصناف الجديدة وخصم المخزون
+      // =========================================================================
+      const itemStmt = tDb.prepare(`
+        INSERT INTO sale_items (sale_id, product_variant_id, suit_unit_id, quantity, unit_price, discount, total_price, warehouse_id)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+      `);
+      for (const vi of validatedItems) {
+        itemStmt.run(sale_id, vi.product_variant_id, vi.suit_unit_id, vi.quantity, vi.unit_price, vi.discount, vi.total_price, vi.warehouse_id || warehouse_id || null);
+        if (vi.product_variant_id) {
+          const deductWh = vi.warehouse_id || warehouse_id;
+          tDb.prepare(`
+            UPDATE stock_balances
+            SET quantity_on_hand = quantity_on_hand - ?, updated_at = datetime('now', 'localtime')
+            WHERE warehouse_id = ? AND product_variant_id = ?
+          `).run(vi.quantity, deductWh, vi.product_variant_id);
+          tDb.prepare(`
+            INSERT INTO stock_movements (warehouse_id, product_variant_id, movement_type, quantity, reference_type, reference_id, notes, created_at)
+            VALUES (?, ?, 'SALE', ?, 'SALE', ?, ?, datetime('now', 'localtime'))
+          `).run(deductWh, vi.product_variant_id, -vi.quantity, sale_id, `مبيعات فاتورة #${sale.sale_number} (تعديل)`);
+        } else if (vi.suit_unit_id) {
+          tDb.prepare(`UPDATE suit_units SET status = 'SOLD', updated_at = datetime('now', 'localtime') WHERE id = ?`).run(vi.suit_unit_id);
+          tDb.prepare(`
+            INSERT INTO unit_status_history (suit_unit_id, old_status, new_status, reason, reference_type, reference_id, created_at)
+            VALUES (?, 'AVAILABLE', 'SOLD', 'بيع مباشر للبدلة (تعديل فاتورة)', 'SALE', ?, datetime('now', 'localtime'))
+          `).run(vi.suit_unit_id, sale_id);
+        }
+      }
+
+      // =========================================================================
+      // 6) تحديث الفاتورة المرتبطة + الدفعات + الكاش
+      // =========================================================================
+      const invRow = tDb.prepare(`
+        SELECT id FROM invoices WHERE invoice_type = 'SALE' AND reference_id = ? LIMIT 1
+      `).get(sale_id);
+      if (invRow) {
+        tDb.prepare(`
+          UPDATE invoices SET customer_id = ?, subtotal = ?, discount = ?, total = ?, paid = ?, due = ?
+          WHERE id = ?
+        `).run(newCustId, calculatedSubtotal, overallDiscount, finalTotal, paid, debtAmount, invRow.id);
+        tDb.prepare('DELETE FROM invoice_items WHERE invoice_id = ?').run(invRow.id);
+        const invItemStmt = tDb.prepare(`
+          INSERT INTO invoice_items (invoice_id, description, quantity, unit_price, total_price)
+          VALUES (?, ?, ?, ?, ?)
+        `);
+        for (const vi of validatedItems) {
+          const desc = vi.product_variant_id ? `صنف كود #${vi.product_variant_id}` : `بدلة وحدة #${vi.suit_unit_id}`;
+          invItemStmt.run(invRow.id, desc, vi.quantity, vi.unit_price, vi.total_price);
+        }
+      }
+
+      const cashSession = sale.cash_session_id
+        ? { id: sale.cash_session_id }
+        : this.financeRepo.getActiveCashSession();
+
+      if (paid > 0) {
+        const paymentNumber = `PAY-S-${Date.now().toString().slice(-8)}`;
+        tDb.prepare(`
+          INSERT INTO payments (payment_number, cash_session_id, customer_id, reference_type, reference_id, payment_type, amount, payment_method, created_at)
+          VALUES (?, ?, ?, 'SALE', ?, 'SALE', ?, ?, datetime('now', 'localtime'))
+        `).run(paymentNumber, cashSession?.id || null, newCustId, sale_id, paid, payment_method);
+      }
+      if (debtAmount > 0) {
+        const debtNum = `DEBT-S-${Date.now().toString().slice(-5)}`;
+        tDb.prepare(`
+          INSERT INTO payments (payment_number, cash_session_id, customer_id, reference_type, reference_id, payment_type, amount, payment_method, created_at)
+          VALUES (?, NULL, ?, 'SALE', ?, 'CUSTOMER_DEBT', ?, 'DEBT', datetime('now', 'localtime'))
+        `).run(debtNum, newCustId, sale_id, debtAmount);
+        logger.info(`Updated SALE customer debt after edit: ${debtNum}, amount: ${debtAmount} EGP, sale: #${sale.sale_number}`);
+      }
+
+      if (payment_method === 'CASH' && paid > 0 && cashSession?.id) {
+        tDb.prepare(`
+          INSERT INTO cash_transactions (cash_session_id, transaction_type, category, amount, reference_type, reference_id, operation_type, notes, created_at)
+          VALUES (?, 'IN', 'SALE', ?, 'SALE', ?, 'SALE', ?, datetime('now', 'localtime'))
+        `).run(cashSession.id, paid, sale_id, `مبيعات نقدية فاتورة #${sale.sale_number} (تعديل)`);
+        tDb.prepare(`
+          UPDATE cash_sessions
+          SET total_cash_in = total_cash_in + ?, calculated_balance = calculated_balance + ?
+          WHERE id = ?
+        `).run(paid, paid, cashSession.id);
+      }
+
+      logger.info(`Sale updated successfully: #${sale.sale_number} (id=${sale_id})`);
+      return {
+        success: true,
+        saleId: sale_id,
+        saleNumber: sale.sale_number,
+        subtotal: calculatedSubtotal,
+        discount: overallDiscount,
+        totalAmount: finalTotal,
+        paidAmount: paid,
+        changeAmount: change,
+        debtAmount,
+        paymentMethod: payment_method,
+        cashierName: cashier_name ? String(cashier_name).trim() : null
       };
     });
   }

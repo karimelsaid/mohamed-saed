@@ -213,6 +213,17 @@ class PrintingService {
     return prefix === 'receipt' ? '80mm' : 'A4';
   }
 
+  /** قيمة @page size صالحة لحجم الورق المضبوط — يدعم A4/A5/A6/Letter والمقاسات الحرارية */
+  _pageSizeCss(kind) {
+    const size = String(this.getPrintPageSize(kind) || 'A4');
+    if (size === '80mm' || size === '58mm') {
+      const w = size === '58mm' ? 58 : 80;
+      return { css: `${w}mm 1000mm`, thermal: true, widthMm: w };
+    }
+    const valid = ['A4', 'A5', 'A6', 'Letter', 'Legal'];
+    return { css: valid.includes(size) ? size : 'A4', thermal: false, widthMm: null };
+  }
+
   _escapeHtml(str) {
     return String(str ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
   }
@@ -680,10 +691,34 @@ class PrintingService {
     return `${y}/${m}/${d} ${hoursStr}:${minutesStr} ${period}`;
   }
 
+  /** ترجمة كود طريقة الدفع لأسم عربي واضح في المستندات المطبوعة */
+  _paymentMethodLabel(method) {
+    const map = {
+      CASH: 'نقدي (كاش)',
+      CARD: 'فيزا / بطاقة',
+      VISA: 'فيزا / بطاقة',
+      VISA_CARD: 'فيزا / بطاقة',
+      INSTAPAY: 'إنستاباي / محفظة إلكترونية',
+      VODAFONE_CASH: 'محفظة إلكترونية (فودافون كاش)',
+      BANK_TRANSFER: 'تحويل بنكي',
+      WALLET: 'محفظة إلكترونية',
+      DEBT: 'آجل / دين'
+    };
+    const key = String(method || 'CASH').trim().toUpperCase();
+    if (map[key]) return map[key];
+    // لو القيمة وصلت عربي جاهز (من البيانات القديمة أو القوالب) — نرجعها كما هي
+    return /[\u0600-\u06FF]/.test(method || '') ? method : 'نقدي (كاش)';
+  }
+
   /**
    * 1. قالب الإيصال الحراري السريع 80mm (Thermal POS Receipt)
    */
   generateThermalReceipt80mm(data = {}) {
+    // عرض الورق الفعلي: 58mm أو 80mm — المحتوى الداخلي بيكون أضيق شوية للهامش
+    const paperMm = String(data.paperSize || this.getPrintPageSize('receipt')) === '58mm' ? 58 : 80;
+    // عرض المحتوى = عرض الورق ناقص ~10mm (5mm هامش كل جهة) متمركز —
+    // printable area بقى يطابق عرض الورق بعد ضبط التعريف
+    const innerMm = paperMm === 58 ? 48 : 72;
     const store = this.getStoreSettings();
     const receiptNumber = data.receiptNumber || data.invoiceNumber || `REC-${Date.now().toString().slice(-6)}`;
     const dateStr = data.date ? this.formatDateTime12h(data.date) : this.formatDateTime12h(new Date());
@@ -693,9 +728,10 @@ class PrintingService {
     const subtotal = Number(data.subtotal || data.totalAmount || 0);
     const discount = Number(data.discount || 0);
     const total = Number(data.totalAmount || (subtotal - discount));
-    const paid = Number(data.paidAmount || total);
+    const paid = data.paidAmount !== undefined && data.paidAmount !== null ? Number(data.paidAmount) : total;
     const change = Math.max(0, paid - total);
-    const paymentMethod = data.paymentMethod === 'CASH' ? 'نقدي (كاش)' : (data.paymentMethod === 'VISA' ? 'فيزا / بطاقة' : 'محفظة إلكترونية');
+    const remaining = Math.max(0, total - paid);
+    const paymentMethod = this._paymentMethodLabel(data.paymentMethod);
 
     const itemRows = items.map((it, idx) => `
       <tr>
@@ -708,7 +744,7 @@ class PrintingService {
 
     // قالب مخصص من الإعدادات له الأولوية على القالب الافتراضي
     const customHtml = this._renderCustomPrintTemplate('RECEIPT', {
-      page_size: this.getPrintPageSize('receipt'),
+      page_size: 'auto',
       store_name: store.name, store_phone: store.phone, store_address: store.address,
       footer_text: store.returnPolicy,
       receipt_number: receiptNumber, date: dateStr.split(' ')[0] || dateStr,
@@ -719,9 +755,15 @@ class PrintingService {
       discount: discount > 0 ? `${discount.toFixed(2)} ج.م` : '',
       total: `${total.toFixed(2)} ج.م`,
       paid: `${paid.toFixed(2)} ج.م`,
-      change: change > 0 ? `${change.toFixed(2)} ج.م` : ''
+      change: change > 0 ? `${change.toFixed(2)} ج.م` : '',
+      remaining: remaining > 0 ? `${remaining.toFixed(2)} ج.م` : ''
     });
-    if (customHtml) return customHtml;
+    if (customHtml) {
+      // القوالب المخصصة المحفوظة ممكن تكون مكتوب فيها 80mm/72mm ثابتين — نوحّدها مع المقاس الفعلي
+      return String(customHtml)
+        .replace(/size:\s*(?:80|58)mm\s*(?:auto)?\s*;/, `size: ${paperMm}mm auto;`)
+        .replace(/width:\s*72mm/, `width: ${innerMm}mm`);
+    }
 
     return `
 <!DOCTYPE html>
@@ -731,14 +773,13 @@ class PrintingService {
   <title>إيصال استلام - ${receiptNumber}</title>
   <style>
     @page {
-      size: 80mm auto;
       margin: 0;
     }
     body {
       font-family: 'Segoe UI', Tahoma, Arial, sans-serif;
-      width: 72mm;
+      width: ${innerMm}mm;
       margin: 0 auto;
-      padding: 10px 4px;
+      padding: 6px 2px;
       direction: rtl;
       font-size: 12px;
       color: #000;
@@ -762,7 +803,7 @@ class PrintingService {
       font-weight: bold;
     }
     @media print {
-      body { width: 100%; }
+      body { width: ${innerMm}mm; }
       .no-print { display: none; }
     }
   </style>
@@ -823,6 +864,11 @@ class PrintingService {
       <td>المبلغ المدفوع:</td>
       <td class="text-left mono">${paid.toFixed(2)} ج.م</td>
     </tr>
+    ${remaining > 0 ? `
+    <tr>
+      <td>الباقي على العميل:</td>
+      <td class="text-left mono bold" style="color: #000;">${remaining.toFixed(2)} ج.م</td>
+    </tr>` : ''}
     ${change > 0 ? `
     <tr>
       <td>المبلغ المتبقي (فكة):</td>
@@ -889,15 +935,19 @@ class PrintingService {
     `;
     }).join('') || `<tr><td colspan="7" style="text-align: center; padding: 20px;">لا توجد أصناف مدرجة بالفاتورة</td></tr>`;
 
+    // حجم الورق من الإعدادات — A4/A5/A6/Letter أو حراري 80mm/58mm
+    const pageInfo = this._pageSizeCss('invoice');
+
     // قالب مخصص من الإعدادات له الأولوية على القالب الافتراضي
     const customHtml = this._renderCustomPrintTemplate('INVOICE', {
-      page_size: this.getPrintPageSize('invoice'),
+      page_size: pageInfo.css,
       store_name: store.name, store_address: store.address, store_phone: store.phone,
       store_logo: store.logo, footer_text: store.returnPolicy,
       invoice_number: invoiceNumber, invoice_date: invoiceDate,
       invoice_time: this.formatTime12h(data.created_at || data.createdAt || data.date || new Date()),
       invoice_title: invoiceTitle, invoice_type: invoiceType,
-      payment_status: paymentStatus, payment_method: data.paymentMethod || 'نقدي (كاش)',
+      payment_status: paymentStatus, payment_method: this._paymentMethodLabel(data.paymentMethod),
+      cashier_name: data.cashierName || data.cashier_name || '',
       customer_name: customer.name, customer_phone: customer.phone,
       customer_address: customer.address, customer_national_id: customer.nationalId,
       booking_number: data.bookingNumber || '', sale_number: data.saleNumber || '',
@@ -923,8 +973,8 @@ class PrintingService {
   <title>فاتورة ضريبية - ${invoiceNumber}</title>
   <style>
     @page {
-      size: A4;
-      margin: 15mm;
+      size: ${pageInfo.css};
+      margin: ${pageInfo.thermal ? '2mm' : '15mm'};
     }
     body {
       font-family: 'Segoe UI', Tahoma, Arial, sans-serif;
@@ -1044,7 +1094,8 @@ class PrintingService {
     <div class="info-col">
       <h4 style="margin: 0 0 10px; color: #374151; font-size: 14px; border-bottom: 1px solid #e5e7eb; padding-bottom: 5px;">بيانات العملية والمخزن (Order Info)</h4>
       <div><strong>نوع الفاتورة:</strong> ${invoiceType}</div>
-      <div><strong>طريقة السداد:</strong> ${data.paymentMethod || 'نقدي (كاش)'}</div>
+      <div><strong>طريقة السداد:</strong> ${this._paymentMethodLabel(data.paymentMethod)}</div>
+      ${data.cashierName || data.cashier_name ? `<div><strong>صادرة من (الموظف):</strong> ${data.cashierName || data.cashier_name}</div>` : ''}
       ${data.pickupDate && data.pickupDate !== '—' ? `<div><strong>تاريخ استلام البدلة:</strong> ${data.pickupDate}</div>` : ''}
       ${data.returnDueDate && data.returnDueDate !== '—' ? `<div><strong>تاريخ الإرجاع المتوقع:</strong> ${data.returnDueDate}</div>` : ''}
       ${data.depositAmount !== undefined && Number(data.depositAmount) > 0 ? `<div><strong>مبلغ التأمين المسترد:</strong> ${Number(data.depositAmount).toFixed(2)} ج.م ${data.depositPaid > 0 ? '(مسدد)' : '(مستحق عند الاستلام)'}</div>` : ''}
@@ -1190,9 +1241,12 @@ class PrintingService {
       </tr>
     `).join('') || `<tr><td colspan="6" style="text-align: center; padding: 15px;">لا توجد قطع مؤجرة محددة</td></tr>`;
 
+    // حجم الورق من الإعدادات — A4/A5/A6/Letter أو حراري 80mm/58mm
+    const pageInfo = this._pageSizeCss('contract');
+
     // قالب مخصص من الإعدادات له الأولوية على القالب الافتراضي
     const customHtml = this._renderCustomPrintTemplate('CONTRACT', {
-      page_size: this.getPrintPageSize('contract'),
+      page_size: pageInfo.css,
       store_name: store.name, store_phone: store.phone, store_address: store.address,
       footer_text: store.returnPolicy,
       contract_number: contractNumber, contract_date: contractDate,
@@ -1222,8 +1276,8 @@ class PrintingService {
   <title>عقد تأجير بدلة وإقرار أمانات - ${contractNumber}</title>
   <style>
     @page {
-      size: A4;
-      margin: 15mm;
+      size: ${pageInfo.css};
+      margin: ${pageInfo.thermal ? '2mm' : '15mm'};
     }
     body {
       font-family: 'Segoe UI', Tahoma, Arial, sans-serif;
@@ -1491,15 +1545,47 @@ class PrintingService {
 
         await printWin.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(html)}`);
 
+        let thermalPageSize = null;
+        if (pageSize === '80mm' || pageSize === '58mm') {
+          // قيس ارتفاع المحتوى الفعلي من body.scrollHeight فقط —
+          // documentElement.scrollHeight بيرجّع ارتفاع نافذة الطباعة مش المحتوى
+          // (ده كان سبب الفراغ الفاضي فوق وتحت الورق الحراري)
+          const paperMmNum = pageSize === '58mm' ? 58 : 80;
+          let contentHeightMicrons = 0;
+          try {
+            const hPx = await printWin.webContents.executeJavaScript(
+              'Math.ceil(document.body ? document.body.scrollHeight : document.documentElement.scrollHeight)'
+            );
+            if (hPx > 0) {
+              // +8mm سفلياً — آخر ~4mm من الصفحة مش بتتطبع في الطابعات الحرارية
+              // فكان ذيل الفاتورة بيختفي؛ والـ 2mm زيادة عشان أمان
+              const pageHeightMm = Math.ceil(hPx * 0.264583) + 8;
+              contentHeightMicrons = pageHeightMm * 1000;
+              logger.info(`Thermal print layout: content=${hPx}px -> page=${paperMmNum}mm x ${pageHeightMm}mm`);
+              // احقن @page بالارتفاع المقاس بالظبط — قيمة "auto" كارتفاع غير صالحة
+              // في CSS فكانت بتتلغي القاعدة كلها وترجع الصفحة لحجم Letter الافتراضي
+              // (ده سبب التغذية اللامتناهية والمحتوى خارج المنتصف)
+              // @media print بيورّث نفس الـ margin من القاعدة الأساسية —
+              // مفيش حاجة إضافية محتاجينها هنا
+              await printWin.webContents.executeJavaScript(
+                `(() => { const st = document.createElement('style'); st.textContent = '@page { size: ${paperMmNum}mm ${pageHeightMm}mm; margin: 0; }'; document.head.appendChild(st); return true; })()`
+              );
+            }
+          } catch (_) {}
+          thermalPageSize = {
+            width: paperMmNum * 1000,
+            height: contentHeightMicrons > 10000 ? Math.min(contentHeightMicrons, 2000000) : 200000
+          };
+        }
+
         const printOptions = {
           silent: !!silent,
           printBackground: true,
-          deviceName: printerName || ''
+          deviceName: printerName || '',
+          margins: { marginType: 'none' }
         };
-
-        if (pageSize === '80mm' || pageSize === '58mm') {
-          const widthMicrons = pageSize === '58mm' ? 58000 : 80000;
-          printOptions.pageSize = { width: widthMicrons, height: 297000 };
+        if (thermalPageSize) {
+          printOptions.pageSize = thermalPageSize;
         } else if (['A4', 'A5', 'A6', 'Letter', 'Legal'].includes(pageSize)) {
           printOptions.pageSize = pageSize;
         } else {
@@ -1509,11 +1595,14 @@ class PrintingService {
         return new Promise((resolve) => {
           printWin.webContents.print(printOptions, (success, errorType) => {
             printWin.close();
+            logger.info(`Print job finished: success=${success} errorType=${errorType || 'none'} printer="${printerName || 'Default'}" pageSize=${pageSize}`);
             if (!success && errorType && errorType !== 'cancelled') {
               logger.warn(`Electron print finished with issue: ${errorType}`);
             }
             resolve({
               success: true,
+              printed: !!success,
+              errorType: errorType || null,
               pageSize,
               printerName: printerName || 'Default',
               printedAt: toLocalDateTime()

@@ -418,6 +418,10 @@ function registerCoreHandlers() {
     return posSalesService.createDirectSale(payload);
   });
 
+  ipcRouter.register('sales:update', async (payload) => {
+    return posSalesService.updateDirectSale(payload || {});
+  });
+
   ipcRouter.register('sales:get-list', async (payload) => {
     return posSalesService.getSales(payload);
   });
@@ -676,8 +680,8 @@ function registerCoreHandlers() {
   });
 
   ipcRouter.register('print:receipt', async (payload) => {
-    const html = printingService.generateThermalReceipt80mm(payload?.receiptData || payload);
     const pageSize = payload?.pageSize || printingService.getPrintPageSize('receipt');
+    const html = printingService.generateThermalReceipt80mm({ ...(payload?.receiptData || payload), paperSize: pageSize });
     if (payload?.autoPrint) {
       return printingService.printDocument({
         html,
@@ -725,6 +729,15 @@ function registerCoreHandlers() {
 
   ipcRouter.register('print:get-printers', async () => {
     return printingService.getPrinters();
+  });
+
+  ipcRouter.register('print:document', async (payload) => {
+    return printingService.printDocument({
+      html: payload?.html,
+      printerName: payload?.printerName || null,
+      silent: payload?.silent !== false,
+      pageSize: payload?.pageSize || 'A4'
+    });
   });
 
   // Backup & Restore Handlers (Phase 13)

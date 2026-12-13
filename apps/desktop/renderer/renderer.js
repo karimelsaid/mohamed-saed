@@ -3539,41 +3539,6 @@
   }
 
   // ══════════════════════════════════════════════════════════════════════════
-  // ══════════════════════════════════════════════════════════════════════════
-  // SIDEBAR UPDATE INDICATOR — فحص تلقائي للإصدار الجديد من GitHub
-  // ══════════════════════════════════════════════════════════════════════════
-  function initSidebarUpdateChecker() {
-    const btn = document.getElementById('sidebar-update-btn');
-    if (!btn) return;
-
-    const check = async () => {
-      try {
-        const res = await electronApi.invoke('update:check');
-        const d = res?.data || res || {};
-        if (d.updateAvailable) {
-          btn.style.display = 'inline-flex';
-          const verEl = document.getElementById('sidebar-update-ver');
-          if (verEl) verEl.textContent = `v${d.latestVersion}`;
-          btn.title = `إصدار جديد v${d.latestVersion} متوفر — اضغط للانتقال إلى التحديثات`;
-        } else {
-          btn.style.display = 'none';
-        }
-      } catch (_) { /* بدون إنترنت أو خطأ — نُبقي الزر مخفياً */ }
-    };
-
-    check();
-    setInterval(check, 6 * 60 * 60 * 1000); // إعادة فحص كل 6 ساعات
-
-    btn.addEventListener('click', () => {
-      navigateToPage('settings');
-      setTimeout(() => {
-        document.querySelector('#settings-nav-bar [data-target="set-sec-updates"]')?.click();
-        setTimeout(() => document.getElementById('btn-check-for-updates')?.click(), 400);
-      }, 500);
-    });
-  }
-
-  // ══════════════════════════════════════════════════════════════════════════
   // WHATSAPP HEADER SERVICE (اتركها تعمل من بدء التشغيل — خارج صفحة الإعدادات)
   // ══════════════════════════════════════════════════════════════════════════
   let _whatsAppHeaderInitDone = false;
@@ -8955,7 +8920,22 @@
 
   // --- Phase 5: Render Settings Page ---
   async function renderSettingsPage() {
-    const res = await electronApi.invoke('settings:get');
+    const [res, pRes] = await Promise.all([
+      electronApi.invoke('settings:get'),
+      electronApi.invoke('print:get-printers').catch(() => null)
+    ]);
+    const sysPrinters = (pRes?.data || pRes || []).filter?.(p => p && p.name) || [];
+    const printerOptionsHtml = (saved) => {
+      const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
+      const opts = [`<option value="" ${!saved ? 'selected' : ''}>🌐 طابعة النظام الافتراضية</option>`];
+      for (const p of sysPrinters) {
+        opts.push(`<option value="${esc(p.name)}" ${saved === p.name ? 'selected' : ''}>${esc(p.name)}${p.isDefault ? ' ⭐ (افتراضية النظام)' : ''}</option>`);
+      }
+      if (saved && !sysPrinters.some(p => p.name === saved)) {
+        opts.push(`<option value="${esc(saved)}" selected>${esc(saved)} (غير متصلة حالياً)</option>`);
+      }
+      return opts.join('');
+    };
     const store = res.data?.store || {};
     const printers = res.data?.printers || {};
     const security = res.data?.security || { hasPin: true, protectedPages: [] };
@@ -9049,19 +9029,16 @@
             <div class="form-group">
               <label class="form-label">طابعة الإيصالات الحرارية (80mm)</label>
               <select id="set-printer-receipt" class="form-control">
-                <option value="Default Thermal 80mm">Default Thermal 80mm (الافتراضية)</option>
-                <option value="POS-80">POS-80 USB Printer</option>
-                <option value="Microsoft Print to PDF">Microsoft Print to PDF</option>
+                ${printerOptionsHtml(printers.receiptPrinter)}
               </select>
             </div>
             <div class="form-group">
               <label class="form-label">طابعة العقود والفواتير (A4)</label>
               <select id="set-printer-a4" class="form-control">
-                <option value="Default A4">Default A4 Laser Printer (الافتراضية)</option>
-                <option value="HP LaserJet">HP LaserJet Pro</option>
-                <option value="Microsoft Print to PDF">Microsoft Print to PDF</option>
+                ${printerOptionsHtml(printers.invoicePrinter)}
               </select>
             </div>
+            ${sysPrinters.length === 0 ? '<small style="color: var(--color-warning); font-size: 11px;">⚠️ لم يتم العثور على طابعات مثبتة على الجهاز — تأكد من تثبيت التعريفات.</small>' : ''}
             <div class="form-group" style="display: flex; align-items: center; gap: 10px; margin-top: 10px;">
               <input type="checkbox" id="set-printer-autoprint" ${printers.autoPrintReceipt ? 'checked' : ''} style="width: 18px; height: 18px;">
               <label for="set-printer-autoprint" style="font-size: 13px; cursor: pointer;">طباعة الإيصال فورًا بعد كل عملية بيع مباشر</label>
@@ -16576,6 +16553,8 @@
   let posPaymentMethod = 'CASH';
   let posPaidAmount = 0;
   let posSelectedCustomer = null;
+  let posSearchQuery = '';
+  let posEmployeesList = [];
 
   async function renderPosPage() {
     // Dynamically build category pills from active SALE categories only
@@ -16637,10 +16616,10 @@
       <div class="pos-layout">
         <!-- Right Pane: Catalog & Barcode Scanner -->
         <div class="pos-catalog-pane">
-          <!-- Scanner Input -->
+          <!-- Unified Search: live filter + barcode scan -->
           <div class="pos-search-bar">
-            <input type="text" id="pos-barcode-input" placeholder="🔍 امسح الباركود بجهاز القارئ أو اكتب الكود واضغط Enter..." autofocus autocomplete="off">
-            <button class="btn-primary-action" id="btn-pos-scan-submit" style="padding: 12px 20px;">إضافة ⚡</button>
+            <input type="text" id="pos-product-search" placeholder="🔍 ابحث بالاسم/الكود/الباركود... أو امسح باركود القارئ ثم Enter" autofocus autocomplete="off" value="${String(posSearchQuery).replace(/"/g, '&quot;')}">
+            <span id="pos-search-count" style="font-size: 12px; color: var(--text-secondary); white-space: nowrap;"></span>
           </div>
 
           <!-- Category Filter Pills (Dynamic) -->
@@ -16656,21 +16635,45 @@
           </div>
         </div>
 
-        <!-- Left Pane: Shopping Cart & Checkout -->
+        <!-- Pane 2: Shopping Cart -->
         <div class="pos-cart-pane">
+          <div class="pos-cart-header">
+            <div>
+              <h3 style="font-size: 16px; margin: 0;">🛒 سلة المشتريات</h3>
+              <span id="pos-cart-count" style="font-size: 12px; color: var(--color-gold-500); font-weight: 600;">0 أصناف</span>
+            </div>
+          </div>
+
+          <!-- Cart Items List -->
+          <div class="pos-cart-items" id="pos-cart-items">
+            <div class="state-container empty-state" style="padding: 40px 10px;">
+              <div class="state-icon" style="font-size: 36px;">🛒</div>
+              <p class="state-desc" style="font-size: 13px;">السلة فارغة حاليًا. امسح الباركود أو اختر صنفًا من الكتالوج لإضافته.</p>
+            </div>
+          </div>
+        </div>
+
+        <!-- Pane 3: Invoice Totals & Checkout -->
+        <div class="pos-cart-pane pos-invoice-pane">
           <div class="pos-cart-header" style="flex-direction: column; align-items: stretch; gap: 8px;">
-            <div style="display: flex; justify-content: space-between; align-items: center;">
-              <div>
-                <h3 style="font-size: 16px; margin: 0;">🛒 سلة المشتريات</h3>
-                <span id="pos-cart-count" style="font-size: 12px; color: var(--color-gold-500); font-weight: 600;">0 أصناف</span>
-              </div>
-              <button type="button" id="btn-pos-toggle-new-cust" style="background: none; border: none; color: var(--color-gold-400); cursor: pointer; font-size: 11px; font-weight: 600; text-decoration: underline;">
-                + تسجيل عميل جديد سريع
-              </button>
+            <h3 style="font-size: 16px; margin: 0;">🧾 الفاتورة والدفع</h3>
+
+            <!-- Employee / Cashier Selector -->
+            <div>
+              <label style="font-size: 12px; color: var(--text-secondary); margin-bottom: 4px; display: block;">الموظف (صادرة من):</label>
+              <select id="pos-employee-select" class="form-control" style="font-size: 13px; padding: 6px 8px; width: 100%;">
+                <option value="">— بدون تحديد موظف —</option>
+              </select>
             </div>
 
             <!-- Customer Search & Selected Box -->
             <div style="position: relative;">
+              <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px;">
+                <label style="font-size: 12px; color: var(--text-secondary);">العميل:</label>
+                <button type="button" id="btn-pos-toggle-new-cust" style="background: none; border: none; color: var(--color-gold-400); cursor: pointer; font-size: 11px; font-weight: 600; text-decoration: underline;">
+                  + تسجيل عميل جديد سريع
+                </button>
+              </div>
               <div id="pos-cust-search-box" style="display: flex; gap: 6px; align-items: center;">
                 <input type="text" id="pos-cust-search" class="form-control" placeholder="🔍 ابحث بالاسم أو التليفون أو الكود..." autocomplete="off" style="font-size: 12px; padding: 5px 8px; flex: 1;">
                 <button type="button" id="btn-pos-clear-cust" class="btn-secondary" style="padding: 4px 8px; font-size: 11px;" title="عميل نقدي بدون تسجيل">نقدي</button>
@@ -16695,16 +16698,9 @@
             <input type="hidden" id="pos-selected-customer-id" value="">
           </div>
 
-          <!-- Cart Items List -->
-          <div class="pos-cart-items" id="pos-cart-items">
-            <div class="state-container empty-state" style="padding: 40px 10px;">
-              <div class="state-icon" style="font-size: 36px;">🛒</div>
-              <p class="state-desc" style="font-size: 13px;">السلة فارغة حاليًا. امسح الباركود أو اختر صنفًا من الكتالوج لإضافته.</p>
-            </div>
-          </div>
-
           <!-- Cart Totals & Checkout -->
-          <div class="pos-cart-footer">
+          <div class="pos-cart-footer pos-invoice-footer">
+            <div class="pos-invoice-scroll">
             <div class="pos-summary-row">
               <span>إجمالي الأصناف:</span>
               <strong id="pos-subtotal">0.00 ج.م</strong>
@@ -16749,15 +16745,30 @@
                 <strong id="pos-change-amount" style="color: var(--color-info);">0.00 ج.م</strong>
               </div>
             </div>
+            </div>
 
             <!-- Checkout Action Button -->
-            <button class="btn-primary-action" id="btn-pos-checkout" style="padding: 14px; font-size: 15px; font-weight: 800; width: 100%; display: flex; align-items: center; justify-content: center; gap: 8px;">
+            <button class="btn-primary-action" id="btn-pos-checkout" style="padding: 14px; font-size: 15px; font-weight: 800; width: 100%; display: flex; align-items: center; justify-content: center; gap: 8px; flex-shrink: 0;">
               <span>⚡</span> إتمام البيع وطباعة الفاتورة
             </button>
           </div>
         </div>
       </div>
     `;
+
+    // Load Employees for cashier selection
+    posEmployeesList = [];
+    try {
+      const empRes = await electronApi.invoke('finance:get-employees');
+      posEmployeesList = empRes?.data || (Array.isArray(empRes) ? empRes : []);
+    } catch (e) {
+      console.warn('Could not load employees for POS:', e);
+    }
+    const empSelect = document.getElementById('pos-employee-select');
+    if (empSelect) {
+      empSelect.innerHTML = '<option value="">— بدون تحديد موظف —</option>' +
+        posEmployeesList.map(emp => `<option value="${emp.id}">${emp.name}${emp.job_title ? ' — ' + emp.job_title : ''}</option>`).join('');
+    }
 
     // Initialize POS Customers and Transfers
     let posCustomersList = [];
@@ -16857,10 +16868,33 @@
           <p class="state-desc">يمكنك إضافة منتجات جديدة أو وحدات بدل من قسم المخزون.</p>
         </div>
       `;
+      _updatePosSearchCount(0, 0);
       return;
     }
 
-    grid.innerHTML = posCatalog.map(item => {
+    // فلترة فورية بالبحث النصي (اسم / كود / باركود / قسم / مقاس / لون)
+    const q = String(posSearchQuery || '').trim().toLowerCase();
+    const filtered = q
+      ? posCatalog.filter(item => [
+          item.product_name, item.model_name, item.barcode, item.sku,
+          item.category_name, item.size_name, item.color_name
+        ].some(v => String(v || '').toLowerCase().includes(q)))
+      : posCatalog;
+
+    _updatePosSearchCount(filtered.length, posCatalog.length);
+
+    if (filtered.length === 0) {
+      grid.innerHTML = `
+        <div class="state-container empty-state" style="grid-column: 1/-1; padding: 40px 0;">
+          <div class="state-icon">🔎</div>
+          <h4 class="state-title">لا توجد نتائج مطابقة للبحث "${posSearchQuery}"</h4>
+          <p class="state-desc">جرّب كلمة أخرى أو امسح البحث لعرض كل الأصناف.</p>
+        </div>
+      `;
+      return;
+    }
+
+    grid.innerHTML = filtered.map(item => {
       const isAvailable = (item.available_quantity || 0) > 0;
       const priceFormatted = window.UiUtils ? window.UiUtils.formatCurrency(item.unit_price) : `${item.unit_price} ج.م`;
       const stockBadge = isAvailable
@@ -16897,6 +16931,12 @@
         }
       });
     });
+  }
+
+  function _updatePosSearchCount(shown, total) {
+    const el = document.getElementById('pos-search-count');
+    if (!el) return;
+    el.textContent = total > 0 ? `${shown} / ${total} صنف` : '';
   }
 
   // حساب إجمالي البند: الكميات العشرية تُقرَّب لأقرب مضاعف للخمسة، وغير العشرية لأقرب صحيح للأعلى
@@ -17138,8 +17178,6 @@
   }
 
   function setupPosEventListeners(customersList = [], selectedCustomer = null, updateCustomerUI = null) {
-    const barcodeInput = document.getElementById('pos-barcode-input');
-    const scanBtn = document.getElementById('btn-pos-scan-submit');
     const clearBtn = document.getElementById('btn-pos-clear');
     const historyBtn = document.getElementById('btn-pos-history');
     const checkoutBtn = document.getElementById('btn-pos-checkout');
@@ -17297,37 +17335,60 @@
       });
     }
 
-    // Barcode enter key
-    if (barcodeInput) {
-      barcodeInput.addEventListener('keydown', async (e) => {
-        if (e.key === 'Enter') {
-          e.preventDefault();
-          await triggerBarcodeScan();
-        }
-      });
-    }
-
-    if (scanBtn) {
-      scanBtn.addEventListener('click', triggerBarcodeScan);
-    }
-
-    async function triggerBarcodeScan() {
-      const code = barcodeInput.value.trim();
+    async function triggerProductSearchSubmit() {
+      const code = (productSearchInput?.value || '').trim();
       if (!code) return;
 
+      // أولاً: مطابقة مباشرة مع الكتالوج المحمّل (باركود/كود/SKU)
+      const direct = posCatalog.find(i =>
+        String(i.barcode || '').trim() === code ||
+        String(i.sku || '').trim() === code ||
+        String(i.code || '').trim() === code
+      );
+      if (direct) {
+        if ((direct.available_quantity || 0) > 0) {
+          addPosItemToCart(direct);
+          productSearchInput.value = '';
+          posSearchQuery = '';
+          renderPosCatalogGrid();
+          productSearchInput.focus();
+        } else if (window.AppToast) {
+          window.AppToast.warning('هذا الصنف غير متوفر حالياً بالمخزن.');
+        }
+        return;
+      }
+
+      // ثانياً: استعلام الباركود من السيرفر
       try {
         const res = await electronApi.invoke('sales:lookup-barcode', { barcode: code });
         if (res.success && res.data) {
           addPosItemToCart(res.data);
-          barcodeInput.value = '';
-          barcodeInput.focus();
+          productSearchInput.value = '';
+          posSearchQuery = '';
+          renderPosCatalogGrid();
+          productSearchInput.focus();
         } else {
           if (window.AppToast) window.AppToast.warning(`الباركود [${code}] غير مسجل في النظام.`);
-          barcodeInput.select();
+          productSearchInput.select();
         }
       } catch (err) {
         if (window.AppToast) window.AppToast.error(`خطأ في فحص الباركود: ${err.message}`);
       }
+    }
+
+    // Unified search: live filter + Enter adds item by barcode/code
+    const productSearchInput = document.getElementById('pos-product-search');
+    if (productSearchInput) {
+      productSearchInput.addEventListener('input', (e) => {
+        posSearchQuery = e.target.value;
+        renderPosCatalogGrid();
+      });
+      productSearchInput.addEventListener('keydown', async (e) => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          await triggerProductSearchSubmit();
+        }
+      });
     }
 
     // Category Filter Pills
@@ -17432,8 +17493,13 @@
           if (!proceedCash) return;
         }
 
+        const empId = document.getElementById('pos-employee-select')?.value || '';
+        const empObj = posEmployeesList.find(e => String(e.id) === String(empId));
+        const cashierName = empObj ? empObj.name : null;
+
         const salePayload = {
           customer_id: custId ? Number(custId) : null,
+          cashier_name: cashierName,
           items: posCart.map(i => ({
             product_variant_id: i.variant_id,
             suit_unit_id: i.suit_unit_id,
@@ -17715,10 +17781,16 @@
             receiptNumber: saleResult.saleNumber,
             totalAmount: saleResult.totalAmount,
             paidAmount: saleResult.paidAmount,
-            items: cart.map(it => ({
-              name: it.title,
+            paymentMethod: saleResult.paymentMethod || posPaymentMethod || 'CASH',
+            cashierName: saleResult.cashierName || null,
+            customerName: customer?.name || null,
+            customerPhone: customer?.phone || '',
+            subtotal: saleResult.subtotal,
+            discount: saleResult.discount,
+            items: items.map(it => ({
+              name: it.title || it.name,
               quantity: it.quantity,
-              unit_price: it.price,
+              unit_price: it.price ?? it.unit_price,
               total: it.total
             }))
           });
@@ -17726,12 +17798,50 @@
             await openPrintPreviewModal({
               title: `إيصال حراري - ${saleResult.saleNumber}`,
               html: pRes.data.html,
-              pageSize: '80mm'
+              pageSize: pRes.data?.pageSize || '80mm'
             });
           }
         } catch (_) { }
       });
     }
+
+    // طباعة تلقائية بعد البيع على الطابعة المحددة في الإعدادات
+    (async () => {
+      let printersCfg = _st?.printers;
+      if (!printersCfg) {
+        try {
+          const sr = await electronApi.invoke('settings:get');
+          printersCfg = sr?.data?.printers || sr?.printers || {};
+        } catch (_) { printersCfg = {}; }
+      }
+      if (!printersCfg.autoPrintReceipt) return;
+      try {
+        const r = await electronApi.invoke('print:receipt', {
+          receiptNumber: saleResult.saleNumber,
+          totalAmount: saleResult.totalAmount,
+          paidAmount: saleResult.paidAmount,
+          paymentMethod: saleResult.paymentMethod || posPaymentMethod || 'CASH',
+          cashierName: saleResult.cashierName || null,
+          customerName: customer?.name || null,
+          customerPhone: customer?.phone || '',
+          subtotal: saleResult.subtotal,
+          discount: saleResult.discount,
+          items: items.map(it => ({
+            name: it.title || it.name,
+            quantity: it.quantity,
+            unit_price: it.price ?? it.unit_price,
+            total: it.total
+          })),
+          autoPrint: true,
+          silent: true,
+          printerName: printersCfg.receiptPrinter || null
+        });
+        const d = r?.data || r || {};
+        if (d.printed === false && window.AppToast) {
+          window.AppToast.error('فشلت الطباعة التلقائية — راجع طابعة الإيصالات في الإعدادات.', 4000);
+        }
+      } catch (_) {}
+    })();
   }
 
   async function openSalesHistoryModal() {
@@ -17772,7 +17882,13 @@
                     </td>
                     <td>
                       <div style="display: flex; gap: 4px;">
-                        <button class="btn-secondary btn-print-sale-a4" data-number="${s.sale_number}" data-customer="${s.customer_name || ''}" data-total="${s.total_amount}" style="padding: 4px 8px; font-size: 11px;">
+                        <button class="btn-secondary btn-edit-sale" data-id="${s.id}" style="padding: 4px 8px; font-size: 11px;" title="تعديل الفاتورة">
+                          ✏️
+                        </button>
+                        <button class="btn-secondary btn-print-sale-receipt" data-id="${s.id}" data-number="${s.sale_number}" style="padding: 4px 8px; font-size: 11px;" title="معاينة إيصال البيع الحراري">
+                          🧾
+                        </button>
+                        <button class="btn-secondary btn-print-sale-a4" data-id="${s.id}" data-number="${s.sale_number}" data-customer="${s.customer_name || ''}" data-total="${s.total_amount}" style="padding: 4px 8px; font-size: 11px;" title="فاتورة A4">
                           🖨️ A4
                         </button>
                         <button class="btn-secondary btn-return-sale" data-id="${s.id}" style="padding: 4px 8px; font-size: 11px;">
@@ -17790,6 +17906,22 @@
         width: '850px'
       });
 
+      // Attach print thermal receipt listener — نفس إيصال ما بعد البيع
+      document.querySelectorAll('.btn-print-sale-receipt').forEach(btn => {
+        btn.addEventListener('click', async () => {
+          await previewSaleReceipt(Number(btn.getAttribute('data-id')), btn.getAttribute('data-number'));
+        });
+      });
+
+      // Attach edit sale listener
+      document.querySelectorAll('.btn-edit-sale').forEach(btn => {
+        btn.addEventListener('click', async () => {
+          const sId = Number(btn.getAttribute('data-id'));
+          AppModal.close();
+          await openEditSaleDialog(sId);
+        });
+      });
+
       // Attach return button listener
       document.querySelectorAll('.btn-return-sale').forEach(btn => {
         btn.addEventListener('click', async () => {
@@ -17802,22 +17934,49 @@
       // Attach print A4 invoice listener
       document.querySelectorAll('.btn-print-sale-a4').forEach(btn => {
         btn.addEventListener('click', async () => {
+          const sId = Number(btn.getAttribute('data-id'));
           const sNum = btn.getAttribute('data-number');
           const cName = btn.getAttribute('data-customer');
           const total = Number(btn.getAttribute('data-total')) || 0;
           try {
+            // جلب تفاصيل الفاتورة الحقيقية (أصناف + خصم + مدفوع + موظف)
+            let saleDet = null;
+            if (sId) {
+              const dRes = await electronApi.invoke('sales:get-details', { id: sId });
+              saleDet = dRes?.data || dRes;
+            }
+            const s = saleDet?.sale || saleDet || {};
+            const detItems = Array.isArray(saleDet?.items) ? saleDet.items : [];
             const pRes = await electronApi.invoke('print:invoice', {
-              invoiceNumber: sNum,
-              customerName: cName || 'عميل نقدي',
-              totalAmount: total,
-              paidAmount: total,
-              items: [{ name: 'مشتريات نقطة البيع المباشرة', quantity: 1, unit_price: total, total }]
+              invoiceNumber: s.sale_number || sNum,
+              invoiceTitle: `فاتورة مبيعات رسمية (#${s.sale_number || sNum})`,
+              invoiceType: 'مبيعات مباشرة',
+              invoiceDate: String(s.created_at || '').slice(0, 10),
+              created_at: s.created_at,
+              customerName: s.customer_name || cName || 'عميل نقدي',
+              customerPhone: s.customer_phone || '',
+              customerAddress: s.customer_address || '',
+              customerNationalId: s.customer_national_id || '',
+              paymentMethod: s.payment_method || 'CASH',
+              cashierName: s.cashier_name || null,
+              subtotal: Number(s.subtotal) || total,
+              discount: Number(s.discount) || 0,
+              totalAmount: Number(s.total_amount) || total,
+              paidAmount: Number(s.paid_amount) !== undefined ? Number(s.paid_amount) : total,
+              items: detItems.length > 0 ? detItems.map(it => ({
+                name: it.item_name || it.name || 'صنف',
+                code: it.item_code || it.barcode || '',
+                quantity: it.quantity,
+                unit_price: it.unit_price,
+                discount: it.discount || 0,
+                total: it.total_price || it.total
+              })) : [{ name: 'مشتريات نقطة البيع المباشرة', quantity: 1, unit_price: total, total }]
             });
             if (pRes.success && pRes.data?.html) {
               await openPrintPreviewModal({
                 title: `فاتورة مبيعات رسمية - ${sNum}`,
                 html: pRes.data.html,
-                pageSize: 'A4'
+                pageSize: pRes.data?.pageSize || 'A4'
               });
             }
           } catch (_) { }
@@ -17825,6 +17984,271 @@
       });
     } catch (e) {
       if (window.AppToast) window.AppToast.error(`فشل تحميل سجل المبيعات: ${e.message}`);
+    }
+  }
+
+  // معاينة إيصال البيع الحراري من سجل المبيعات — نفس مستند ما بعد إتمام البيع
+  async function previewSaleReceipt(saleId, fallbackNumber = '') {
+    try {
+      let saleDet = null;
+      if (saleId) {
+        const dRes = await electronApi.invoke('sales:get-details', { id: saleId });
+        saleDet = dRes?.data || dRes;
+      }
+      const s = saleDet?.sale || saleDet || {};
+      const detItems = Array.isArray(saleDet?.items) ? saleDet.items : [];
+      const pRes = await electronApi.invoke('print:receipt', {
+        receiptNumber: s.sale_number || fallbackNumber,
+        date: s.created_at || null,
+        customerName: s.customer_name || null,
+        customerPhone: s.customer_phone || '',
+        cashierName: s.cashier_name || null,
+        paymentMethod: s.payment_method || 'CASH',
+        subtotal: Number(s.subtotal) || Number(s.total_amount) || 0,
+        discount: Number(s.discount) || 0,
+        totalAmount: Number(s.total_amount) || 0,
+        paidAmount: Number(s.paid_amount) || 0,
+        items: detItems.length > 0 ? detItems.map(it => ({
+          name: it.item_name || it.name || 'صنف',
+          quantity: it.quantity,
+          unit_price: it.unit_price,
+          total: it.total_price || it.total
+        })) : [{ name: 'مشتريات نقطة البيع المباشرة', quantity: 1, unit_price: Number(s.total_amount) || 0, total: Number(s.total_amount) || 0 }]
+      });
+      if (pRes.success && pRes.data?.html) {
+        await openPrintPreviewModal({
+          title: `إيصال بيع - ${s.sale_number || fallbackNumber}`,
+          html: pRes.data.html,
+          pageSize: pRes.data?.pageSize || '80mm'
+        });
+      }
+    } catch (_) { }
+  }
+
+  // نافذة تعديل فاتورة بيع — تعيد بناء كل البيانات (مخزون/مدفوعات/فاتورة) عبر sales:update
+  async function openEditSaleDialog(saleId) {
+    if (!window.AppModal) return;
+
+    try {
+      const [detRes, custRes, empRes] = await Promise.all([
+        electronApi.invoke('sales:get-details', { id: saleId }),
+        electronApi.invoke('customers:get-list', { limit: 100000 }),
+        electronApi.invoke('finance:get-employees')
+      ]);
+      const det = detRes?.data || detRes;
+      const sale = det?.sale || det;
+      if (!sale || !sale.id) {
+        if (window.AppToast) window.AppToast.error('تعذر تحميل بيانات الفاتورة.');
+        return;
+      }
+      if (sale.booking_id) {
+        if (window.AppToast) window.AppToast.error('هذه الفاتورة مرتبطة بعقد حجز — عدّلها من شاشة الحجز.');
+        return;
+      }
+      const detReturns = det?.returns || [];
+      if (Array.isArray(detReturns) && detReturns.length > 0) {
+        if (window.AppToast) window.AppToast.error('لا يمكن تعديل فاتورة عليها مرتجعات مسجلة.');
+        return;
+      }
+
+      const customers = custRes?.data || (Array.isArray(custRes) ? custRes : []);
+      const employees = empRes?.data || (Array.isArray(empRes) ? empRes : []);
+      const saleItems = Array.isArray(det?.items) ? det.items : [];
+
+      const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+      const fmt = (n) => window.UiUtils ? window.UiUtils.formatCurrency(n) : `${Number(n || 0).toFixed(2)} ج.م`;
+
+      const payOptions = [
+        ['CASH', '💵 كاش'], ['VISA_CARD', '💳 بطاقة فيزا'],
+        ['VODAFONE_CASH', '📱 محفظة إلكترونية'], ['INSTAPAY', '⚡ إنستاباي'],
+        ['BANK_TRANSFER', '🏦 تحويل بنكي'], ['WALLET', '📱 محفظة']
+      ].map(([v, l]) => `<option value="${v}" ${sale.payment_method === v ? 'selected' : ''}>${l}</option>`).join('');
+
+      const custOptions = '<option value="">— عميل نقدي —</option>' + customers.map(c =>
+        `<option value="${c.id}" ${Number(sale.customer_id) === Number(c.id) ? 'selected' : ''}>${esc(c.name)} (${esc(c.phone || '')})</option>`).join('');
+
+      const empOptions = '<option value="">— بدون تحديد —</option>' + employees.map(e =>
+        `<option value="${esc(e.name)}" ${sale.cashier_name === e.name ? 'selected' : ''}>${esc(e.name)}${e.job_title ? ' — ' + esc(e.job_title) : ''}</option>`).join('');
+
+      const itemsRowsHtml = saleItems.map((it, idx) => {
+        const isSuit = !!it.suit_unit_id;
+        const vid = isSuit ? '' : (it.product_variant_id || '');
+        const sid = isSuit ? (it.suit_unit_id || '') : '';
+        const qty = Number(it.quantity) || 1;
+        const price = Number(it.unit_price) || 0;
+        return `
+          <tr data-vid="${vid}" data-sid="${sid}" data-name="${esc(it.item_name || it.name || 'صنف')}">
+            <td style="padding: 6px; font-size: 12px;">${esc(it.item_name || it.name || 'صنف')}${it.size_name && it.size_name !== '—' ? ' • ' + esc(it.size_name) : ''}</td>
+            <td style="padding: 6px; text-align: center;"><input type="number" class="es-qty" min="${isSuit ? 1 : 0.25}" step="${isSuit ? 1 : 0.25}" value="${isSuit ? 1 : qty}" ${isSuit ? 'readonly title="قطع مفردة — الكمية دائمًا 1"' : ''} style="width: 60px; padding: 3px; text-align: center;${isSuit ? ' background: var(--bg-surface);' : ''}"></td>
+            <td style="padding: 6px; text-align: center;"><input type="number" class="es-price" min="0" step="0.5" value="${price}" style="width: 80px; padding: 3px; text-align: center;"></td>
+            <td style="padding: 6px; text-align: center; font-weight: 700;" class="es-line-total">${fmt(it.total_price || it.total)}</td>
+            <td style="padding: 6px; text-align: center;"><button type="button" class="btn-secondary es-remove" style="padding: 2px 8px; font-size: 11px; color: var(--color-danger);">حذف</button></td>
+          </tr>`;
+      }).join('');
+
+      window.AppModal.open({
+        title: `✏️ تعديل الفاتورة ${sale.sale_number}`,
+        contentHtml: `
+          <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 14px;">
+            <div>
+              <label style="font-size: 12px; color: var(--text-secondary); display: block; margin-bottom: 4px;">العميل:</label>
+              <select id="es-customer" class="form-control" style="width: 100%;">${custOptions}</select>
+            </div>
+            <div>
+              <label style="font-size: 12px; color: var(--text-secondary); display: block; margin-bottom: 4px;">الموظف (صادرة من):</label>
+              <select id="es-employee" class="form-control" style="width: 100%;">${empOptions}</select>
+            </div>
+            <div>
+              <label style="font-size: 12px; color: var(--text-secondary); display: block; margin-bottom: 4px;">طريقة الدفع:</label>
+              <select id="es-paymethod" class="form-control" style="width: 100%;">${payOptions}</select>
+            </div>
+            <div style="display: flex; gap: 8px;">
+              <div style="flex: 1;">
+                <label style="font-size: 12px; color: var(--text-secondary); display: block; margin-bottom: 4px;">الخصم (ج.م):</label>
+                <input type="number" id="es-discount" min="0" value="${Number(sale.discount) || 0}" class="form-control" style="width: 100%;">
+              </div>
+              <div style="flex: 1;">
+                <label style="font-size: 12px; color: var(--text-secondary); display: block; margin-bottom: 4px;">المبلغ المستلم (ج.م):</label>
+                <input type="number" id="es-paid" min="0" value="${Number(sale.paid_amount) || 0}" class="form-control" style="width: 100%;">
+              </div>
+            </div>
+          </div>
+
+          <div style="display: flex; gap: 6px; margin-bottom: 10px;">
+            <input type="text" id="es-add-code" class="form-control" placeholder="🔍 إضافة صنف بالباركود/الكود..." style="flex: 1;">
+            <button type="button" id="es-add-btn" class="btn-primary-action" style="padding: 6px 14px; font-size: 12px;">+ إضافة</button>
+          </div>
+
+          <div style="max-height: 300px; overflow-y: auto; border: 1px solid var(--border-color); border-radius: 6px;">
+            <table class="app-table" style="width: 100%; font-size: 12px;">
+              <thead>
+                <tr><th style="padding: 6px;">الصنف</th><th style="padding: 6px; width: 70px;">الكمية</th><th style="padding: 6px; width: 90px;">السعر</th><th style="padding: 6px; width: 90px;">الإجمالي</th><th style="padding: 6px; width: 60px;"></th></tr>
+              </thead>
+              <tbody id="es-items-body">${itemsRowsHtml || '<tr><td colspan="5" style="text-align:center; padding:15px;">لا توجد أصناف</td></tr>'}</tbody>
+            </table>
+          </div>
+
+          <div id="es-totals" style="margin-top: 12px; padding: 10px; background: var(--bg-surface); border-radius: 6px; font-size: 13px;"></div>
+        `,
+        footerHtml: `
+          <button class="btn-secondary" onclick="AppModal.close()">إلغاء</button>
+          <button class="btn-primary-action" id="es-save-btn">💾 حفظ التعديلات</button>
+        `,
+        width: '760px'
+      });
+
+      const body = document.getElementById('es-items-body');
+      const totalsEl = document.getElementById('es-totals');
+
+      const recalc = () => {
+        let sub = 0;
+        body.querySelectorAll('tr[data-vid], tr[data-sid]').forEach(tr => {
+          const q = Number(tr.querySelector('.es-qty')?.value) || 0;
+          const p = Number(tr.querySelector('.es-price')?.value) || 0;
+          const line = Math.round(q * p * 100) / 100;
+          sub += line;
+          const lt = tr.querySelector('.es-line-total');
+          if (lt) lt.textContent = fmt(line);
+        });
+        const disc = Math.max(0, Number(document.getElementById('es-discount')?.value) || 0);
+        const total = Math.max(0, sub - disc);
+        if (totalsEl) totalsEl.innerHTML = `
+          <div style="display:flex; justify-content:space-between;"><span>المجموع الفرعي:</span><strong>${fmt(sub)}</strong></div>
+          <div style="display:flex; justify-content:space-between;"><span>الخصم:</span><strong>${fmt(disc)}</strong></div>
+          <div style="display:flex; justify-content:space-between; font-size: 15px; color: var(--color-gold-500);"><span>الإجمالي:</span><strong>${fmt(total)}</strong></div>`;
+      };
+
+      body.addEventListener('input', recalc);
+      document.getElementById('es-discount')?.addEventListener('input', recalc);
+      body.addEventListener('click', (e) => {
+        if (e.target.classList.contains('es-remove')) {
+          e.target.closest('tr').remove();
+          recalc();
+        }
+      });
+      recalc();
+
+      // إضافة صنف جديد بالباركود/الكود
+      const addCodeInput = document.getElementById('es-add-code');
+      const addItem = async () => {
+        const code = (addCodeInput?.value || '').trim();
+        if (!code) return;
+        try {
+          const res = await electronApi.invoke('sales:lookup-barcode', { barcode: code });
+          const it = res?.data || res;
+          if (!it || (!it.variant_id && !it.suit_unit_id)) {
+            if (window.AppToast) window.AppToast.warning(`الكود [${code}] غير مسجل.`);
+            return;
+          }
+          if ((Number(it.available_quantity) || 0) <= 0) {
+            if (window.AppToast) window.AppToast.warning('هذا الصنف غير متوفر بالمخزن.');
+            return;
+          }
+          const isSuit = !!it.suit_unit_id;
+          const name = it.product_name || it.model_name || 'صنف';
+          const tr = document.createElement('tr');
+          tr.setAttribute('data-vid', isSuit ? '' : (it.variant_id || ''));
+          tr.setAttribute('data-sid', isSuit ? (it.suit_unit_id || '') : '');
+          tr.setAttribute('data-name', name);
+          tr.innerHTML = `
+            <td style="padding: 6px; font-size: 12px;">${esc(name)}</td>
+            <td style="padding: 6px; text-align: center;"><input type="number" class="es-qty" min="${isSuit ? 1 : 0.25}" step="${isSuit ? 1 : 0.25}" value="${isSuit ? 1 : 1}" ${isSuit ? 'readonly title="قطع مفردة — الكمية دائمًا 1"' : ''} style="width: 60px; padding: 3px; text-align: center;${isSuit ? ' background: var(--bg-surface);' : ''}"></td>
+            <td style="padding: 6px; text-align: center;"><input type="number" class="es-price" min="0" step="0.5" value="${Number(it.unit_price) || 0}" style="width: 80px; padding: 3px; text-align: center;"></td>
+            <td style="padding: 6px; text-align: center; font-weight: 700;" class="es-line-total">${fmt(it.unit_price)}</td>
+            <td style="padding: 6px; text-align: center;"><button type="button" class="btn-secondary es-remove" style="padding: 2px 8px; font-size: 11px; color: var(--color-danger);">حذف</button></td>`;
+          const emptyRow = body.querySelector('tr td[colspan]');
+          if (emptyRow) emptyRow.closest('tr').remove();
+          body.appendChild(tr);
+          addCodeInput.value = '';
+          recalc();
+        } catch (err) {
+          if (window.AppToast) window.AppToast.error(`خطأ: ${err.message}`);
+        }
+      };
+      document.getElementById('es-add-btn')?.addEventListener('click', addItem);
+      addCodeInput?.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); addItem(); } });
+
+      // حفظ
+      document.getElementById('es-save-btn')?.addEventListener('click', async () => {
+        const rows = [...body.querySelectorAll('tr[data-vid], tr[data-sid]')];
+        if (rows.length === 0) {
+          if (window.AppToast) window.AppToast.warning('الفاتورة يجب أن تحتوي على صنف واحد على الأقل.');
+          return;
+        }
+        const payloadItems = rows.map(tr => ({
+          product_variant_id: tr.getAttribute('data-vid') ? Number(tr.getAttribute('data-vid')) : null,
+          suit_unit_id: tr.getAttribute('data-sid') ? Number(tr.getAttribute('data-sid')) : null,
+          quantity: tr.getAttribute('data-sid') ? 1 : (Number(tr.querySelector('.es-qty')?.value) || 1),
+          unit_price: Number(tr.querySelector('.es-price')?.value) || 0,
+          discount: 0
+        }));
+
+        const saveBtn = document.getElementById('es-save-btn');
+        if (saveBtn) { saveBtn.disabled = true; saveBtn.textContent = '⏳ جاري الحفظ...'; }
+        try {
+          const res = await electronApi.invoke('sales:update', {
+            sale_id: saleId,
+            customer_id: document.getElementById('es-customer')?.value ? Number(document.getElementById('es-customer').value) : null,
+            cashier_name: document.getElementById('es-employee')?.value || null,
+            payment_method: document.getElementById('es-paymethod')?.value || 'CASH',
+            discount: Math.max(0, Number(document.getElementById('es-discount')?.value) || 0),
+            paid_amount: Number(document.getElementById('es-paid')?.value) || 0,
+            items: payloadItems
+          });
+          if (res?.success !== false) {
+            if (window.AppToast) window.AppToast.success(`تم تعديل الفاتورة ${sale.sale_number} بنجاح ✅`);
+            AppModal.close();
+            await renderSalesRecordsPage();
+          } else {
+            throw new Error(res?.error?.message || res?.message || 'فشل حفظ التعديلات.');
+          }
+        } catch (err) {
+          if (window.AppToast) window.AppToast.error(`فشل التعديل: ${err.message}`);
+          if (saveBtn) { saveBtn.disabled = false; saveBtn.textContent = '💾 حفظ التعديلات'; }
+        }
+      });
+    } catch (err) {
+      if (window.AppToast) window.AppToast.error(`فشل فتح نافذة التعديل: ${err.message}`);
     }
   }
 
@@ -18249,6 +18673,13 @@
             <div>
               <div style="font-size: 13px; font-weight: 700; color: var(--text-secondary); margin-bottom: 10px;">⚡ إجراءات الفاتورة</div>
               <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px;">
+                ${!s.booking_id ? `
+                <button class="btn-secondary" id="sale-act-edit" data-no-autoclose style="padding: 10px 14px; font-size: 13px; font-weight: 700; color: #f59e0b; border-color: rgba(245,158,11,0.5);" title="تعديل بيانات الفاتورة والأصناف">
+                  ✏️ تعديل الفاتورة
+                </button>` : ''}
+                <button class="btn-secondary" id="sale-act-receipt" data-no-autoclose style="padding: 10px 14px; font-size: 13px; font-weight: 700; color: #6366f1; border-color: rgba(99,102,241,0.4);" title="معاينة وطباعة نفس الإيصال الحراري اللي طلع بعد البيع">
+                  🧾 إيصال حراري
+                </button>
                 <button class="btn-secondary" id="sale-act-invoice" data-no-autoclose style="padding: 10px 14px; font-size: 13px; font-weight: 700; color: #10b981; border-color: rgba(16,185,129,0.5);" title="${s.booking_id ? 'عرض صورة الفاتورة المدمجة الكاملة (بيع + إيجار)' : 'عرض وطباعة صورة الفاتورة A4'}">
                   🧾 ${s.booking_id ? 'الفاتورة المدمجة' : 'صورة الفاتورة'}
                 </button>
@@ -18268,6 +18699,15 @@
           title: `🧾 إجراءات الفاتورة #${s.sale_number}`,
           contentHtml,
           width: '600px'
+        });
+
+        document.getElementById('sale-act-edit')?.addEventListener('click', async () => {
+          AppModal.close();
+          await openEditSaleDialog(s.id);
+        });
+
+        document.getElementById('sale-act-receipt')?.addEventListener('click', async () => {
+          await previewSaleReceipt(s.id, s.sale_number);
         });
 
         document.getElementById('sale-act-invoice')?.addEventListener('click', async () => {
@@ -18384,7 +18824,7 @@
               💼 حركات الخزينة والوارد والصادر
             </button>
             <button class="admin-tab-btn ${activeFinanceTab === 'expenses' ? 'active' : ''}" data-tab="expenses">
-              🧾 المصروفات والنثريات
+              🧾 المصروفات 
             </button>
             <button class="admin-tab-btn ${activeFinanceTab === 'advances' ? 'active' : ''}" data-tab="advances">
               💸 سلف الموظفين
@@ -19012,7 +19452,7 @@
 
     container.innerHTML = `
       <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px;">
-        <h4 style="margin: 0; font-size: 14px;">سجل المصروفات والنثريات التشغيلية</h4>
+        <h4 style="margin: 0; font-size: 14px;">سجل المصروفات  التشغيلية</h4>
         <button class="btn-primary-action" id="btn-tab-add-expense" style="padding: 6px 14px; font-size: 12px;">
           ➕ تسجيل مصروف جديد
         </button>
@@ -19071,6 +19511,9 @@
         <div style="display: flex; gap: 8px; align-items: center;">
           <span class="badge badge-info" style="font-size: 12px;">إجمالي السلف: ${fmt(totalAdvanced)}</span>
           <span class="badge badge-danger" style="font-size: 12px;">متبقي غير مسدد: ${fmt(totalRemaining)}</span>
+          <button class="btn-secondary" id="btn-tab-add-employee" style="padding: 6px 14px; font-size: 12px;">
+            👤 إضافة موظف
+          </button>
           <button class="btn-primary-action" id="btn-tab-add-advance" style="padding: 6px 14px; font-size: 12px;">
             ➕ تسجيل سلفة جديدة
           </button>
@@ -19079,7 +19522,7 @@
 
       ${employees.length === 0 ? `
         <div style="padding: 16px; background: rgba(245,158,11,0.08); border: 1px dashed var(--color-warning); border-radius: var(--radius-sm); font-size: 13px; margin-bottom: 12px;">
-          لا يوجد موظفون مسجلون بعد — عند تسجيل أول سلفة يمكنك إضافة موظف جديد بالاسم والرقم مباشرة.
+          لا يوجد موظفون مسجلون بعد — اضغط «👤 إضافة موظف» لإضافة أول موظف، أو أضفه مباشرة من نافذة تسجيل السلفة.
         </div>
       ` : ''}
 
@@ -19127,6 +19570,11 @@
         </table>
       </div>
     `;
+
+    const addEmpBtn = document.getElementById('btn-tab-add-employee');
+    if (addEmpBtn) addEmpBtn.addEventListener('click', () => {
+      openEmployeeModal(() => renderAdvancesTab(container));
+    });
 
     const addAdvBtn = document.getElementById('btn-tab-add-advance');
     if (addAdvBtn) addAdvBtn.addEventListener('click', openAdvanceModal);
@@ -19997,7 +20445,7 @@
         await window.openPrintPreviewModal({
           title: `عقد إيجار - ${b.booking_number}`,
           html: pRes.data.html,
-          pageSize: 'A4'
+          pageSize: pRes.data?.pageSize || 'A4'
         });
       }
     } catch (err) {
@@ -20089,7 +20537,7 @@
       depositAmount: b ? (Number(b.total_deposit_amount) || 0) : 0,
       depositPaid: b ? (Number(b.deposit_paid) || 0) : 0,
       paymentMethod: b?.payments?.[0]?.payment_method || s?.payment_method || 'نقدي (كاش)',
-      cashierName: 'إدارة المحل',
+      cashierName: s?.cashier_name || 'إدارة المحل',
       rentalSubtotal,
       saleSubtotal,
       subtotal: combinedSubtotal,
@@ -20104,7 +20552,7 @@
       await window.openPrintPreviewModal({
         title: invTitle,
         html,
-        pageSize: 'A4'
+        pageSize: pRes?.data?.pageSize || 'A4'
       });
     }
   };
@@ -22343,10 +22791,11 @@
 
     const printerOptions = printersList.map(p => `
       <option value="${p.name}">${p.name} ${p.isDefault ? '(الافتراضية)' : ''}</option>
-    `).join('') || '<option value="Default">طابعة النظام الافتراضية</option>';
+    `).join('') || '<option value="">طابعة النظام الافتراضية</option>';
 
-    const iframeWidth = pageSize === '80mm' ? '340px' : '100%';
-    const iframeHeight = pageSize === '80mm' ? '460px' : '520px';
+    const isThermal = pageSize === '80mm' || pageSize === '58mm';
+    const iframeWidth = isThermal ? '300px' : '100%';
+    const iframeHeight = isThermal ? '460px' : '520px';
 
     window.AppModal.open({
       title: `🖨️ ${title}`,
@@ -22359,7 +22808,7 @@
             </select>
           </div>
           <div style="font-size: 11px; color: var(--text-muted);">
-            مقاس الورق: <strong>${pageSize === '80mm' ? 'حراري 80mm' : 'ورق رسمي A4'}</strong>
+            مقاس الورق: <strong>${isThermal ? `حراري ${pageSize}` : 'ورق رسمي A4'}</strong>
           </div>
         </div>
 
@@ -22371,7 +22820,7 @@
         <button class="btn-secondary" onclick="AppModal.close()">إلغاء</button>
         <button class="btn-primary-action" id="btn-modal-do-print">🖨️ طباعة الآن</button>
       `,
-      width: pageSize === '80mm' ? '480px' : '780px'
+      width: isThermal ? '480px' : '780px'
     });
 
     // Populate iframe content safely
@@ -22386,13 +22835,39 @@
 
     const btnPrint = document.getElementById('btn-modal-do-print');
     if (btnPrint) {
-      btnPrint.addEventListener('click', () => {
-        const iframe = document.getElementById('print-preview-iframe');
-        if (iframe && iframe.contentWindow) {
-          iframe.contentWindow.focus();
-          iframe.contentWindow.print();
-          if (window.AppToast) window.AppToast.success('تم إرسال أمر الطباعة بنجاح! 🖨️');
-          AppModal.close();
+      btnPrint.addEventListener('click', async () => {
+        const sel = document.getElementById('modal-printer-select');
+        const printerName = sel?.value || '';
+        btnPrint.disabled = true;
+        btnPrint.textContent = '⏳ جاري الإرسال للطابعة...';
+        try {
+          const res = await electronApi.invoke('print:document', {
+            html,
+            printerName: printerName || null,
+            silent: true,
+            pageSize
+          });
+          const d = res?.data || res || {};
+          if (d.printed === false) {
+            if (window.AppToast) window.AppToast.error(`فشلت الطباعة على "${printerName || 'الافتراضية'}" — تأكد من تشغيل الطابعة واتصالها.`, 4000);
+          } else {
+            if (window.AppToast) window.AppToast.success(`تم إرسال المستند للطابعة: ${printerName || 'النظام الافتراضية'} 🖨️`);
+            AppModal.close();
+          }
+        } catch (err) {
+          // Fallback: متصفح الطباعة القياسي
+          const iframe = document.getElementById('print-preview-iframe');
+          if (iframe && iframe.contentWindow) {
+            iframe.contentWindow.focus();
+            iframe.contentWindow.print();
+            if (window.AppToast) window.AppToast.info('تم فتح نافذة طباعة النظام.');
+            AppModal.close();
+          } else if (window.AppToast) {
+            window.AppToast.error(`فشلت الطباعة: ${err.message}`);
+          }
+        } finally {
+          btnPrint.disabled = false;
+          btnPrint.innerHTML = '🖨️ طباعة الآن';
         }
       });
     }
@@ -23124,9 +23599,6 @@
 
     // 2. Build dynamic inventory categories in sidebar
     await buildDynamicInventoryNav();
-
-    // 2.5. Sidebar update indicator (فحص GitHub تلقائي — لا يظهر إلا عند وجود إصدار جديد)
-    initSidebarUpdateChecker();
 
     // 3. Check initial hash and navigate
     const hash = window.location.hash.replace('#', '');

@@ -18,7 +18,7 @@
   },
   "build": {
     "appId": "com.royal.suitstore",
-    "productName": "محمد السعيد",
+    "productName": "queen",
     "copyright": "Copyright © 2026 Suit Store System",
     "directories": {
       "output": "dist",
@@ -46,7 +46,7 @@
       "allowToChangeInstallationDirectory": true,
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
-      "shortcutName": "محمد السعيد"
+      "shortcutName": "queen"
     },
     "asarUnpack": [
       "build-resources/rcedit.exe"

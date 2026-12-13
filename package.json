@@ -14,7 +14,8 @@
     "release": "node scripts/publish-release.js patch",
     "release:minor": "node scripts/publish-release.js minor",
     "release:major": "node scripts/publish-release.js major",
-    "dist": "node scripts/build-exe.js"
+    "dist": "node scripts/build-exe.js",
+    "push": "node scripts/push-github.js"
   },
   "build": {
     "appId": "com.royal.suitstore",

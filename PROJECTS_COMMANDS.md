@@ -525,6 +525,10 @@ npm run release:minor               # زيادة الرقم الثانوي
 
 # Major release / إصدار رئيسي (0.1.0 -> 1.0.0)
 npm run release:major               # زيادة الرقم الرئيسي
+
+# Push code to GitHub (no release) / رفع الكود على GitHub بدون إصدار
+npm run push                        # كوميت + push تلقائي على origin/main
+npm run push -- "رسالة الكوميت"      # كوميت برسالة مخصصة + push
 ```
 
 **Note**: This app requires Windows to run. It uses SQLite for local database storage.

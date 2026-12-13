@@ -46,7 +46,8 @@
     "mohamed-saed:web": "cd projects/mohamed-saed && npm run dev:web",
     "mohamed-saed:build": "cd projects/mohamed-saed && npm run build",
     "mohamed-saed:dist": "cd projects/mohamed-saed && npm run dist",
-    "mohamed-saed:release": "cd projects/mohamed-saed && npm run release"
+    "mohamed-saed:release": "cd projects/mohamed-saed && npm run release",
+    "mohamed-saed:push": "cd projects/mohamed-saed && npm run push"
   },
   "private": true,
   "dependencies": {

@@ -3,8 +3,9 @@ const path = require('path');
 const https = require('https');
 
 function getGitToken() {
-  if (process.env.GITHUB_TOKEN || process.env.GH_TOKEN || process.argv[2]) {
-    return process.env.GITHUB_TOKEN || process.env.GH_TOKEN || process.argv[2];
+  const argToken = (process.argv.slice(2).find(a => !a.startsWith('--'))) || '';
+  if (process.env.GITHUB_TOKEN || process.env.GH_TOKEN || argToken) {
+    return process.env.GITHUB_TOKEN || process.env.GH_TOKEN || argToken;
   }
   try {
     const cp = require('child_process');
@@ -77,7 +78,39 @@ function githubRequest(url, options = {}, data = null) {
   });
 }
 
+// حذف الإصدارات القديمة على GitHub — الاحتفاظ بآخر إصدار فقط لتوفير مساحة الـ Releases
+async function pruneOldReleases(keepTag) {
+  console.log('\n3. تنظيف إصدارات GitHub القديمة (الاحتفاظ بآخر إصدار فقط)...');
+  const listRes = await githubRequest(`https://api.github.com/repos/${REPO}/releases?per_page=100`);
+  if (listRes.status !== 200 || !Array.isArray(listRes.data)) {
+    console.warn('  ⚠️ تعذر جلب قائمة الإصدارات:', listRes.status);
+    return;
+  }
+  const stale = listRes.data.filter(r =>
+    r.tag_name !== keepTag && /^v\d+\.\d+\.\d+$/.test(r.tag_name || '')
+  );
+  if (stale.length === 0) {
+    console.log('  ✓ لا توجد إصدارات قديمة للحذف.');
+    return;
+  }
+  for (const rel of stale) {
+    const delRes = await githubRequest(`https://api.github.com/repos/${REPO}/releases/${rel.id}`, { method: 'DELETE' });
+    if (delRes.status === 204) {
+      console.log(`  🗑️ تم حذف الإصدار القديم: ${rel.tag_name}`);
+    } else {
+      console.warn(`  ⚠️ فشل حذف ${rel.tag_name}:`, delRes.status);
+    }
+  }
+  console.log(`  ✓ تم حذف ${stale.length} إصدار قديم من GitHub.`);
+}
+
 async function main() {
+  // وضع التنظيف فقط: node scripts/upload-release-asset.js --prune-only
+  if (process.argv.includes('--prune-only')) {
+    await pruneOldReleases(TAG);
+    return;
+  }
+
   console.log(`1. Creating or getting release for tag ${TAG} on ${REPO}...`);
 
   // Check if release exists
@@ -141,6 +174,8 @@ async function main() {
   } else {
     console.error('Asset upload response:', uploadRes.status, uploadRes.data);
   }
+
+  await pruneOldReleases(TAG);
 }
 
 main().catch(err => {

@@ -134,7 +134,7 @@ const manifestPath = path.join(distDir, 'latest-release.json');
 fs.writeFileSync(manifestPath, JSON.stringify(manifest, null, 2), 'utf8');
 console.log(`  ✓ تم إنشاء ملف التحديث: ${manifestPath}`);
 
-// 7.5 تنظيف ملفات التثبيت القديمة في dist (الاحتفاظ بآخر إصدارين فقط لتوفير المساحة)
+// 7.5 تنظيف ملفات التثبيت القديمة في dist (الاحتفاظ بآخر إصدار فقط لتوفير المساحة)
 console.log('\n[+] تنظيف ملفات التثبيت القديمة...');
 try {
   const exeFiles = fs.readdirSync(distDir).filter(f => f.toLowerCase().endsWith('.exe'));
@@ -143,7 +143,7 @@ try {
     return { f, v: m ? m.slice(1, 4).map(Number) : [0, 0, 0] };
   }).sort((a, b) => (b.v[0] - a.v[0]) || (b.v[1] - a.v[1]) || (b.v[2] - a.v[2]));
 
-  const toDelete = versioned.slice(2);
+  const toDelete = versioned.slice(1);
   let freedBytes = 0;
   for (const { f } of toDelete) {
     try {

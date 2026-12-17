@@ -2561,7 +2561,7 @@
   const pageContent = document.getElementById('page-content');
   const unlockedPagesSession = new Set();
   let cachedAppSettings = null;
-  let currentAppVersion = '1.0.19';
+  let currentAppVersion = '1.0.21';
 
   const PAGE_TITLES = {
     dashboard: 'لوحة التحكم',
@@ -6710,17 +6710,79 @@
           AppToast.error('يرجى إدخال رقم هاتف صحيح للعميل (11 رقم)');
           return;
         }
-        try {
-          const cRes = await _invokeStrict('customers:create', {
-            name: custName,
-            phone: custPhone
-          });
-          custId = cRes?.data?.id || cRes?.id;
-          tab.customer = { id: custId, name: custName, phone: custPhone };
-          this.customers.push(tab.customer);
-        } catch (err) {
-          AppToast.error(`فشل حفظ العميل الجديد: ${err.message}`);
-          return;
+
+        // توحيد صيغة الرقم للبحث عن عميل موجود بنفس الهاتف
+        let normPhone = String(custPhone).replace(/\D/g, '');
+        if (normPhone.startsWith('0020') && normPhone.length === 14) normPhone = normPhone.slice(4);
+        else if (normPhone.startsWith('20') && normPhone.length === 12) normPhone = normPhone.slice(2);
+        if (normPhone.length === 10 && normPhone.startsWith('1')) normPhone = '0' + normPhone;
+
+        const existingCust = this.customers.find(c => {
+          const cp = String(c.phone || '').replace(/\D/g, '');
+          return cp === normPhone || cp === custPhone;
+        });
+
+        if (existingCust) {
+          // نفس رقم الهاتف مسجل باسم مختلف — اسأل المستخدم أي اسم يُستخدم على الحجز
+          if (existingCust.name && existingCust.name.trim() !== custName) {
+            const choice = await new Promise((resolve) => {
+              window.AppModal.open({
+                title: '⚠️ رقم الهاتف مسجل بالفعل',
+                contentHtml: `
+                  <div style="font-size: 14px; line-height: 1.9;">
+                    <p>رقم الهاتف <strong dir="ltr">${existingCust.phone || normPhone}</strong> مسجل باسم <strong>"${existingCust.name}"</strong></p>
+                    <p>والاسم المدخل: <strong>"${custName}"</strong></p>
+                  </div>`,
+                footerHtml: `
+                  <button class="btn-secondary" id="cbk-cust-old" style="padding: 8px 16px;">👤 استخدام "${String(existingCust.name).slice(0, 18)}"</button>
+                  <button class="btn-primary-action" id="cbk-cust-new" style="padding: 8px 16px;">📝 استخدام "${String(custName).slice(0, 18)}"</button>`,
+                width: '480px'
+              });
+              document.getElementById('cbk-cust-old')?.addEventListener('click', () => { AppModal.close(); resolve('old'); });
+              document.getElementById('cbk-cust-new')?.addEventListener('click', () => { AppModal.close(); resolve('new'); });
+            });
+            if (!choice) return; // أُغلقت النافذة بدون اختيار
+            if (choice === 'old') {
+              custId = existingCust.id;
+              custName = existingCust.name;
+              custPhone = existingCust.phone || custPhone;
+            } else {
+              custId = existingCust.id;
+              custPhone = existingCust.phone || custPhone;
+              // custName يفضل الاسم المدخل — سيُحفظ كاسم بديل على مستوى الحجز
+            }
+            tab.customer = { id: custId, name: custName, phone: custPhone, code: existingCust.code || '' };
+            this.updateTabsStripDom();
+          } else {
+            // نفس الاسم — نستخدم العميل الموجود مباشرة بدون إنشاء
+            custId = existingCust.id;
+            custName = existingCust.name;
+            custPhone = existingCust.phone || custPhone;
+            tab.customer = { id: custId, name: custName, phone: custPhone, code: existingCust.code || '' };
+            this.updateTabsStripDom();
+          }
+        } else {
+          try {
+            const cRes = await _invokeStrict('customers:create', {
+              name: custName,
+              phone: custPhone
+            });
+            custId = cRes?.data?.id || cRes?.id;
+            tab.customer = { id: custId, name: custName, phone: custPhone };
+            this.customers.push(tab.customer);
+          } catch (err) {
+            AppToast.error(`فشل حفظ العميل الجديد: ${err.message}`);
+            return;
+          }
+        }
+      }
+
+      // الاسم البديل على مستوى الحجز: يُحفظ فقط لو الاسم الظاهر يختلف عن اسم سجل العميل
+      let customerAlias = null;
+      {
+        const recCust = this.customers.find(c => String(c.id) === String(custId));
+        if (recCust && recCust.name && custName && recCust.name.trim() !== custName.trim()) {
+          customerAlias = custName.trim();
         }
       }
 
@@ -6770,6 +6832,7 @@
         customer_id: custId,
         customer_name: custName,
         customer_phone: custPhone,
+        customer_alias: customerAlias,
         suit_unit_id: tab.items.find(i => i.unit_id)?.unit_id || null,
         items: tab.items.map(it => {
           const isSale = it.is_sale || it.item_type === 'SALE' ? 1 : 0;
@@ -16710,7 +16773,6 @@
               <span>خصم إضافي (ج.م):</span>
               <input type="number" id="pos-discount-input" min="0" value="${posDiscount}" style="width: 80px; padding: 4px 8px; font-size: 13px; text-align: center; background: var(--input-bg); border: 1px solid var(--border-color); border-radius: 4px; color: var(--text-primary);">
             </div>
-
             <div id="pos-disc-warn" style="display: none; background: rgba(239, 68, 68, 0.12); border: 1px solid var(--color-danger); border-radius: 6px; padding: 6px 10px; font-size: 12px; color: var(--color-danger); font-weight: 700; margin-top: 4px; line-height: 1.5;"></div>
 
             <div class="pos-summary-row total">
@@ -16947,10 +17009,22 @@
     return raw % 1 !== 0 ? Math.ceil(raw) : raw;
   }
 
-  // الإجمالي النهائي: عند وجود خصم يُقرَّب لأعلى مضاعف للخمسة
+  // الإجمالي النهائي: الخصم الفعلي = اليدوي + خصم تعديلات الأسعار
   function _posGrandTotal(subtotal) {
+    const effectiveDiscount = posDiscount + _posMarkdownTotal();
     const base = Math.max(0, (Number(subtotal) || 0) - posDiscount);
-    return posDiscount > 0 ? Math.ceil(base / 5) * 5 : base;
+    return effectiveDiscount > 0 ? Math.ceil(base / 5) * 5 : base;
+  }
+
+  // إجمالي خصم تعديلات الأسعار = فرق سعر الكتالوج عن سعر البيع لكل بند
+  // (بنفس تقريب _posLineTotal حتى تتطابق الحسابات مع الباك إند)
+  function _posMarkdownTotal(cartItems = posCart) {
+    return (cartItems || []).reduce((sum, i) => {
+      const orig = Number(i.orig_price) || Number(i.unit_price) || 0;
+      const sale = Number(i.unit_price) || 0;
+      if (orig <= sale) return sum;
+      return sum + Math.max(0, _posLineTotal({ ...i, unit_price: orig }) - _posLineTotal(i));
+    }, 0);
   }
 
   const _posUnitLabels = { METER: 'متر', KILO: 'كجم', GRAM: 'جرام', PACKET: 'علبة', SET: 'طقم' };
@@ -17016,6 +17090,7 @@
         size_name: item.size_name || '',
         color_name: item.color_name || '',
         unit_price: Number(item.unit_price) || 0,
+        orig_price: Number(item.unit_price) || 0,
         unit_type: item.unit_type || 'PIECE',
         cost_price: Number(item.cost_price) || 0,
         quantity: 1,
@@ -17060,11 +17135,22 @@
 
     const totalCount = posCart.reduce((sum, item) => sum + item.quantity, 0);
     const subtotal = posCart.reduce((sum, item) => sum + item.total, 0);
+    // إجمالي أسعار الكتالوج قبل تعديل الأسعار — الفرق بينه وبين subtotal هو خصم تعديلات الأسعار
+    const origSubtotal = posCart.reduce((sum, item) => {
+      const orig = Number(item.orig_price) || Number(item.unit_price) || 0;
+      return sum + _posLineTotal({ ...item, unit_price: orig });
+    }, 0);
+    const markdownTotal = _posMarkdownTotal();
     const grandTotal = _posGrandTotal(subtotal);
     _updatePosDiscountWarning(subtotal);
 
     if (countBadge) countBadge.textContent = `${totalCount} قطع (${posCart.length} بنود)`;
-    if (subtotalEl) subtotalEl.textContent = window.UiUtils ? window.UiUtils.formatCurrency(subtotal) : `${subtotal} ج.م`;
+    if (subtotalEl) subtotalEl.textContent = window.UiUtils ? window.UiUtils.formatCurrency(origSubtotal) : `${origSubtotal} ج.م`;
+    // خانة الخصم تعرض الإجمالي (يدوي + فرق الأسعار) — posDiscount نفسه يفضل اليدوي فقط
+    const discInputEl = document.getElementById('pos-discount-input');
+    if (discInputEl && document.activeElement !== discInputEl) {
+      discInputEl.value = Math.round((posDiscount + markdownTotal) * 100) / 100;
+    }
     if (grandTotalEl) grandTotalEl.textContent = window.UiUtils ? window.UiUtils.formatCurrency(grandTotal) : `${grandTotal} ج.م`;
 
     // Render Cart rows
@@ -17075,11 +17161,27 @@
       const qtyDisplay = isFrac
         ? `<input type="number" class="pos-qty-input" data-idx="${idx}" step="0.01" min="0.01" max="${item.max_quantity}" value="${_posFormatQty(item.quantity)}" style="width: 58px; padding: 3px 5px; font-size: 13px; font-weight: 700; text-align: center; background: var(--input-bg); border: 1px solid var(--color-gold-500); border-radius: 4px; color: var(--text-primary);">`
         : `<span style="font-weight: 700; min-width: 20px; text-align: center; font-size: 13px;">${_posFormatQty(item.quantity)}</span>`;
+
+      // سعر البيع قابل للتعديل — orig_price = سعر الكتالوج، unit_price = سعر البيع الفعلي
+      const origP = Number(item.orig_price) || 0;
+      const saleP = Number(item.unit_price) || 0;
+      const costP = Number(item.cost_price) || 0;
+      const markdownUnit = Math.max(0, origP - saleP);
+      const markdownLine = origP > saleP ? Math.max(0, _posLineTotal({ ...item, unit_price: origP }) - _posLineTotal(item)) : 0;
+      const belowCost = costP > 0 && saleP > 0 && saleP < costP;
+      const priceHtml = `
+        <span style="display: inline-flex; align-items: center; gap: 4px; flex-wrap: wrap;">
+          <input type="number" class="pos-price-input" data-idx="${idx}" min="0" step="0.5" value="${saleP}" title="تعديل سعر البيع — أقل من التكلفة ${costP > 0 ? '(التكلفة: ' + window.UiUtils.formatCurrency(costP) + ')' : ''}"
+            style="width: 72px; padding: 2px 5px; font-size: 12px; font-weight: 700; text-align: center; background: var(--input-bg); border: 1px solid ${belowCost ? 'var(--color-danger)' : 'var(--border-color)'}; border-radius: 4px; color: ${belowCost ? 'var(--color-danger)' : 'var(--text-primary)'};">
+          ${origP > 0 ? `<span style="color: var(--text-muted); font-size: 10px;" title="سعر الكتالوج الأصلي">أصلي: ${window.UiUtils ? window.UiUtils.formatCurrency(origP) : origP}</span>` : ''}
+          ${markdownUnit > 0 ? `<span style="font-size: 10px; color: var(--color-success); font-weight: 700;" title="فرق السعر بيتحول لخصم على الفاتورة">خصم ${window.UiUtils ? window.UiUtils.formatCurrency(markdownLine) : markdownLine}</span>` : ''}
+          ${belowCost ? `<span style="font-size: 10px; color: var(--color-danger); font-weight: 800;" title="السعر أقل من التكلفة — بيع بخسارة">⚠️ خسارة</span>` : ''}
+        </span>`;
       return `
         <div class="pos-cart-row">
           <div class="cart-info">
             <div class="cart-title">${item.name}</div>
-            <div class="cart-sub">${item.size_name ? item.size_name + ' • ' : ''}${window.UiUtils ? window.UiUtils.formatCurrency(item.unit_price) : item.unit_price + ' ج.م'}${isFrac ? ' / ' + unitLabel : ''}</div>
+            <div class="cart-sub">${item.size_name ? item.size_name + ' • ' : ''}${priceHtml}${isFrac ? ' / ' + unitLabel : ''}</div>
           </div>
           <div class="pos-qty-controls">
             <button class="pos-qty-btn btn-cart-minus" data-idx="${idx}" data-step="${isFrac ? '0.25' : '1'}">-</button>
@@ -17154,6 +17256,29 @@
           val = item.max_quantity;
         }
         item.quantity = val;
+        item.total = _posLineTotal(item);
+        updatePosCartUI();
+      });
+    });
+
+    container.querySelectorAll('.pos-price-input').forEach(input => {
+      input.addEventListener('change', () => {
+        const idx = Number(input.getAttribute('data-idx'));
+        const item = posCart[idx];
+        if (!item) return;
+        let val = parseFloat(input.value);
+        if (isNaN(val) || val < 0) {
+          if (window.AppToast) window.AppToast.warning('أدخل سعر بيع صحيح (صفر أو أكبر).');
+          updatePosCartUI();
+          return;
+        }
+        val = Math.round(val * 100) / 100;
+        const costP = Number(item.cost_price) || 0;
+        if (costP > 0 && val > 0 && val < costP) {
+          const loss = (costP - val) * (Number(item.quantity) || 1);
+          if (window.AppToast) window.AppToast.warning(`⚠️ السعر أقل من التكلفة (${window.UiUtils ? window.UiUtils.formatCurrency(costP) : costP} ج.م) — البيع ده هيحقق خسارة ~${window.UiUtils ? window.UiUtils.formatCurrency(loss) : loss} ج.م`);
+        }
+        item.unit_price = val;
         item.total = _posLineTotal(item);
         updatePosCartUI();
       });
@@ -17437,7 +17562,8 @@
 
     if (discountInput) {
       discountInput.addEventListener('input', () => {
-        posDiscount = Math.max(0, Number(discountInput.value) || 0);
+        // خانة الخصم تعرض الإجمالي (يدوي + فرق الأسعار) — نخزّن الجزء اليدوي فقط
+        posDiscount = Math.max(0, (Number(discountInput.value) || 0) - _posMarkdownTotal());
         updatePosCartUI();
       });
     }
@@ -17493,6 +17619,19 @@
           if (!proceedCash) return;
         }
 
+        // ⚠️ تنبيه خسارة: أي صنف سعر بيعه أقل من تكلفته
+        const lossItems = posCart.filter(i => {
+          const costP = Number(i.cost_price) || 0;
+          const saleP = Number(i.unit_price) || 0;
+          return costP > 0 && saleP > 0 && saleP < costP;
+        });
+        if (lossItems.length > 0) {
+          const totalLoss = lossItems.reduce((s, i) => s + (Number(i.cost_price) - Number(i.unit_price)) * (Number(i.quantity) || 1), 0);
+          const names = lossItems.map(i => i.name).slice(0, 3).join('، ');
+          const proceedLoss = confirm(`⚠️ تحذير خسارة محتملة!\n\n${lossItems.length} صنف/أصناف سعر بيعها أقل من التكلفة:\n${names}${lossItems.length > 3 ? '...' : ''}\n\nإجمالي الخسارة المتوقعة: ~${totalLoss} ج.م\n\nهل أنت متأكد من إتمام البيع؟`);
+          if (!proceedLoss) return;
+        }
+
         const empId = document.getElementById('pos-employee-select')?.value || '';
         const empObj = posEmployeesList.find(e => String(e.id) === String(empId));
         const cashierName = empObj ? empObj.name : null;
@@ -17500,14 +17639,21 @@
         const salePayload = {
           customer_id: custId ? Number(custId) : null,
           cashier_name: cashierName,
-          items: posCart.map(i => ({
-            product_variant_id: i.variant_id,
-            suit_unit_id: i.suit_unit_id,
-            quantity: i.quantity,
-            unit_price: i.unit_price,
-            discount: 0
-          })),
-          discount: posDiscount,
+          items: posCart.map(i => {
+            // سعر أقل من الكتالوج → نبعت السعر الأصلي والباقي يروح في خصم الفاتورة
+            // سعر أعلى → نبعت سعر البيع مباشرة
+            const orig = Number(i.orig_price) || Number(i.unit_price) || 0;
+            const sale = Number(i.unit_price) || 0;
+            return {
+              product_variant_id: i.variant_id,
+              suit_unit_id: i.suit_unit_id,
+              quantity: Number(i.quantity) || 1,
+              unit_price: sale < orig ? orig : sale,
+              discount: 0
+            };
+          }),
+          // خصم الفاتورة = اليدوي + إجمالي فرق أسعار السلة (يظهر في خانة الخصم)
+          discount: posDiscount + _posMarkdownTotal(),
           tax: 0,
           paid_amount: paidVal,
           payment_method: posPaymentMethod
@@ -17647,13 +17793,32 @@
     ].filter(Boolean).join('\n');
   }
 
+  // items المعروضة في الإيصال/الفاتورة: سعر الأصناف المخصومة يفضل الأصلي
+  // والفرق يظهر في الخصم فقط — الأصناف أعلى من الكتالوج تُعرض بسعر البيع
+  function _posDisplayCartItems(items) {
+    return (items || []).map(it => {
+      const orig = Number(it.orig_price) || Number(it.unit_price) || Number(it.price) || 0;
+      const sale = Number(it.unit_price ?? it.price) || 0;
+      const displayPrice = orig > sale && sale > 0 ? orig : sale;
+      return {
+        name: it.title || it.name,
+        quantity: Number(it.quantity) || 1,
+        unit_price: displayPrice,
+        total: _posLineTotal({ ...it, unit_price: displayPrice })
+      };
+    });
+  }
+
   function showReceiptModal(saleResult, items, discount, customer = null) {
     if (!window.AppModal) return;
 
     const storeName = _posStoreName();
     const _st = (typeof cachedAppSettings !== 'undefined' ? cachedAppSettings : null) || window.cachedAppSettings || null;
     const storePhone = _st?.store?.phone || '';
-    const subtotal = items.reduce((sum, i) => sum + i.total, 0);
+    const displayItems = _posDisplayCartItems(items);
+    const subtotal = displayItems.reduce((sum, i) => sum + i.total, 0);
+    // الخصم المعروض = اليدوي + فرق أسعار السلة (نفس المرسل للباك إند)
+    const effDiscount = (Number(discount) || 0) + _posMarkdownTotal(items);
     const dateStr = window.UiUtils ? window.UiUtils.formatDate(new Date(), true) : new Date().toLocaleString('ar-EG', { hour: '2-digit', minute: '2-digit', hour12: true });
 
     window.AppModal.open({
@@ -17677,7 +17842,7 @@
               </tr>
             </thead>
             <tbody>
-              ${items.map(item => `
+              ${displayItems.map(item => `
                 <tr style="border-bottom: 1px dashed #F3F4F6;">
                   <td style="padding: 4px;">[بيع 🛍️] ${item.name}</td>
                   <td style="padding: 4px; text-align: center;">${item.quantity}</td>
@@ -17692,10 +17857,10 @@
               <span>الإجمالي:</span>
               <span>${subtotal} ج.م</span>
             </div>
-            ${discount > 0 ? `
+            ${effDiscount > 0 ? `
               <div style="display: flex; justify-content: space-between; margin-bottom: 4px; color: #DC2626;">
                 <span>الخصم:</span>
-                <span>-${discount} ج.م</span>
+                <span>-${effDiscount} ج.م</span>
               </div>
             ` : ''}
             <div style="display: flex; justify-content: space-between; font-weight: bold; font-size: 15px; margin-top: 6px; border-top: 1px solid #111827; padding-top: 6px;">
@@ -17756,7 +17921,7 @@
               return;
             }
           }
-          const msg = _posBuildWaInvoiceMessage(saleResult, items, discount, customer?.name || 'عميل');
+          const msg = _posBuildWaInvoiceMessage(saleResult, displayItems, effDiscount, customer?.name || 'عميل');
           const res = await electronApi.invoke('whatsapp:send-direct', { phone: waPhone, message: msg });
           if (res && res.success !== false) {
             if (window.AppToast) window.AppToast.success('تم إرسال الفاتورة على واتساب بنجاح! 📲');
@@ -17787,12 +17952,7 @@
             customerPhone: customer?.phone || '',
             subtotal: saleResult.subtotal,
             discount: saleResult.discount,
-            items: items.map(it => ({
-              name: it.title || it.name,
-              quantity: it.quantity,
-              unit_price: it.price ?? it.unit_price,
-              total: it.total
-            }))
+            items: displayItems
           });
           if (pRes.success && pRes.data?.html) {
             await openPrintPreviewModal({
@@ -17826,12 +17986,7 @@
           customerPhone: customer?.phone || '',
           subtotal: saleResult.subtotal,
           discount: saleResult.discount,
-          items: items.map(it => ({
-            name: it.title || it.name,
-            quantity: it.quantity,
-            unit_price: it.price ?? it.unit_price,
-            total: it.total
-          })),
+          items: displayItems,
           autoPrint: true,
           silent: true,
           printerName: printersCfg.receiptPrinter || null
@@ -18139,6 +18294,11 @@
 
       const body = document.getElementById('es-items-body');
       const totalsEl = document.getElementById('es-totals');
+      const paidInputEl = document.getElementById('es-paid');
+      // لو الفاتورة كانت مدفوعة كاملة والعميل ما لمسش خانة المدفوع → نحدّثها مع الإجمالي الجديد تلقائياً
+      const wasFullyPaid = (Number(sale.paid_amount) || 0) >= (Number(sale.total_amount) || 0);
+      let paidTouched = false;
+      paidInputEl?.addEventListener('input', () => { paidTouched = true; });
 
       const recalc = () => {
         let sub = 0;
@@ -18151,11 +18311,23 @@
           if (lt) lt.textContent = fmt(line);
         });
         const disc = Math.max(0, Number(document.getElementById('es-discount')?.value) || 0);
-        const total = Math.max(0, sub - disc);
+        const base = Math.max(0, sub - disc);
+        const total = disc > 0 ? Math.ceil(base / 5) * 5 : base;
+        if (paidInputEl && !paidTouched && wasFullyPaid) {
+          paidInputEl.value = total;
+        }
+        const paidVal = Number(paidInputEl?.value) || 0;
+        const custId = document.getElementById('es-customer')?.value;
+        const debtHint = paidVal < total
+          ? (custId
+              ? `<div style="margin-top:6px; color: var(--color-warning, #f59e0b); font-size: 12px;">⚠️ الفرق ${fmt(total - paidVal)} هيتسجل دين على العميل — أو عدّل "المبلغ المستلم" لو العميل دفع الفرق.</div>`
+              : `<div style="margin-top:6px; color: var(--color-warning, #f59e0b); font-size: 12px;">⚠️ فاتورة نقدية: فرق ${fmt(total - paidVal)} هيُحسب محصّلاً بالكامل.</div>`)
+          : '';
         if (totalsEl) totalsEl.innerHTML = `
           <div style="display:flex; justify-content:space-between;"><span>المجموع الفرعي:</span><strong>${fmt(sub)}</strong></div>
           <div style="display:flex; justify-content:space-between;"><span>الخصم:</span><strong>${fmt(disc)}</strong></div>
-          <div style="display:flex; justify-content:space-between; font-size: 15px; color: var(--color-gold-500);"><span>الإجمالي:</span><strong>${fmt(total)}</strong></div>`;
+          <div style="display:flex; justify-content:space-between; font-size: 15px; color: var(--color-gold-500);"><span>الإجمالي:</span><strong>${fmt(total)}</strong></div>
+          ${debtHint}`;
       };
 
       body.addEventListener('input', recalc);
@@ -20405,6 +20577,7 @@
   let activeBookingsFilter = 'ALL';
   let bookingsSearchQuery = '';
   let currentPageBookings = 1;
+  let bookingsFinanceUnlocked = false;
   const ITEMS_PER_PAGE_BOOKINGS = 15;
 
   window._printContractA4Direct = async (bookingId) => {
@@ -21197,8 +21370,11 @@
             </div>
 
             <!-- Search -->
-            <div style="position: relative;">
+            <div style="display: flex; align-items: center; gap: 8px;">
               <input type="text" id="bk-page-search-input" value="${bookingsSearchQuery}" placeholder="🔍 بحث بالاسم، الهاتف، أو رقم الحجز..." style="padding: 6px 14px; font-size: 13px; border: 1px solid var(--border-color); border-radius: 6px; background: var(--bg-input); color: var(--text-primary); min-width: 260px;">
+              <button type="button" id="btn-bk-finance-lock" class="btn-secondary" style="padding: 6px 12px; font-size: 12px; white-space: nowrap;" title="إظهار/إخفاء البيانات المالية في الجدول">
+                ${bookingsFinanceUnlocked ? '🔓 إخفاء الأموال' : '🔒 الأموال'}
+              </button>
             </div>
 
           </div>
@@ -21278,6 +21454,7 @@
       if (!tableBody) return;
 
       const fmt = (v) => window.UiUtils ? window.UiUtils.formatCurrency(v) : (v + ' ج.م');
+      const finFmt = (v) => bookingsFinanceUnlocked ? fmt(v) : '••••';
 
       // Calculate totals for currently filtered bookings
       let totalRentFiltered = 0;
@@ -21299,10 +21476,10 @@
         summaryStrip.innerHTML = `
           <div style="display: flex; gap: 16px; align-items: center; flex-wrap: wrap;">
             <span>المعروض: <strong style="color: var(--color-gold-400);">${filtered.length}</strong> حجز</span>
-            <span>إجمالي الإيجار: <strong>${fmt(totalRentFiltered)}</strong></span>
-            <span>إجمالي المحصل: <strong style="color: var(--color-success);">${fmt(totalPaidFiltered)}</strong></span>
-            <span>إجمالي الباقي: <strong style="color: var(--color-danger); font-size: 13px;">${fmt(totalRemFiltered)}</strong></span>
-            ${enableDeposit ? `<span>إجمالي التأمينات: <strong style="color: var(--color-warning);">${fmt(totalDepFiltered)}</strong></span>` : ''}
+            <span>إجمالي الإيجار: <strong>${finFmt(totalRentFiltered)}</strong></span>
+            <span>إجمالي المحصل: <strong style="color: var(--color-success);">${finFmt(totalPaidFiltered)}</strong></span>
+            <span>إجمالي الباقي: <strong style="color: var(--color-danger); font-size: 13px;">${finFmt(totalRemFiltered)}</strong></span>
+            ${enableDeposit ? `<span>إجمالي التأمينات: <strong style="color: var(--color-warning);">${finFmt(totalDepFiltered)}</strong></span>` : ''}
           </div>
           <div style="color: var(--text-muted); font-size: 11px;">
             ${dateFilterFrom || dateFilterTo ? `فلترة الفترة: ${dateFilterFrom || 'البداية'} إلى ${dateFilterTo || 'الآن'}` : 'عرض كل التواريخ'}
@@ -21343,10 +21520,12 @@
             <td><small style="font-weight: 600;">${b.items_summary || 'بدلة فاخرة'}</small></td>
             <td><span style="font-size: 12px;">${b.pickup_date}</span></td>
             <td><span style="font-size: 12px; font-weight: 600; color: ${b.status === 'DELIVERED' && b.return_due_date < today ? 'var(--color-danger)' : 'inherit'};">${b.return_due_date}</span></td>
-            <td style="font-weight: 700;">${fmt(rentAmount)}</td>
-            <td style="color: var(--color-success); font-weight: 600;">${fmt(paidAmount)}</td>
+            <td style="font-weight: 700;">${finFmt(rentAmount)}</td>
+            <td style="color: var(--color-success); font-weight: 600;">${finFmt(paidAmount)}</td>
             <td>
-              ${remaining === 0 ? `
+              ${!bookingsFinanceUnlocked ? `
+                <span style="color: var(--text-muted); font-size: 12px;">🔒</span>
+              ` : remaining === 0 ? `
                 <span class="badge badge-success" style="font-size: 11px;">خالص (0 ج.م)</span>
               ` : `
                 <strong style="color: var(--color-danger); font-size: 13px;">${fmt(remaining)}</strong>
@@ -21354,9 +21533,9 @@
             </td>
             <td>
               ${enableDeposit ? `
-                <span style="font-size: 12px; color: ${b.deposit_paid > 0 ? 'var(--color-success)' : 'var(--text-secondary)'}">
-                  ${fmt(b.total_deposit_amount)}
-                  ${b.deposit_paid > 0 ? ' (مسدد)' : ' (منتظر)'}
+                <span style="font-size: 12px; color: ${bookingsFinanceUnlocked && b.deposit_paid > 0 ? 'var(--color-success)' : 'var(--text-secondary)'}">
+                  ${finFmt(b.total_deposit_amount)}
+                  ${bookingsFinanceUnlocked && b.deposit_paid > 0 ? ' (مسدد)' : bookingsFinanceUnlocked ? ' (منتظر)' : ''}
                 </span>
               ` : `
                 <span style="color: var(--text-muted); font-size: 11px;">—</span>
@@ -21496,6 +21675,51 @@
       renderTableBody();
     });
 
+    // قفل/فتح البيانات المالية في الجدول برمز PIN
+    document.getElementById('btn-bk-finance-lock')?.addEventListener('click', async () => {
+      if (bookingsFinanceUnlocked) {
+        bookingsFinanceUnlocked = false;
+        renderBookingsPage();
+        return;
+      }
+      if (!window.AppModal) return;
+      window.AppModal.open({
+        title: '🔒 إدخال الرمز السري',
+        contentHtml: `
+          <div style="text-align: center;">
+            <p style="margin-bottom: 14px; color: var(--text-secondary); font-size: 13px;">أدخل رمز PIN لإظهار البيانات المالية في جدول الحجوزات</p>
+            <input type="password" id="bk-fin-pin-input" class="form-control" placeholder="••••" maxlength="8" autocomplete="off" style="width: 180px; padding: 12px; font-size: 24px; text-align: center; letter-spacing: 8px; font-weight: bold;">
+            <div id="bk-fin-pin-error" style="color: var(--color-danger); font-size: 12px; margin-top: 10px; display: none;">رمز PIN غير صحيح ❌</div>
+          </div>`,
+        footerHtml: `
+          <button class="btn-secondary" onclick="AppModal.close()">إلغاء</button>
+          <button class="btn-primary-action" id="btn-bk-fin-confirm" style="min-width: 100px;">تأكيد 🔓</button>`,
+        width: '340px'
+      });
+      const pinInput = document.getElementById('bk-fin-pin-input');
+      const errEl = document.getElementById('bk-fin-pin-error');
+      const submit = async () => {
+        const pin = pinInput?.value || '';
+        if (!pin) return;
+        try {
+          const res = await electronApi.invoke('app:verify-pin', { pin });
+          if (res?.data?.valid || res?.valid) {
+            bookingsFinanceUnlocked = true;
+            AppModal.close();
+            renderBookingsPage();
+          } else {
+            if (errEl) errEl.style.display = 'block';
+            if (pinInput) pinInput.select();
+          }
+        } catch (_) {
+          if (errEl) errEl.style.display = 'block';
+        }
+      };
+      document.getElementById('btn-bk-fin-confirm')?.addEventListener('click', submit);
+      pinInput?.addEventListener('keydown', (e) => { if (e.key === 'Enter') submit(); });
+      pinInput?.focus();
+    });
+
     // Open Booking Tabs button
     document.getElementById('btn-open-booking-tabs')?.addEventListener('click', () => {
       BookingTabsManager.openWorkspace();
@@ -21553,10 +21777,10 @@
             <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 8px; font-size: 12px;">
               <div>📅 الاستلام: <strong>${b.pickup_date}</strong></div>
               <div>📅 الإرجاع: <strong style="color: ${b.status === 'DELIVERED' && b.return_due_date < today ? 'var(--color-danger)' : 'inherit'};">${b.return_due_date}</strong></div>
-              <div>💰 الإيجار: <strong>${fmtA(rentAmount)}</strong></div>
-              <div>✅ المدفوع: <strong style="color: var(--color-success);">${fmtA(paidAmount)}</strong></div>
-              <div>⏳ الباقي: <strong style="color: ${remaining > 0 ? 'var(--color-danger)' : 'var(--color-success)'};">${fmtA(remaining)}</strong></div>
-              ${enableDeposit ? `<div>🛡️ التأمين: <strong>${fmtA(b.total_deposit_amount)}</strong></div>` : ''}
+              <div>💰 الإيجار: <strong>${bookingsFinanceUnlocked ? fmtA(rentAmount) : '••••'}</strong></div>
+              <div>✅ المدفوع: <strong style="color: var(--color-success);">${bookingsFinanceUnlocked ? fmtA(paidAmount) : '••••'}</strong></div>
+              <div>⏳ الباقي: <strong style="color: ${remaining > 0 ? 'var(--color-danger)' : 'var(--color-success)'};">${bookingsFinanceUnlocked ? fmtA(remaining) : '••••'}</strong></div>
+              ${enableDeposit ? `<div>🛡️ التأمين: <strong>${bookingsFinanceUnlocked ? fmtA(b.total_deposit_amount) : '••••'}</strong></div>` : ''}
             </div>
           </div>
 

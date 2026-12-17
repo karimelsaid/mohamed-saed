@@ -178,7 +178,7 @@ class BookingEngineService {
 
   getBookings(filters = {}) {
     let sql = `
-      SELECT b.*, c.name as customer_name, c.phone as customer_phone,
+      SELECT b.*, COALESCE(b.customer_alias, c.name) as customer_name, c.phone as customer_phone,
              (SELECT COUNT(*) FROM booking_items bi WHERE bi.booking_id = b.id AND COALESCE(bi.is_sale, 0) = 0) as items_count,
              (SELECT GROUP_CONCAT(CASE WHEN COALESCE(bi.is_sale, 0) = 1 THEN '🛍️ ' ELSE '' END || COALESCE(m.name, up.name, p.name, bi.item_type, 'صنف') || CASE WHEN COALESCE(bi.quantity, 1) > 1 THEN ' ×' || bi.quantity ELSE '' END, '، ') FROM booking_items bi LEFT JOIN suit_units u ON bi.suit_unit_id = u.id LEFT JOIN suit_models m ON u.suit_model_id = m.id LEFT JOIN product_variants upv ON u.product_variant_id = upv.id LEFT JOIN products up ON upv.product_id = up.id LEFT JOIN product_variants pv ON bi.product_variant_id = pv.id LEFT JOIN products p ON pv.product_id = p.id WHERE bi.booking_id = b.id) as items_summary,
              (SELECT s.id FROM sales s WHERE s.booking_id = b.id LIMIT 1) as linked_sale_id,
@@ -200,9 +200,9 @@ class BookingEngineService {
       params.push(filters.customerId);
     }
     if (filters.search) {
-      sql += ' AND (b.booking_number LIKE ? OR c.name LIKE ? OR c.phone LIKE ?)';
+      sql += ' AND (b.booking_number LIKE ? OR c.name LIKE ? OR c.phone LIKE ? OR b.customer_alias LIKE ?)';
       const term = `%${filters.search.trim()}%`;
-      params.push(term, term, term);
+      params.push(term, term, term, term);
     }
     if (filters.pickupDate) {
       sql += ' AND b.pickup_date = ?';
@@ -221,7 +221,7 @@ class BookingEngineService {
 
   getBookingDetails(bookingId) {
     const booking = this.dbConn.get(`
-      SELECT b.*, c.name as customer_name, c.phone as customer_phone, c.alt_phone, c.address,
+      SELECT b.*, COALESCE(b.customer_alias, c.name) as customer_name, c.phone as customer_phone, c.alt_phone, c.address,
              c.chest_size, c.waist_size, c.trouser_length, c.shoe_size
       FROM bookings b
       JOIN customers c ON b.customer_id = c.id
@@ -360,7 +360,8 @@ class BookingEngineService {
     paid_advance = 0,
     sale_payment = 0,
     payment_method = 'CASH',
-    notes = ''
+    notes = '',
+    customer_alias = null
   }) {
     if (pickup_date && (!return_due_date || !String(return_due_date).trim())) {
       try {
@@ -478,14 +479,14 @@ class BookingEngineService {
         bookingNumber = `BK-${Date.now().toString().slice(-6)}`;
         const bStmt = tDb.prepare(`
           INSERT INTO bookings (
-            booking_number, customer_id, event_date, pickup_date, return_due_date,
+            booking_number, customer_id, customer_alias, event_date, pickup_date, return_due_date,
             total_rental_amount, total_deposit_amount, discount_amount, final_amount, paid_amount,
             deposit_paid, deposit_refunded, status, notes, created_at, updated_at
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0, 'CONFIRMED', ?, datetime('now', 'localtime'), datetime('now', 'localtime'))
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0, 'CONFIRMED', ?, datetime('now', 'localtime'), datetime('now', 'localtime'))
         `);
 
         const bRes = bStmt.run(
-          bookingNumber, customer_id, event_date, pickup_date, return_due_date,
+          bookingNumber, customer_id, customer_alias ? String(customer_alias).trim() : null, event_date, pickup_date, return_due_date,
           rentalSubtotal, totalDeposit, rentalDiscount, rentalFinal, rentalPaid, notes
         );
         bookingId = bRes.lastInsertRowid;
@@ -673,7 +674,8 @@ class BookingEngineService {
     paid_advance = null,
     sale_payment = 0,
     payment_method = 'CASH',
-    notes = ''
+    notes = '',
+    customer_alias = undefined
   }) {
     if (!bookingId) throw new Error('معرف الحجز مطلوب للتعديل.');
 
@@ -935,6 +937,7 @@ class BookingEngineService {
           discount_amount = ?,
           final_amount = ?,
           paid_amount = ?,
+          customer_alias = ?,
           notes = ?,
           updated_at = datetime('now', 'localtime')
         WHERE id = ?
@@ -948,6 +951,7 @@ class BookingEngineService {
         rentalDiscount,
         finalAmount,
         newPaidAmount,
+        customer_alias === undefined ? existing.customer_alias : (customer_alias ? String(customer_alias).trim() : null),
         notes !== undefined ? notes : existing.notes,
         bookingId
       );

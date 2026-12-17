@@ -349,7 +349,7 @@ class InventoryEngineService {
              s.name as size_name, s.code as size_code, w.name as warehouse_name,
              col.name as color_name,
              (SELECT b.booking_number FROM booking_items bi JOIN bookings b ON bi.booking_id = b.id WHERE bi.suit_unit_id = u.id AND b.status NOT IN ('CANCELLED', 'COMPLETED') ORDER BY b.id DESC LIMIT 1) as active_booking_number,
-             (SELECT c.name FROM booking_items bi JOIN bookings b ON bi.booking_id = b.id JOIN customers c ON b.customer_id = c.id WHERE bi.suit_unit_id = u.id AND b.status NOT IN ('CANCELLED', 'COMPLETED') ORDER BY b.id DESC LIMIT 1) as active_customer_name,
+             (SELECT COALESCE(b.customer_alias, c.name) FROM booking_items bi JOIN bookings b ON bi.booking_id = b.id JOIN customers c ON b.customer_id = c.id WHERE bi.suit_unit_id = u.id AND b.status NOT IN ('CANCELLED', 'COMPLETED') ORDER BY b.id DESC LIMIT 1) as active_customer_name,
              (SELECT b.status FROM booking_items bi JOIN bookings b ON bi.booking_id = b.id WHERE bi.suit_unit_id = u.id AND b.status NOT IN ('CANCELLED', 'COMPLETED', 'RETURNED') ORDER BY b.return_due_date DESC LIMIT 1) as active_booking_status,
              (SELECT b.return_due_date FROM booking_items bi JOIN bookings b ON bi.booking_id = b.id WHERE bi.suit_unit_id = u.id AND b.status NOT IN ('CANCELLED', 'COMPLETED', 'RETURNED') ORDER BY b.return_due_date DESC LIMIT 1) as active_return_due_date,
              (SELECT b.pickup_date FROM booking_items bi JOIN bookings b ON bi.booking_id = b.id WHERE bi.suit_unit_id = u.id AND b.status NOT IN ('CANCELLED', 'COMPLETED', 'RETURNED') ORDER BY b.return_due_date DESC LIMIT 1) as active_pickup_date
@@ -821,7 +821,7 @@ class InventoryEngineService {
         bi.rental_price,
         bi.status as item_status,
         c.id as customer_id,
-        c.name as customer_name,
+        COALESCE(b.customer_alias, c.name) as customer_name,
         c.phone as customer_phone
       FROM booking_items bi
       JOIN bookings b ON bi.booking_id = b.id
@@ -888,7 +888,7 @@ class InventoryEngineService {
         bi.status as item_status,
         bi.item_type,
         c.id as customer_id,
-        c.name as customer_name,
+        COALESCE(b.customer_alias, c.name) as customer_name,
         c.phone as customer_phone,
         sz.name as size_name,
         pv.sku,

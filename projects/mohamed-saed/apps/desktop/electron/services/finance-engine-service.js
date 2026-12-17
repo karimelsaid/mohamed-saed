@@ -874,7 +874,7 @@ class FinanceEngineService {
              b.deposit_paid,
              b.deposit_refunded,
              (b.deposit_paid - b.deposit_refunded) as remaining_deposit,
-             c.name as customer_name,
+             COALESCE(b.customer_alias, c.name) as customer_name,
              c.phone as customer_phone
       FROM bookings b
       JOIN customers c ON b.customer_id = c.id

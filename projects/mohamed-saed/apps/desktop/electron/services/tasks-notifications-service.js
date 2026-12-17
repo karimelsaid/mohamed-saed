@@ -20,7 +20,7 @@ class TasksNotificationsService {
       SELECT t.*,
              b.booking_number,
              c.id as customer_id,
-             c.name as customer_name,
+             COALESCE(b.customer_alias, c.name) as customer_name,
              c.phone as customer_phone,
              u.unit_barcode,
              COALESCE(m.name, up.name, 'قطعة') as suit_name,
@@ -138,7 +138,7 @@ class TasksNotificationsService {
 
       // 1. Fetch active bookings (CONFIRMED, PREPARED, DELIVERED)
       const activeBookings = tDb.prepare(`
-        SELECT b.*, c.name as customer_name, c.phone as customer_phone
+        SELECT b.*, COALESCE(b.customer_alias, c.name) as customer_name, c.phone as customer_phone
         FROM bookings b
         JOIN customers c ON b.customer_id = c.id
         WHERE b.status IN ('CONFIRMED', 'FITTING_SCHEDULED', 'PREPARED', 'DELIVERED')
@@ -227,7 +227,7 @@ class TasksNotificationsService {
              b.total_deposit_amount,
              b.final_amount,
              c.id as customer_id,
-             c.name as customer_name,
+             COALESCE(b.customer_alias, c.name) as customer_name,
              c.phone as customer_phone,
              (SELECT GROUP_CONCAT(COALESCE(m.name, up.name, 'بدلة') || ' (' || COALESCE(s.name, '-') || ') [' || COALESCE(u.unit_barcode, '-') || ']')
               FROM booking_items bi
@@ -276,7 +276,7 @@ class TasksNotificationsService {
              b.deposit_paid,
              b.final_amount,
              c.id as customer_id,
-             c.name as customer_name,
+             COALESCE(b.customer_alias, c.name) as customer_name,
              c.phone as customer_phone,
              (SELECT GROUP_CONCAT(COALESCE(m.name, up.name, 'بدلة') || ' (' || COALESCE(s.name, '-') || ')')
               FROM booking_items bi
@@ -410,7 +410,7 @@ class TasksNotificationsService {
 
       // 1. مزامنة البدل المتأخرة عن الإرجاع
       const overdueBookings = this.dbConn.all(`
-        SELECT b.id, b.booking_number, b.return_due_date, c.name as customer_name
+        SELECT b.id, b.booking_number, b.return_due_date, COALESCE(b.customer_alias, c.name) as customer_name
         FROM bookings b
         JOIN customers c ON b.customer_id = c.id
         WHERE b.status = 'DELIVERED' AND date(b.return_due_date) < date(?)
@@ -548,7 +548,7 @@ class TasksNotificationsService {
           SELECT b.id, b.booking_number, b.customer_id, b.pickup_date, b.return_due_date,
                  b.final_amount, b.paid_amount, b.total_rental_amount, b.discount_amount,
                  b.total_deposit_amount, b.deposit_paid,
-                 c.name as customer_name, c.phone as customer_phone
+                 COALESCE(b.customer_alias, c.name) as customer_name, c.phone as customer_phone
           FROM bookings b
           LEFT JOIN customers c ON c.id = b.customer_id
           WHERE b.id = ?

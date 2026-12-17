@@ -697,7 +697,9 @@ class PosSalesService {
         paid = paidRaw;
         change = 0;
         if (!newCustId) {
-          throw new Error('المبلغ المستلم أقل من الإجمالي — يجب تحديد عميل لتسجيل الباقي كدين.');
+          // فاتورة نقدية بدون عميل: لا يمكن تسجيل دين — فرق الزيادة يُعتبر محصّلاً الآن
+          paid = finalTotal;
+          debtAmount = 0;
         }
       }
 
@@ -1073,7 +1075,7 @@ class PosSalesService {
     if (sale.booking_id) {
       try {
         const bRow = this.dbConn.get(`
-          SELECT b.*, c.name as customer_name, c.phone as customer_phone, c.address as customer_address, c.national_id as customer_national_id
+          SELECT b.*, COALESCE(b.customer_alias, c.name) as customer_name, c.phone as customer_phone, c.address as customer_address, c.national_id as customer_national_id
           FROM bookings b
           LEFT JOIN customers c ON b.customer_id = c.id
           WHERE b.id = ?

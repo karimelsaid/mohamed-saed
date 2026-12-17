@@ -516,7 +516,7 @@ function registerCoreHandlers() {
   ipcRouter.register('payments:get-list', async (payload) => {
     let sql = `
       SELECT p.*,
-             COALESCE(c.name, cb.name, 'عميل') AS customer_name,
+             COALESCE(b.customer_alias, c.name, cb.name, 'عميل') AS customer_name,
              COALESCE(c.phone, cb.phone, '-') AS customer_phone,
              b.booking_number,
              s.sale_number

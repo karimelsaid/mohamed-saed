@@ -1,6 +1,7 @@
 const fs = require('fs');
 const path = require('path');
 const https = require('https');
+const { spawn, spawnSync } = require('child_process');
 
 function getGitToken() {
   const argToken = (process.argv.slice(2).find(a => !a.startsWith('--'))) || '';
@@ -65,6 +66,20 @@ function githubRequest(url, options = {}, data = null) {
     });
 
     req.on('error', reject);
+    req.setTimeout(10 * 60 * 1000, () => {
+      req.destroy(new Error('انتهت مهلة الاتصال (10 دقائق) — تحقق من الإنترنت وحاول مجدداً'));
+    });
+    if (options.onUploadProgress) {
+      let sent = 0;
+      const timer = setInterval(() => {
+        const written = req.socket ? req.socket.bytesWritten : sent;
+        if (written > sent) {
+          sent = written;
+          options.onUploadProgress(sent);
+        }
+      }, 1000);
+      req.on('close', () => clearInterval(timer));
+    }
     if (data) {
       if (Buffer.isBuffer(data)) {
         req.write(data);
@@ -102,6 +117,40 @@ async function pruneOldReleases(keepTag) {
     }
   }
   console.log(`  ✓ تم حذف ${stale.length} إصدار قديم من GitHub.`);
+}
+
+// رفع الـ asset عبر curl.exe — أستقر من https.request للملفات الكبيرة ( + retry)
+function curlAvailable() {
+  try {
+    const r = spawnSync('curl.exe', ['--version'], { stdio: 'ignore' });
+    return r.status === 0;
+  } catch (_) { return false; }
+}
+
+function curlUploadAsset(filePath, url) {
+  return new Promise((resolve, reject) => {
+    const p = spawn('curl.exe', [
+      '--fail-with-body', '-X', 'POST',
+      '-H', `Authorization: Bearer ${TOKEN}`,
+      '-H', 'Content-Type: application/octet-stream',
+      '-H', 'Accept: application/vnd.github.v3+json',
+      '--data-binary', `@${filePath}`,
+      '--retry', '2', '--retry-all-errors', '--connect-timeout', '30',
+      '-o', '-', '-w', '\n__HTTP_CODE__:%{http_code}',
+      url
+    ]);
+    let out = '';
+    p.stdout.on('data', d => { out += d; });
+    p.stderr.pipe(process.stderr); // شريط تقدم curl الحقيقي
+    p.on('error', reject);
+    p.on('close', (code) => {
+      const m = out.match(/__HTTP_CODE__:(\d{3})/);
+      const status = m ? Number(m[1]) : (code === 0 ? 201 : 0);
+      const body = out.replace(/__HTTP_CODE__:\d{3}\s*$/, '');
+      let data; try { data = JSON.parse(body); } catch (_) { data = body; }
+      resolve({ status, data });
+    });
+  });
 }
 
 async function main() {
@@ -156,23 +205,48 @@ async function main() {
   const uploadUrl = release.upload_url.replace('{?name,label}', `?name=${encodeURIComponent(assetName)}`);
 
   console.log(`  Uploading ${assetName} to ${uploadUrl}...`);
-  const fileBuffer = fs.readFileSync(EXE_PATH);
 
-  const uploadRes = await githubRequest(uploadUrl, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/octet-stream',
-      'Content-Length': fileBuffer.length
+  let uploadOk = false;
+  let uploadErr = null;
+  if (curlAvailable()) {
+    console.log('  (رفع عبر curl.exe مع شريط تقدم حقيقي)');
+    try {
+      const r = await curlUploadAsset(EXE_PATH, uploadUrl);
+      uploadOk = r.status === 201;
+      if (!uploadOk) uploadErr = r.data;
+    } catch (e) {
+      uploadErr = e.message;
     }
-  }, fileBuffer);
+  } else {
+    const fileBuffer = fs.readFileSync(EXE_PATH);
+    const totalBytes = fileBuffer.length;
+    let lastPct = -1;
+    const uploadRes = await githubRequest(uploadUrl, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/octet-stream',
+        'Content-Length': totalBytes
+      },
+      onUploadProgress: (sent) => {
+        const pct = Math.min(99, Math.floor((sent / totalBytes) * 100));
+        if (pct !== lastPct) {
+          lastPct = pct;
+          process.stdout.write(`\r  ⬆️  ${pct}% (${(sent / 1048576).toFixed(1)} / ${fileSizeMb} MB)   `);
+        }
+      }
+    }, fileBuffer).catch(e => ({ status: 0, data: e.message }));
+    process.stdout.write('\n');
+    uploadOk = uploadRes.status === 201;
+    if (!uploadOk) uploadErr = uploadRes.data;
+  }
 
-  if (uploadRes.status === 201) {
+  if (uploadOk) {
     console.log(`\n========================================================`);
     console.log(`✅ Asset uploaded successfully to GitHub Release!`);
     console.log(`Download URL: https://github.com/${REPO}/releases/download/${TAG}/${assetName}`);
     console.log(`========================================================\n`);
   } else {
-    console.error('Asset upload response:', uploadRes.status, uploadRes.data);
+    console.error('Asset upload failed:', uploadErr);
   }
 
   await pruneOldReleases(TAG);

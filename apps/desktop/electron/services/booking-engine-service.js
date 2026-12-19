@@ -1227,14 +1227,11 @@ class BookingEngineService {
         logger.info(`Refunded deposit from cash drawer: amount=${refundAmount}, session #${activeSes.id}`);
       }
 
-      // 3. Return Units: AVAILABLE if clean (no damage and no late fee), IN_CLEANING if damaged or late
-      const isClean = (damageFeeNum === 0 && lateFee === 0);
-      const newStatus = isClean ? 'AVAILABLE' : 'IN_CLEANING';
-      const reason = isClean
-        ? 'إرجاع البدلة سليمة ومتاحة للإيجار فوراً'
-        : `إرجاع البدلة من العميل (غرامة=${lateFee}، تلفيات=${damageFeeNum}) وإرسالها للتنظيف`;
+      // 3. Return Units: always AVAILABLE immediately (no laundry/dry-cleaning step)
+      const newStatus = 'AVAILABLE';
+      const reason = 'إرجاع البدلة من العميل وإتاحة الإيجار فوراً';
 
-      logger.info(`Suit unit status after return: damageFee=${damageFeeNum}, lateFee=${lateFee}, isClean=${isClean}, newStatus=${newStatus}`);
+      logger.info(`Suit unit status after return: damageFee=${damageFeeNum}, lateFee=${lateFee}, newStatus=${newStatus}`);
 
       const items = tDb.prepare('SELECT suit_unit_id, product_variant_id FROM booking_items WHERE booking_id = ?').all(bookingId);
       for (const it of items) {

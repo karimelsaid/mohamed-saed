@@ -1650,13 +1650,11 @@
           tasks.filter(t => t.booking_number === bk.booking_number).forEach(t => { t.status = 'COMPLETED'; });
           webStore.set('tasks', tasks);
 
-          // Free up suit unit: AVAILABLE if clean (no damage and no late fee), IN_CLEANING otherwise
-          const isClean = damageFee === 0 && lateFee === 0;
-          const newStatus = isClean ? 'AVAILABLE' : 'IN_CLEANING';
+          // Free up suit unit: always AVAILABLE immediately (no laundry/dry-cleaning step)
           const units = webStore.get('suit_units', []);
           const u = units.find(x => x.status === 'IN_USE');
           if (u) {
-            u.status = newStatus;
+            u.status = 'AVAILABLE';
             u.rental_count = (u.rental_count || 0) + 1;
             webStore.set('suit_units', units);
           }
@@ -2561,7 +2559,7 @@
   const pageContent = document.getElementById('page-content');
   const unlockedPagesSession = new Set();
   let cachedAppSettings = null;
-  let currentAppVersion = '1.0.24';
+  let currentAppVersion = '1.0.25';
 
   const PAGE_TITLES = {
     dashboard: 'لوحة التحكم',

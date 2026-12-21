@@ -811,7 +811,7 @@ export class AmazonCatalogComponent implements OnInit, OnDestroy {
     }
 
     // 2. Relative uploads paths (/uploads/...)
-    const host = environment.production ? 'https://knoozbook.com' : 'http://localhost:3000';
+    const host = environment.production ? 'https://karamawy.com' : 'http://localhost:3000';
     if (path.startsWith('/uploads/')) {
       return `${host}${path}`;
     }
@@ -835,9 +835,9 @@ export class AmazonCatalogComponent implements OnInit, OnDestroy {
     const target = event.target as HTMLImageElement;
     if (!target || !target.src) return;
 
-    // If localhost:3000 returned 404, fallback to production knoozbook.com CDN
+    // If localhost:3000 returned 404, fallback to production karamawy.com CDN
     if (target.src.includes('localhost:3000') && !target.src.includes('prod_fallback')) {
-      target.src = target.src.replace('http://localhost:3000', 'https://knoozbook.com') + (target.src.includes('?') ? '&' : '?') + 'prod_fallback=1';
+      target.src = target.src.replace('http://localhost:3000', 'https://karamawy.com') + (target.src.includes('?') ? '&' : '?') + 'prod_fallback=1';
       return;
     }
 

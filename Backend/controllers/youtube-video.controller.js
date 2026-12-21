@@ -192,7 +192,7 @@ exports.publishNow = async (req, res) => {
     // Trigger n8n workflow
     try {
       const settings = await AutomationSetting.getInstance();
-      const n8nBaseUrl = settings.n8nConfig?.apiUrl || process.env.N8N_API_URL || 'https://n8n.knoozbook.com';
+      const n8nBaseUrl = settings.n8nConfig?.apiUrl || process.env.N8N_API_URL || 'https://n8n.karamawy.com';
       const webhookUrl = `${n8nBaseUrl}/webhook/youtube-video-create`;
 
       await axios.post(webhookUrl, {
@@ -205,7 +205,7 @@ exports.publishNow = async (req, res) => {
         category: video.category,
         privacy: video.privacy,
         action: 'publish_now',
-        callbackUrl: `${process.env.BACKEND_URL || 'https://knoozbook.com'}/api/youtube/videos/${video._id}/callback`
+        callbackUrl: `${process.env.BACKEND_URL || 'https://karamawy.com'}/api/youtube/videos/${video._id}/callback`
       }, {
         timeout: 10000,
         headers: { 'Content-Type': 'application/json' }
@@ -277,12 +277,12 @@ exports.triggerWorkflow = async (req, res) => {
     }
 
     const settings = await AutomationSetting.getInstance();
-    const n8nBaseUrl = settings.n8nConfig?.apiUrl || process.env.N8N_API_URL || 'https://n8n.knoozbook.com';
+    const n8nBaseUrl = settings.n8nConfig?.apiUrl || process.env.N8N_API_URL || 'https://n8n.karamawy.com';
     const webhookUrl = `${n8nBaseUrl}/webhook/youtube-video-create`;
 
     const payload = {
       action: action || 'process',
-      callbackUrl: `${process.env.BACKEND_URL || 'https://knoozbook.com'}/api/youtube/videos/${videoId}/callback`
+      callbackUrl: `${process.env.BACKEND_URL || 'https://karamawy.com'}/api/youtube/videos/${videoId}/callback`
     };
 
     if (video) {
@@ -368,7 +368,7 @@ exports.retryVideo = async (req, res) => {
     // Trigger n8n again
     try {
       const settings = await AutomationSetting.getInstance();
-      const n8nBaseUrl = settings.n8nConfig?.apiUrl || process.env.N8N_API_URL || 'https://n8n.knoozbook.com';
+      const n8nBaseUrl = settings.n8nConfig?.apiUrl || process.env.N8N_API_URL || 'https://n8n.karamawy.com';
       const webhookUrl = `${n8nBaseUrl}/webhook/youtube-video-create`;
 
       await axios.post(webhookUrl, {
@@ -381,7 +381,7 @@ exports.retryVideo = async (req, res) => {
         category: video.category,
         privacy: video.privacy,
         action: 'retry',
-        callbackUrl: `${process.env.BACKEND_URL || 'https://knoozbook.com'}/api/youtube/videos/${video._id}/callback`
+        callbackUrl: `${process.env.BACKEND_URL || 'https://karamawy.com'}/api/youtube/videos/${video._id}/callback`
       }, {
         timeout: 10000,
         headers: { 'Content-Type': 'application/json' }

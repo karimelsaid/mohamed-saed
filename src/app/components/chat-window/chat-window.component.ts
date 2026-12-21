@@ -1,6 +1,7 @@
 import { Component, OnInit, ElementRef, ViewChild, HostListener, AfterViewInit, OnDestroy, Input, Inject, PLATFORM_ID } from '@angular/core';
 import { isPlatformBrowser } from '@angular/common';
 import { DomSanitizer, SafeHtml } from '@angular/platform-browser';
+import DOMPurify from 'dompurify';
 import { ChatAiService } from '../../services/chat-ai.service';
 import { QuickActionsService } from '../../services/quick-actions.service';
 import { HttpClient } from '@angular/common/http';
@@ -484,7 +485,11 @@ export class ChatWindowComponent implements OnInit, AfterViewInit, OnDestroy {
   }
 
   sanitize(html: string): SafeHtml {
-    return this.sanitizer.bypassSecurityTrustHtml(html);
+    if (!isPlatformBrowser(this.platformId)) {
+      return this.sanitizer.bypassSecurityTrustHtml('');
+    }
+    const clean = DOMPurify.sanitize(html ?? '', { USE_PROFILES: { html: true } });
+    return this.sanitizer.bypassSecurityTrustHtml(clean);
   }
 
   openBookDetails(buyUrl: string): void {

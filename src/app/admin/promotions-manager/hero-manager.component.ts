@@ -69,7 +69,7 @@ import { PromotionService } from '../../services/promotion.service';
           <h2 class="text-xl font-bold dark:text-white">قائمة السلايدات الحالية</h2>
           <p class="text-xs text-gray-500">هذه السلايدات تظهر فقط عندما يكون وضع العرض "سلايدر عادي"</p>
         </div>
-        <button (click)="openModal()" class="bg-[#C5A059] hover:bg-gold-700 text-white px-6 py-2.5 rounded-xl transition-all shadow-md hover:shadow-lg font-bold flex items-center gap-2">
+        <button (click)="openModal()" class="bg-accent-500 hover:bg-accent-400 text-brand-950 px-6 py-2.5 rounded-xl transition-all shadow-md hover:shadow-lg font-bold flex items-center gap-2">
           <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" viewBox="0 0 20 20" fill="currentColor">
             <path fill-rule="evenodd" d="M10 3a1 1 0 011 1v5h5a1 1 0 110 2h-5v5a1 1 0 11-2 0v-5H4a1 1 0 110-2h5V4a1 1 0 011-1z" clip-rule="evenodd" />
           </svg>

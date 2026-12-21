@@ -2,8 +2,7 @@ import { Component, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { HttpClient } from '@angular/common/http';
 import { environment } from '../../../environments/environment';
-import { FaIconLibrary, FontAwesomeModule } from '@fortawesome/angular-fontawesome';
-import { fas } from '@fortawesome/free-solid-svg-icons';
+import { FontAwesomeModule } from '@fortawesome/angular-fontawesome';
 import { Router, RouterModule } from '@angular/router';
 
 @Component({
@@ -29,9 +28,7 @@ export class PartnerDashboardComponent implements OnInit {
   totalApprovedProfit = 0;
   totalPaidProfit = 0;
 
-  constructor(private http: HttpClient, library: FaIconLibrary, private router: Router) {
-    library.addIconPacks(fas);
-  }
+  constructor(private http: HttpClient, private router: Router) { }
 
   ngOnInit(): void {
     this.fetchDashboard();

@@ -12,7 +12,7 @@ import { RouterModule } from '@angular/router';
         <section class="bg-white p-6 rounded-xl shadow-sm border border-emerald-100">
           <h2 class="text-xl font-semibold mb-3 text-emerald-700">1. شروط الاستخدام العامة</h2>
           <p>
-            مرحبًا بكم في knoozbook. باستخدامك لهذا الموقع، فإنك توافق على الالتزام بالشروط والأحكام التالية:
+            مرحبًا بكم في karamawy. باستخدامك لهذا الموقع، فإنك توافق على الالتزام بالشروط والأحكام التالية:
           </p>
           <ul class="list-disc list-inside mt-3 space-y-2 text-gray-600">
             <li>جميع المحتويات المعروضة هي ملك لأصحابها ولا تتحمل المكتبة مسؤولية أي انتهاك لحقوق الملكية الفكرية.</li>
@@ -26,13 +26,13 @@ import { RouterModule } from '@angular/router';
         <section class="bg-white p-6 rounded-xl shadow-sm border border-blue-100">
           <h2 class="text-xl font-semibold mb-3 text-blue-700">2. شروط خدمة التكامل مع أمازون</h2>
           <p class="mb-3">
-            عند استخدام خدمة التكامل مع أمازون (Amazon SP-API Integration) على knoozbook، تنطبق الشروط الإضافية التالية:
+            عند استخدام خدمة التكامل مع أمازون (Amazon SP-API Integration) على karamawy، تنطبق الشروط الإضافية التالية:
           </p>
           <ul class="list-disc list-inside space-y-2 text-gray-600">
             <li><strong>حساب أمازون:</strong> يجب أن يكون لديك حساب بائع نشط على Amazon Seller Central لاستخدام خدمة التكامل.</li>
-            <li><strong>التفويض:</strong> بربط حسابك على أمازون، أنت تفوض knoozbook بالوصول إلى بيانات حسابك (المنتجات، المخزون، الطلبات) وفقاً للصلاحيات المحددة.</li>
+            <li><strong>التفويض:</strong> بربط حسابك على أمازون، أنت تفوض karamawy بالوصول إلى بيانات حسابك (المنتجات، المخزون، الطلبات) وفقاً للصلاحيات المحددة.</li>
             <li><strong>المسؤولية:</strong> أنت مسؤول عن دقة البيانات التي تزامنها بين المنصتين وعن الالتزام بسياسات أمازون للبائعين.</li>
-            <li><strong>إلغاء الربط:</strong> يمكنك إلغاء ربط حسابك على أمازون في أي وقت من إعدادات حسابك على knoozbook أو من Amazon Seller Central.</li>
+            <li><strong>إلغاء الربط:</strong> يمكنك إلغاء ربط حسابك على أمازون في أي وقت من إعدادات حسابك على karamawy أو من Amazon Seller Central.</li>
             <li><strong>عدم الضمان:</strong> نبذل قصارى جهدنا لضمان دقة المزامنة، لكننا لا نتحمل مسؤولية أي خسائر ناتجة عن تأخير أو أخطاء في المزامنة.</li>
           </ul>
         </section>
@@ -69,7 +69,7 @@ import { RouterModule } from '@angular/router';
             إذا لم توافق على هذه الشروط، يرجى عدم استخدام الموقع أو خدمة التكامل مع أمازون. لأي استفسارات، تواصل معنا عبر:
           </p>
           <ul class="mt-3 space-y-2 text-gray-600">
-            <li>📧 البريد الإلكتروني: <a href="mailto:support@knoozbook.com" class="text-emerald-600 underline font-semibold">support&#64;knoozbook.com</a></li>
+            <li>📧 البريد الإلكتروني: <a href="mailto:support@karamawy.com" class="text-emerald-600 underline font-semibold">support&#64;karamawy.com</a></li>
             <li>📞 الهاتف: <span dir="ltr">+20 109 461 2729</span></li>
           </ul>
         </section>

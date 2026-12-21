@@ -157,7 +157,7 @@ import { faSearch, faCheckCircle, faPlus, faMinus, faBook, faTimes } from '@fort
                class="flex items-center p-3 rounded-xl hover:bg-gray-50 dark:hover:bg-gray-700/50 cursor-pointer transition-colors border-2 border-transparent"
                [ngClass]="{'border-indigo-600 bg-indigo-50 dark:bg-indigo-900/20': tempSelectedIds.includes(book.products_id)}">
             
-            <img [src]="'https://knoozbook.com/Backend/uploads/' + book.product_image" 
+            <img [src]="'https://karamawy.com/Backend/uploads/' + book.product_image" 
                  class="w-12 h-16 object-cover rounded shadow-sm">
             
             <div class="mr-4 flex-1">

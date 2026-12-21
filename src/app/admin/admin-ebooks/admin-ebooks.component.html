@@ -41,7 +41,7 @@
         <button (click)="switchTab('ebooks')" 
             [ngClass]="activeTab === 'ebooks' ? 'bg-white dark:bg-slate-800 text-indigo-600 dark:text-indigo-400 shadow-md' : 'text-slate-500 hover:text-slate-700 dark:hover:text-slate-300'"
             class="flex-1 py-3 px-6 rounded-2xl text-sm font-black transition-all active:scale-95 flex items-center justify-center gap-2">
-            <fa-icon [icon]="['fas', 'books']"></fa-icon>
+            <fa-icon [icon]="['fas', 'book']"></fa-icon>
             <span>الكتب الإلكترونية ({{ totalEbooks }})</span>
         </button>
         <button (click)="switchTab('products')" 

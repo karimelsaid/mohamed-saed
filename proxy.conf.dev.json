@@ -24,7 +24,7 @@
     "proxyTimeout": 900000
   },
   "/mushaf": {
-    "target": "https://knoozbook.com",
+    "target": "https://karamawy.com",
     "secure": true,
     "changeOrigin": true,
     "logLevel": "debug",

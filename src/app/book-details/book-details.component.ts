@@ -21,6 +21,7 @@ import { SeoService } from '../services/seo.service';
 import { AnalyticsService } from '../services/analytics.service';
 import { AnalyticsTrackingService } from '../services/analytics-tracking.service';
 import { NgxSkeletonLoaderModule } from 'ngx-skeleton-loader';
+import { ProductCardComponent } from '../shared/components/product-card/product-card.component';
 
 @Component({
   selector: 'app-book-details',
@@ -33,7 +34,8 @@ import { NgxSkeletonLoaderModule } from 'ngx-skeleton-loader';
     NgxSkeletonLoaderModule,
     CheckoutModalComponent,
     AccountModalComponent,
-    ReadingChallengeModalComponent
+    ReadingChallengeModalComponent,
+    ProductCardComponent
   ],
   templateUrl: './book-details.component.html',
   styleUrls: ['./book-details.component.css'],
@@ -395,7 +397,7 @@ export class BookDetailsComponent implements OnInit, OnDestroy {
     if (!this.book) return;
     const categoryRoute = this.getProductRoute(this.book);
     // CRITICAL FIX: Use production domain for shared links, not window.location.origin (which is localhost/file on Android)
-    const baseUrl = 'https://knoozbook.com';
+    const baseUrl = 'https://karamawy.com';
     let url = baseUrl + '/' + categoryRoute.join('/');
     // Check if there is a referral code in the current URL and append it
     const currentUrl = new URL(window.location.href);
@@ -412,7 +414,7 @@ export class BookDetailsComponent implements OnInit, OnDestroy {
       navigator.share({
         title: this.book.product_name,
         // Append clean URL to text so it appears readable. Removing 'url' param to avoid duplication/encoding by OS.
-        text: `تحقق من كتاب "${this.book.product_name}" على كنوز بوك\n${cleanUrl}`
+        text: `تحقق من كتاب "${this.book.product_name}" على كرماوي\n${cleanUrl}`
       }).then(() => {
         console.log('Shared successfully');
       }).catch((error) => {
@@ -684,6 +686,42 @@ export class BookDetailsComponent implements OnInit, OnDestroy {
     }).slice(0, 8);
   }
 
+  isProductFavorite(productId: string): boolean {
+    return this.authService.isFavorite(productId);
+  }
+
+  isProductInCart(productId: string): boolean {
+    return this.authService.isInCart(productId);
+  }
+
+  toggleProductFavorite(productId: string): void {
+    this.authService.user$.pipe(take(1)).subscribe(user => {
+      if (!user || !user.id) {
+        this.showLoginPrompt = true;
+        return;
+      }
+      if (this.authService.isFavorite(productId)) {
+        this.authService.removeFromFavorites(user.id, productId).subscribe(() => this.authService.loadUserData(user.id));
+      } else {
+        this.authService.addToFavorites(user.id, productId).subscribe(() => this.authService.loadUserData(user.id));
+      }
+    });
+  }
+
+  toggleProductCart(productId: string): void {
+    this.authService.user$.pipe(take(1)).subscribe(user => {
+      if (!user || !user.id) {
+        this.showLoginPrompt = true;
+        return;
+      }
+      if (this.authService.isInCart(productId)) {
+        this.authService.removeFromCart(user.id, productId).subscribe(() => this.authService.loadUserData(user.id));
+      } else {
+        this.authService.addToCart(user.id, productId).subscribe(() => this.authService.loadUserData(user.id));
+      }
+    });
+  }
+
   // Navigate to a related product's details page
   navigateToProduct(product: Book): void {
     const categoryRoute = this.getProductRoute(product);
@@ -696,6 +734,24 @@ export class BookDetailsComponent implements OnInit, OnDestroy {
     const slug = this.slugService.getBookSlug(product.product_name);
     const categoryRoutes: { [key: string]: string } = {
       'أدوات مكتبية': 'office-supplies',
+      'إلكترونيات': 'electronics',
+      'الكترونيات': 'electronics',
+      'ملابس': 'clothing',
+      'التجميل والعناية الشخصية': 'cosmetics',
+      'تجميل': 'cosmetics',
+      'أحذية': 'shoes',
+      'احذية': 'shoes',
+      'أثاث وديكور المنزل': 'furniture',
+      'أثاث': 'furniture',
+      'اثاث': 'furniture',
+      'هدية وألعاب': 'games',
+      'ألعاب': 'games',
+      'العاب': 'games',
+      'أقمشة': 'fabrics',
+      'اقمشة': 'fabrics',
+      'أخرى': 'others',
+      'اخرى': 'others',
+      'غير مصنف': 'others',
       'كتب': 'book',
       'روايات وقصص': 'book',
       'تطوير الذات وعلم النفس': 'book',
@@ -708,7 +764,7 @@ export class BookDetailsComponent implements OnInit, OnDestroy {
       'قواميس ومراجع': 'book'
     };
     const route = categoryRoutes[product.product_category] || 'book';
-    return [route, product.products_id, slug];
+    return [`/${route}`, product.products_id, slug];
   }
 
   // Check if product is a book category
@@ -763,17 +819,17 @@ export class BookDetailsComponent implements OnInit, OnDestroy {
    */
   private updateSeoTags(book: Book): void {
     const categoryRoute = this.getProductRoute(book);
-    const productUrl = `https://knoozbook.com/${categoryRoute.join('/')}`;
+    const productUrl = `https://karamawy.com/${categoryRoute.join('/')}`;
     const imageUrl = this.getBookImageUrl(book);
     const description = book.product_description
       ? book.product_description.substring(0, 160)
-      : `${book.product_name} - متوفر الآن في knoozbook بسعر ${book.product_price} جنيه. ${book.product_category}. اطلب الآن مع خدمة توصيل لجميع المحافظات.`;
+      : `${book.product_name} - متوفر الآن في karamawy بسعر ${book.product_price} جنيه. ${book.product_category}. اطلب الآن مع خدمة توصيل لجميع المحافظات.`;
 
     // Update meta tags
     this.seoService.updateMetaTags({
       title: book.product_name,
       description: description,
-      keywords: `${book.product_name}, ${book.product_category}, knoozbook, شراء ${book.product_name}${book.author ? ', ' + book.author : ''}`,
+      keywords: `${book.product_name}, ${book.product_category}, karamawy, شراء ${book.product_name}${book.author ? ', ' + book.author : ''}`,
       image: imageUrl,
       url: productUrl,
       type: 'product',
@@ -792,7 +848,7 @@ export class BookDetailsComponent implements OnInit, OnDestroy {
       currency: 'EGP',
       availability: (book.product_quantity > 0) ? 'in_stock' : 'out_of_stock',
       category: book.product_category,
-      brand: book.author || book.publisher || book.brand || 'knoozbook',
+      brand: book.author || book.publisher || book.brand || 'karamawy',
       url: productUrl,
       rating: this.averageRating,
       ratingCount: this.ratingCount
@@ -800,12 +856,12 @@ export class BookDetailsComponent implements OnInit, OnDestroy {
 
     // Set Breadcrumb JSON-LD (Home → Category → Book)
     const categoryUrl = book.product_category
-      ? `https://knoozbook.com/category/${encodeURIComponent(book.product_category)}`
-      : 'https://knoozbook.com/books';
+      ? `https://karamawy.com/category/${encodeURIComponent(book.product_category)}`
+      : 'https://karamawy.com/books';
 
     this.seoService.setBreadcrumbJsonLd([
-      { name: 'الرئيسية', url: 'https://knoozbook.com/Home' },
-      { name: book.product_category || 'كتب', url: categoryUrl },
+      { name: 'الرئيسية', url: 'https://karamawy.com/Home' },
+      { name: book.product_category || 'المنتجات', url: categoryUrl },
       { name: book.product_name, url: productUrl }
     ]);
   }

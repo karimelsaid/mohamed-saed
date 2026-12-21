@@ -86,7 +86,7 @@ export class LiveUpdateService {
         serverConfig = await firstValueFrom(this.http.get(`${environment.apiBaseUrl}/mobile-version?app=${this.currentApp}`));
       } catch (httpErr) {
         console.warn('[LiveUpdate] HttpClient failed, attempting direct fetch fallback...', httpErr);
-        const rawRes = await fetch(`https://knoozbook.com/api/mobile-version?app=${this.currentApp}`);
+        const rawRes = await fetch(`https://karamawy.com/api/mobile-version?app=${this.currentApp}`);
         serverConfig = await rawRes.json();
       }
 

@@ -529,7 +529,7 @@ export class QuranAudioService {
         const verseKey = this.state.value.currentVerseKey || '';
 
         let title = 'تلاوة القرآن';
-        let body = 'كنوز';
+        let body = 'كرماوي';
 
         if (verseKey) {
             title = `الآية ${verseKey} `;
@@ -575,7 +575,7 @@ export class QuranAudioService {
                 navigator.mediaSession.metadata = new MediaMetadata({
                     title: `الآية ${verseKey} `,
                     artist: reciterName,
-                    album: 'كنوز',
+                    album: 'كرماوي',
                     artwork: [
                         { src: 'assets/icons/icon-512x512.png', sizes: '512x512', type: 'image/png' }
                     ]

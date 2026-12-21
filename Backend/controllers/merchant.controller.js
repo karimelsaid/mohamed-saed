@@ -25,22 +25,71 @@ const normalizeArabic = (str) => {
 
 // Mapping for merchant categories to standard categories
 const merchantCategoryMap = {
+  'كتب': 'كتب',
   'أعمال وإدارة': 'أعمال وتسويق ومالية',
   'تنمية بشرية': 'تطوير الذات وعلم النفس',
   'فنون وثقافة': 'فنون وحرف',
   'تربية وتعليم': 'تربية وأطفال',
   'أدوات مكتبية': 'أدوات مكتبية',
-  'أخرى': 'غير مصنف',
+  'ادوات مكتبية': 'أدوات مكتبية',
+  'أخرى': 'أخرى',
+  'اخرى': 'أخرى',
   'رواية': 'روايات وقصص',
+  'روايات وقصص': 'روايات وقصص',
   'ديني': 'كتب دينية',
+  'كتب دينية': 'كتب دينية',
   'قاموس': 'قواميس ومراجع',
+  'قواميس ومراجع': 'قواميس ومراجع',
   'صحة': 'صحة وطب وعلوم',
+  'صحة وطب وعلوم': 'صحة وطب وعلوم',
   'اعمال': 'أعمال وتسويق ومالية',
+  'أعمال وتسويق ومالية': 'أعمال وتسويق ومالية',
   'فن': 'فنون وحرف',
+  'فنون وحرف': 'فنون وحرف',
   'تاريخ': 'تاريخ وسير ذاتية',
+  'تاريخ وسير ذاتية': 'تاريخ وسير ذاتية',
   'تربية': 'تربية وأطفال',
+  'تربية وأطفال': 'تربية وأطفال',
+  'تطوير الذات وعلم النفس': 'تطوير الذات وعلم النفس',
   'ادوات': 'أدوات مكتبية',
+  'إلكترونيات': 'إلكترونيات',
+  'الكترونيات': 'إلكترونيات',
+  'ملابس': 'ملابس',
+  'تجميل': 'التجميل والعناية الشخصية',
+  'التجميل والعناية الشخصية': 'التجميل والعناية الشخصية',
+  'احذية': 'أحذية',
+  'أحذية': 'أحذية',
+  'اثاث': 'أثاث وديكور المنزل',
+  'أثاث': 'أثاث وديكور المنزل',
+  'أثاث وديكور المنزل': 'أثاث وديكور المنزل',
+  'العاب': 'هدية وألعاب',
+  'ألعاب': 'هدية وألعاب',
+  'هدية وألعاب': 'هدية وألعاب',
+  'اقمشة': 'أقمشة',
+  'أقمشة': 'أقمشة'
 };
+
+const VALID_MERCHANT_TYPES = [
+  'general', 'bookstore', 'publisher', 'electronics', 'clothing',
+  'cosmetics', 'shoes', 'furniture', 'games', 'fabrics', 'stationery', 'other'
+];
+
+const BOOK_CATEGORIES = new Set([
+  'كتب', 'روايات وقصص', 'تطوير الذات وعلم النفس', 'كتب دينية',
+  'أعمال وتسويق ومالية', 'صحة وطب وعلوم', 'تاريخ وسير ذاتية',
+  'تربية وأطفال', 'فنون وحرف', 'قواميس ومراجع'
+]);
+
+function isBookCategoryName(category) {
+  if (!category) return false;
+  return BOOK_CATEGORIES.has(String(category).trim());
+}
+
+function parseOptionalNumber(val) {
+  if (val === undefined || val === null || String(val).trim() === '') return undefined;
+  const num = parseFloat(val);
+  return Number.isFinite(num) ? num : undefined;
+}
 
 // Reverse categoryMap for mapping full names to short keys
 const reverseCategoryMap = {};
@@ -80,10 +129,11 @@ const upload = multer({
 // Register a new merchant - updated to use User collection only
 async function registerMerchant(req, res) {
   try {
-    const { name, email, phone, governorate, city, village, taxNumber, password } = req.body;
+    const { name, email, phone, governorate, city, village, taxNumber, password, merchantType } = req.body;
     if (!name || !name.trim() || !email) {
       return res.status(400).json({ success: false, message: 'Name and email are required' });
     }
+    const normalizedMerchantType = VALID_MERCHANT_TYPES.includes(merchantType) ? merchantType : 'general';
 
     // Check if user with email already exists
     const existingUser = await User.findOne({ email });
@@ -125,7 +175,8 @@ async function registerMerchant(req, res) {
       role: 'merchant',
       taxNumber,
       approved: false,
-      merchantName: name
+      merchantName: name,
+      merchantType: normalizedMerchantType
     };
 
     // Only set logo if a file was uploaded
@@ -149,7 +200,7 @@ async function registerMerchant(req, res) {
     try {
       const pushService = require('../services/push-notification.service');
       pushService.sendToAdmins({
-        title: 'تسجيل تاجر جديد 🏪',
+        title: 'تسجيل تاجر جديد',
         body: `التاجر ${name} قام بالتسجيل وينتظر التفعيل`,
         url: '/admin/merchants',
         data: { type: 'new_merchant_registration' }
@@ -165,6 +216,7 @@ async function registerMerchant(req, res) {
       merchant: {
         _id: merchant._id,
         name: merchant.merchantName,
+        merchantType: merchant.merchantType,
         email: merchant.email,
         logo: merchant.logo
       }
@@ -203,28 +255,28 @@ async function addProduct(req, res) {
       return res.status(403).json({ success: false, message: 'حسابك موقوف مؤقتاً. لا يمكنك إضافة منتجات جديدة.' });
     }
 
-    // Check if publisher upload is allowed globally
-    const SystemSettings = require('../models/SystemSettings');
-    const settings = await SystemSettings.getInstance();
-    if (settings.bourseConfig && settings.bourseConfig.allowPublisherUpload === false) {
-      return res.status(403).json({ 
-        success: false, 
-        message: 'عذراً، إضافة الكتب من قبل دور النشر معطلة حالياً من قبل الإدارة.' 
-      });
-    }
-
     // Generate barcode if not present
     const barcode = generateRandomBarcode();
     let { product_name, product_quantity, product_category, product_description, product_price, price_cost, copyType, condition, weight, length, width, height } = req.body;
 
-    // Map merchant category to standard category
-    // Only use category if it exists in Category model or merchantCategoryMap, otherwise default to 'غير مصنف'
+    // Trim and map merchant category to standard category
+    product_category = (product_category || '').trim();
     const CategoryModel = require('../models/Category.model');
-    const dynamicCategory = await CategoryModel.findOne({ name: product_category });
+    const dynamicCategory = product_category ? await CategoryModel.findOne({ name: product_category }) : null;
     if (dynamicCategory) {
       product_category = dynamicCategory.name;
     } else {
-      product_category = merchantCategoryMap[product_category] || 'غير مصنف';
+      product_category = merchantCategoryMap[product_category] || 'أخرى';
+    }
+
+    // Check if book/publisher upload is disabled globally (do not block non-book products)
+    const SystemSettings = require('../models/SystemSettings');
+    const settings = await SystemSettings.getInstance();
+    if (isBookCategoryName(product_category) && settings.bourseConfig && settings.bourseConfig.allowPublisherUpload === false) {
+      return res.status(403).json({
+        success: false,
+        message: 'عذراً، إضافة الكتب معطلة حالياً من قبل الإدارة. يمكنك إضافة المنتجات غير الكتابية بشكل طبيعي.'
+      });
     }
 
     if (!product_name || !product_quantity || !product_category || !product_description || product_description.trim() === '' || weight === undefined || weight === null || weight === '') {
@@ -289,18 +341,18 @@ async function addProduct(req, res) {
       product_price: parseFloat(product_price) || 0,
       price_cost: parseFloat(price_cost) || 0,
       weight: parseFloat(weight) || 0,
-      length: parseFloat(length) || '',
-      width: parseFloat(width) || '',
-      height: parseFloat(height) || '',
+      length: parseOptionalNumber(length),
+      width: parseOptionalNumber(width),
+      height: parseOptionalNumber(height),
       products_id: barcode, // حفظ الباركود الرقمي فقط
       product_image: barcode, // حفظ الباركود الرقمي فقط
       images: savedImages,
-      copyType: copyType || '',
+      copyType: isBookCategoryName(product_category) ? (copyType || '') : '',
       condition: condition || '',
       status: 'pending',
       merchantId: req.merchant._id,
       merchantName: merchantDisplayName,
-      publisher: merchantDisplayName,
+      publisher: isBookCategoryName(product_category) ? merchantDisplayName : '',
       createdAt: new Date()
     });
     await newProduct.save();
@@ -314,7 +366,7 @@ async function addProduct(req, res) {
     try {
       const pushService = require('../services/push-notification.service');
       pushService.sendToAdmins({
-        title: 'منتج جديد ينتظر الموافقة 📦',
+        title: 'منتج جديد ينتظر الموافقة',
         body: `التاجر ${req.merchant.username} أضاف منتج: ${product_name}`,
         url: '/admin/merchant-products',
         data: { type: 'new_merchant_product', productId: newProduct._id }
@@ -348,6 +400,7 @@ async function getCurrentMerchant(req, res) {
       merchant: {
         _id: merchant._id,
         merchantName: merchant.merchantName || merchant.username,
+        merchantType: merchant.merchantType || 'general',
         name: merchant.username,
         email: merchant.email,
         phone: merchant.phone,
@@ -380,7 +433,7 @@ async function getPublicMerchants(req, res) {
       approved: true, 
       suspended: { $ne: true } 
     })
-    .select('username merchantName logo bio coverPhoto _id')
+    .select('username merchantName merchantType logo bio coverPhoto _id')
     .sort({ createdAt: -1 });
 
     // 1. Get all unique publishers that have products in the system (from DB & Excel output.json)
@@ -415,6 +468,7 @@ async function getPublicMerchants(req, res) {
           _id: m._id,
           name: name,
           username: m.username,
+          merchantType: m.merchantType || 'general',
           logo: m.logo,
           bio: m.bio,
           coverPhoto: m.coverPhoto,
@@ -666,13 +720,14 @@ async function submitProductUpdateRequest(req, res) {
       return res.status(400).json({ success: false, message: 'Only approved products can be updated' });
     }
 
-    // Check if publisher upload/update is allowed globally
+    // Check if book/publisher upload/update is allowed globally (do not block non-book products)
+    const targetCategory = (product_category || product.product_category || '').trim();
     const SystemSettings = require('../models/SystemSettings');
     const settings = await SystemSettings.getInstance();
-    if (settings.bourseConfig && settings.bourseConfig.allowPublisherUpload === false) {
-      return res.status(403).json({ 
-        success: false, 
-        message: 'عذراً، تحديث الكتب من قبل دور النشر معطل حالياً من قبل الإدارة.' 
+    if (isBookCategoryName(targetCategory) && settings.bourseConfig && settings.bourseConfig.allowPublisherUpload === false) {
+      return res.status(403).json({
+        success: false,
+        message: 'عذراً، تحديث الكتب معطل حالياً من قبل الإدارة. يمكنك تحديث المنتجات الأخرى بشكل طبيعي.'
       });
     }
 
@@ -745,9 +800,9 @@ async function submitProductUpdateRequest(req, res) {
         copyType: copyType || '',
         condition: condition || '',
         weight: parseFloat(weight) || 0,
-        length: parseFloat(length) || '',
-        width: parseFloat(width) || '',
-        height: parseFloat(height) || '',
+        length: parseOptionalNumber(length),
+        width: parseOptionalNumber(width),
+        height: parseOptionalNumber(height),
         images: finalImages
       },
       status: 'pending'
@@ -916,6 +971,7 @@ async function getMerchantById(req, res) {
       merchant: {
         _id: merchant._id,
         merchantName: merchant.merchantName || merchant.username,
+        merchantType: merchant.merchantType || 'general',
         name: merchant.username,
         email: merchant.email,
         phone: merchant.phone,
@@ -1055,6 +1111,7 @@ async function getMerchantByUsername(req, res) {
       merchant: {
         _id: merchant._id,
         merchantName: merchant.merchantName,
+        merchantType: merchant.merchantType || 'general',
         name: merchant.username,
         email: merchant.email,
         phone: merchant.phone,
@@ -1156,7 +1213,7 @@ async function getProductsByMerchantId(req, res) {
 async function updateMerchantProfile(req, res) {
   try {
     const merchantId = req.merchant._id;
-    const { name, phone, taxNumber, bio, preparationTime, merchantShippingMethod } = req.body;
+    const { name, phone, taxNumber, bio, preparationTime, merchantShippingMethod, merchantType } = req.body;
 
     // Find the merchant
     const merchant = await User.findById(merchantId);
@@ -1223,6 +1280,9 @@ async function updateMerchantProfile(req, res) {
     // DO NOT update merchant.username here! It breaks the static file directory structure
     // since the frontend builds image URLs based on the username.
     merchant.merchantName = name || merchant.merchantName;
+    if (merchantType && VALID_MERCHANT_TYPES.includes(merchantType)) {
+      merchant.merchantType = merchantType;
+    }
     merchant.phone = phone || merchant.phone;
     merchant.taxNumber = taxNumber || merchant.taxNumber;
     merchant.bio = bio || merchant.bio;
@@ -1244,6 +1304,7 @@ async function updateMerchantProfile(req, res) {
       merchant: {
         _id: merchant._id,
         merchantName: merchant.merchantName || merchant.username,
+        merchantType: merchant.merchantType || 'general',
         name: merchant.username,
         email: merchant.email,
         phone: merchant.phone,

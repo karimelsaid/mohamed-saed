@@ -171,12 +171,12 @@ export class SubscriptionComponent implements OnInit {
 
             // 2. Prepare Data
             const userStr = localStorage.getItem('user');
-            let userName = 'عميل كنوز';
+            let userName = 'عميل كرماوي';
             let userEmail = '';
             if (userStr) {
                 try {
                     const user = JSON.parse(userStr);
-                    userName = user.name || user.username || 'عميل كنوز';
+                    userName = user.name || user.username || 'عميل كرماوي';
                     userEmail = user.email || '';
                 } catch (e) { }
             }
@@ -256,7 +256,7 @@ export class SubscriptionComponent implements OnInit {
                     });
 
                     await Share.share({
-                        title: 'فاتورة اشتراك كنوز بوك',
+                        title: 'فاتورة اشتراك كرماوي',
                         text: `إليك فاتورة الاشتراك رقم ${invoiceId}`,
                         url: savedFile.uri,
                         dialogTitle: 'تحميل الفاتورة'

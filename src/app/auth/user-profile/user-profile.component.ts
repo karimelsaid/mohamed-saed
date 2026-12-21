@@ -674,8 +674,8 @@ export class UserProfileComponent implements OnInit, OnDestroy {
   shareReferralCode() {
     if (this.gamificationProfile?.referralCode && navigator.share) {
       navigator.share({
-        title: 'كود دعوة كنوز بوك',
-        text: `استخدم كود الدعوة الخاص بي: ${this.gamificationProfile.referralCode} عند التسجيل في كنوز بوك!`,
+        title: 'كود دعوة كرماوي',
+        text: `استخدم كود الدعوة الخاص بي: ${this.gamificationProfile.referralCode} عند التسجيل في كرماوي!`,
       }).catch(err => console.log('Error sharing:', err));
     } else if (this.gamificationProfile?.referralCode) {
       this.copyReferralCode();
@@ -894,12 +894,12 @@ export class UserProfileComponent implements OnInit, OnDestroy {
 
     let rootUrl = environment.apiBaseUrl.replace('/api', '');
     if (!rootUrl || rootUrl.includes('localhost') || rootUrl.includes('127.0.0.1')) {
-      rootUrl = 'https://knoozbook.com';
+      rootUrl = 'https://karamawy.com';
     }
 
     let uploadsBase = environment.uploadsBaseUrl;
     if (!uploadsBase || uploadsBase.includes('localhost') || uploadsBase.includes('127.0.0.1')) {
-      uploadsBase = 'https://knoozbook.com/uploads/books';
+      uploadsBase = 'https://karamawy.com/uploads/books';
     }
 
     if (url.startsWith('/uploads/') || url.startsWith('uploads/')) {

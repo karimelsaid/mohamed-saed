@@ -44,12 +44,26 @@ export class EditProductComponent implements OnInit {
     'أدوات مكتبية',
     'إلكترونيات',
     'ملابس',
-    'تجميل',
-    'احذية',
-    'اثاث',
-    'العاب',
+    'التجميل والعناية الشخصية',
+    'أحذية',
+    'أثاث وديكور المنزل',
+    'هدية وألعاب',
     'أقمشة',
     'أخرى'
+  ];
+
+  private categoryAliasMap: { [key: string]: string } = {
+    'تجميل': 'التجميل والعناية الشخصية',
+    'احذية': 'أحذية',
+    'اثاث': 'أثاث وديكور المنزل',
+    'العاب': 'هدية وألعاب',
+    'اقمشة': 'أقمشة'
+  };
+
+  private knownBookCategories = [
+    'كتب', 'روايات وقصص', 'تطوير الذات وعلم النفس', 'كتب دينية',
+    'أعمال وتسويق ومالية', 'صحة وطب وعلوم', 'تاريخ وسير ذاتية',
+    'تربية وأطفال', 'فنون وحرف', 'قواميس ومراجع'
   ];
 
   generalCategory: string = '';
@@ -79,12 +93,31 @@ export class EditProductComponent implements OnInit {
           this.categories = res.categories
             .filter((c: any) => c.isActive)
             .map((c: any) => c.name);
+          this.resolveGeneralCategory();
         }
       },
       error: (err) => {
         console.error('Error loading categories:', err);
       }
     });
+  }
+
+  private resolveGeneralCategory() {
+    const cat = this.product?.product_category;
+    if (!cat) return;
+    const normalized = this.categoryAliasMap[cat] || cat;
+    if (this.knownBookCategories.includes(normalized) || this.categories.includes(normalized)) {
+      if (this.generalCategories.includes(normalized) && normalized !== 'كتب') {
+        this.generalCategory = normalized;
+      } else {
+        this.generalCategory = 'كتب';
+        this.product.book_category = normalized;
+      }
+    } else if (this.generalCategories.includes(normalized)) {
+      this.generalCategory = normalized;
+    } else {
+      this.generalCategory = 'أخرى';
+    }
   }
 
   loadProduct() {
@@ -105,16 +138,8 @@ export class EditProductComponent implements OnInit {
           this.imageUrls = [this.product.product_image];
         }
 
-        // Determine general category
-        if (this.product.product_category) {
-          if (this.categories.includes(this.product.product_category)) {
-            this.generalCategory = 'كتب';
-            // book_category is the actual product_category
-            this.product.book_category = this.product.product_category;
-          } else {
-            this.generalCategory = this.product.product_category;
-          }
-        }
+        // Determine general category safely (avoids race condition with async loadCategories)
+        this.resolveGeneralCategory();
 
         this.loading = false;
       },
@@ -126,7 +151,38 @@ export class EditProductComponent implements OnInit {
     });
   }
 
-  handleFiles(files: FileList) {
+  private compressImageFile(file: File): Promise<File> {
+    return new Promise((resolve) => {
+      if (file.size <= 900 * 1024 && ['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
+        resolve(file);
+        return;
+      }
+      const img = new Image();
+      img.onload = () => {
+        const MAX_DIM = 800;
+        let { width, height } = img;
+        if (width > MAX_DIM || height > MAX_DIM) {
+          const ratio = MAX_DIM / Math.max(width, height);
+          width = Math.round(width * ratio);
+          height = Math.round(height * ratio);
+        }
+        const canvas = document.createElement('canvas');
+        canvas.width = width;
+        canvas.height = height;
+        canvas.getContext('2d')!.drawImage(img, 0, 0, width, height);
+        URL.revokeObjectURL(img.src);
+        canvas.toBlob((blob) => {
+          if (!blob) { resolve(file); return; }
+          const name = (file.name || 'product').replace(/\.\w+$/, '') + '.jpg';
+          resolve(new File([blob], name, { type: 'image/jpeg' }));
+        }, 'image/jpeg', 0.85);
+      };
+      img.onerror = () => { URL.revokeObjectURL(img.src); resolve(file); };
+      img.src = URL.createObjectURL(file);
+    });
+  }
+
+  async handleFiles(files: FileList) {
     if (files.length + this.selectedFiles.length + this.imageUrls.length > 3) {
       alert('يمكنك إضافة حتى 3 صور فقط للمنتج');
       return;
@@ -134,16 +190,18 @@ export class EditProductComponent implements OnInit {
 
     for (let i = 0; i < files.length; i++) {
       const file = files[i];
-      if (file.size > 1 * 1024 * 1024) { // 1MB limit
+      if (!file.type || !file.type.startsWith('image/')) continue;
+      const compressed = await this.compressImageFile(file);
+      if (compressed.size > 1 * 1024 * 1024) { // 1MB limit
         alert(`حجم الصورة "${file.name}" يتجاوز 1 ميجابايت. يرجى اختيار صورة أصغر.`);
         continue;
       }
-      this.selectedFiles.push(file);
+      this.selectedFiles.push(compressed);
       const reader = new FileReader();
       reader.onload = (e) => {
         this.imagePreviews.push(e.target?.result as string);
       };
-      reader.readAsDataURL(file);
+      reader.readAsDataURL(compressed);
     }
   }
 
@@ -200,9 +258,17 @@ export class EditProductComponent implements OnInit {
   captureImage() {
     const video = this.videoElement.nativeElement;
     const canvas = this.canvasElement.nativeElement;
-    canvas.width = video.videoWidth;
-    canvas.height = video.videoHeight;
-    canvas.getContext('2d').drawImage(video, 0, 0);
+    const MAX_DIM = 800;
+    let w = video.videoWidth;
+    let h = video.videoHeight;
+    if (w > MAX_DIM || h > MAX_DIM) {
+      const ratio = MAX_DIM / Math.max(w, h);
+      w = Math.round(w * ratio);
+      h = Math.round(h * ratio);
+    }
+    canvas.width = w;
+    canvas.height = h;
+    canvas.getContext('2d').drawImage(video, 0, 0, canvas.width, canvas.height);
 
     canvas.toBlob((blob: Blob | null) => {
       if (blob) {
@@ -211,21 +277,25 @@ export class EditProductComponent implements OnInit {
         this.imagePreviews.push(canvas.toDataURL('image/jpeg'));
         this.stopCamera();
       }
-    }, 'image/jpeg', 0.8);
+    }, 'image/jpeg', 0.85);
   }
 
   getProductImageUrl(imagePath: string): string {
-    if (!imagePath) return 'assets/no-book.png';
+    if (!imagePath) return 'assets/image/book-placeholder.jpg';
     // If it's a full URL or blob
     if (imagePath.startsWith('http') || imagePath.startsWith('blob:') || imagePath.startsWith('data:')) {
       return imagePath;
     }
+    const base = environment.uploadsBaseUrl || '/uploads/books';
     // If it's a relative path from the backend
-    if (imagePath.includes('/')) {
-      return `${environment.uploadsBaseUrl}/books/${imagePath}`;
+    if (imagePath.startsWith('/uploads/')) {
+      return imagePath;
     }
-    // Legacy support: relative path from uploads/books/
-    return `${environment.uploadsBaseUrl}/books/${imagePath}${imagePath.includes('.') ? '' : '.webp'}`;
+    if (imagePath.includes('/')) {
+      return `${base}/${imagePath}`;
+    }
+    // Legacy support: relative path inside uploads/books/
+    return `${base}/${imagePath}${imagePath.includes('.') ? '' : '.webp'}`;
   }
 
   saveProduct() {
@@ -290,7 +360,7 @@ export class EditProductComponent implements OnInit {
         },
         error: (error) => {
           console.error('Error submitting update request:', error);
-          alert('حدث خطأ أثناء إرسال طلب التحديث');
+          alert(error.error?.message || 'حدث خطأ أثناء إرسال طلب التحديث');
           this.saving = false;
         }
       });

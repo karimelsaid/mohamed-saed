@@ -7,9 +7,7 @@ import { AppRoutingModule } from './app-routing.module';
 import { AppComponent } from './app.component';
 // Removed redundant category imports
 import { FontAwesomeModule, FaIconLibrary } from '@fortawesome/angular-fontawesome';
-import { fas, faBookOpen } from '@fortawesome/free-solid-svg-icons';
-import { fab, faAmazon } from '@fortawesome/free-brands-svg-icons';
-import { PrintComponent } from './print/print.component'
+import { registerFontAwesomeIcons } from './shared/fontawesome-icons';
 import { provideHttpClient, withInterceptorsFromDi, withFetch } from '@angular/common/http';
 import { FormsModule } from '@angular/forms';
 import { SharedModule } from './shared/shared.module';
@@ -26,10 +24,8 @@ import { AdminAuthInterceptor } from './interceptors/admin-auth.interceptor';
 import { AuthInterceptor } from './interceptors/auth.interceptor';
 import { ErrorInterceptor } from './interceptors/error.interceptor';
 import { UniversalInterceptor } from './interceptors/universal.interceptor';
-// Removed static imports for lazy loading
-import { AdminModule } from './admin/admin.module';
+// Removed static imports for lazy loading (AdminModule & MerchantDashboardComponent load via router)
 import { SearchResultsComponent } from './search-results/search-results.component';
-import { MerchantDashboardComponent } from './merchant/dashboard/dashboard.component';
 import { TutorialComponent } from './shared/tutorial/tutorial.component';
 import { ServiceWorkerModule } from '@angular/service-worker';
 import { VoiceCallComponent } from './features/community/voice-call/voice-call.component';
@@ -60,8 +56,6 @@ import { PaymentModalComponent } from './payment-modal/payment-modal.component';
     NavbarIconsModule,
     SearchBarModule,
     SearchResultsComponent,
-    AdminModule,
-    MerchantDashboardComponent,
     TutorialComponent,
     AccountModalComponent,
     VoiceCallComponent,
@@ -91,7 +85,6 @@ import { PaymentModalComponent } from './payment-modal/payment-modal.component';
 })
 export class AppModule {
   constructor(library: FaIconLibrary) {
-    library.addIconPacks(fas, fab);
-    library.addIcons(faBookOpen, faAmazon);
+    registerFontAwesomeIcons(library);
   }
 }

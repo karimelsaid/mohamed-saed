@@ -114,7 +114,7 @@ async function fetchUnifiedData() {
       return;
     }
     merchantMap.set(m._id.toString(), {
-      name: (m.merchantName || m.name || 'كنوز'),
+      name: (m.merchantName || m.name || 'كرماوي'),
       logo: m.logo,
       role: m.role,
       shippingMethod: m.merchantShippingMethod || 'knoozbook'
@@ -223,11 +223,11 @@ function unifyAndEnrichData(excelProducts, dbProducts, promoDoc, merchantMap, ra
         book.shippingMethod = mInfo.shippingMethod || book.shippingMethod;
       }
     }
-    if (!book.merchantName) book.merchantName = 'كنوز';
+    if (!book.merchantName) book.merchantName = 'كرماوي';
 
     // If product has a publisher, override merchantName with publisher name
     // so the product card/details link to the correct publisher page instead of "كنوز - المتجر الرئيسي"
-    const KENOUZ_MERCHANT_NAMES = ['كنوز', 'كنوز - المتجر الرئيسي', 'تاجر كنوز', 'kenouz'];
+    const KENOUZ_MERCHANT_NAMES = ['كرماوي', 'كرماوي - المتجر الرئيسي', 'تاجر كرماوي', 'karamawy', 'كنوز', 'كنوز - المتجر الرئيسي', 'تاجر كنوز', 'kenouz'];
     if (
       book.publisher &&
       typeof book.publisher === 'string' &&
@@ -279,13 +279,19 @@ async function getExcelData(req, res) {
 
 async function searchBooks(req, res) {
   try {
-    const { q, page = 1, limit = 20, category, minPrice, maxPrice, publisher, author, sortBy = 'relevance' } = req.query;
+    const { q, page = 1, limit = 20, category, minPrice, maxPrice, publisher, author, sortBy = 'relevance', seed } = req.query;
     const pageNumberRaw = parseInt(page, 10);
     const limitNumberRaw = parseInt(limit, 10);
     const pageNumber = Number.isFinite(pageNumberRaw) && pageNumberRaw > 0 ? pageNumberRaw : 1;
-    const limitNumber = Number.isFinite(limitNumberRaw) && limitNumberRaw > 0 ? limitNumberRaw : 20;
+    const limitNumber = Number.isFinite(limitNumberRaw) && limitNumberRaw > 0 ? Math.min(limitNumberRaw, 100) : 20;
 
     const allData = await fetchUnifiedData();
+    let siteMaxPrice = 0;
+    for (let i = 0; i < allData.length; i++) {
+      const p = Number(allData[i].product_price) || 0;
+      if (p > siteMaxPrice) siteMaxPrice = p;
+    }
+
     let filtered = allData;
 
     if (q && q.trim()) {
@@ -313,9 +319,13 @@ async function searchBooks(req, res) {
       filtered = Array.from(uniqueMap.values());
     }
 
-    if (category) {
+    if (category && category !== 'الكل') {
       const normCat = normalizeArabic(category);
-      filtered = filtered.filter(item => item.product_category && normalizeArabic(item.product_category).includes(normCat));
+      if (category === 'كتب') {
+        filtered = filtered.filter(item => !item.product_category || normalizeArabic(item.product_category).includes(normCat));
+      } else {
+        filtered = filtered.filter(item => item.product_category && normalizeArabic(item.product_category).includes(normCat));
+      }
     }
 
     if (author) {
@@ -328,22 +338,48 @@ async function searchBooks(req, res) {
       filtered = filtered.filter(item => item.publisher && normalizeArabic(item.publisher).includes(normPub));
     }
 
-    if (minPrice) filtered = filtered.filter(item => (item.product_price || 0) >= parseFloat(minPrice));
-    if (maxPrice) filtered = filtered.filter(item => (item.product_price || 0) <= parseFloat(maxPrice));
+    if (minPrice !== undefined && minPrice !== '') {
+      const minNum = parseFloat(minPrice);
+      if (Number.isFinite(minNum)) {
+        filtered = filtered.filter(item => (Number(item.product_price) || 0) >= minNum);
+      }
+    }
+    if (maxPrice !== undefined && maxPrice !== '') {
+      const maxNum = parseFloat(maxPrice);
+      if (Number.isFinite(maxNum)) {
+        filtered = filtered.filter(item => (Number(item.product_price) || 0) <= maxNum);
+      }
+    }
 
-    if (sortBy === 'priceAsc') filtered.sort((a, b) => (a.product_price || 0) - (b.product_price || 0));
-    else if (sortBy === 'priceDesc') filtered.sort((a, b) => (b.product_price || 0) - (a.product_price || 0));
-    else if (sortBy === 'newest') {
-      filtered.sort((a, b) => {
+    if (sortBy === 'priceAsc' || sortBy === 'price_asc') {
+      filtered = [...filtered].sort((a, b) => (Number(a.product_price) || 0) - (Number(b.product_price) || 0));
+    } else if (sortBy === 'priceDesc' || sortBy === 'price_desc') {
+      filtered = [...filtered].sort((a, b) => (Number(b.product_price) || 0) - (Number(a.product_price) || 0));
+    } else if (sortBy === 'newest') {
+      filtered = [...filtered].sort((a, b) => {
         const dateA = new Date(a.createdAt || a.lastStockUpdate || 0).getTime();
         const dateB = new Date(b.createdAt || b.lastStockUpdate || 0).getTime();
         return dateB - dateA;
       });
+    } else if (sortBy === 'random') {
+      // Deterministic hash sort per seed so pagination stays consistent without duplicates
+      const seedVal = parseInt(seed, 10) || Math.floor(Date.now() / (10 * 60 * 1000));
+      const hashId = (idStr) => {
+        let h = seedVal >>> 0;
+        const s = String(idStr || '');
+        for (let i = 0; i < s.length; i++) {
+          h = Math.imul(h ^ s.charCodeAt(i), 2654435761) >>> 0;
+        }
+        return h;
+      };
+      filtered = [...filtered].sort((a, b) => hashId(a.products_id || a._id) - hashId(b.products_id || b._id));
     }
 
-    // 7. Pagination & Metadata
+    // Pagination & Metadata
     const totalCount = filtered.length;
-    const startIndex = (pageNumber - 1) * limitNumber;
+    const totalPages = Math.max(1, Math.ceil(totalCount / limitNumber));
+    const safePage = Math.min(pageNumber, totalPages);
+    const startIndex = (safePage - 1) * limitNumber;
     const paginatedItems = filtered.slice(startIndex, startIndex + limitNumber);
 
     // Get unique categories from the filtered set (before pagination)
@@ -352,8 +388,9 @@ async function searchBooks(req, res) {
     res.json({
       success: true,
       totalCount,
-      page: pageNumber,
-      totalPages: Math.max(1, Math.ceil(totalCount / limitNumber)),
+      siteMaxPrice,
+      page: safePage,
+      totalPages,
       items: paginatedItems,
       availableCategories
     });

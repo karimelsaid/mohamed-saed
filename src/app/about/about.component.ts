@@ -12,13 +12,13 @@ import { RouterModule } from '@angular/router';
         <section class="bg-white p-6 rounded-xl shadow-sm border border-emerald-100">
           <h2 class="text-xl font-semibold mb-3 text-emerald-700">من نحن</h2>
           <p>
-            knoozbook هي منصة إلكترونية متخصصة في توفير مجموعة واسعة من الكتب المتنوعة التي تلبي اهتمامات المستخدمين المختلفة.
+            karamawy هي منصة إلكترونية متخصصة في توفير مجموعة واسعة من الكتب المتنوعة التي تلبي اهتمامات المستخدمين المختلفة.
           </p>
           <p class="mt-3">
             تتميز المكتبة بسهولة البحث والتصفح، وتوفير تجربة مستخدم مريحة وآمنة، مع إمكانية شراء الكتب بسهولة وبأسعار تنافسية.
           </p>
           <p class="mt-3">
-            تهدف knoozbook إلى إثراء المعرفة وتسهيل الوصول إلى المصادر التعليمية والثقافية لجميع المستخدمين.
+            تهدف karamawy إلى إثراء المعرفة وتسهيل الوصول إلى المصادر التعليمية والثقافية لجميع المستخدمين.
           </p>
           <p class="mt-3">
             يمكن للمستخدمين الاستفادة من المكتبة من خلال البحث عن الكتب، قراءة المراجعات، وإجراء عمليات الشراء بكل سهولة وأمان.
@@ -28,13 +28,13 @@ import { RouterModule } from '@angular/router';
         <section class="bg-white p-6 rounded-xl shadow-sm border border-blue-100">
           <h2 class="text-xl font-semibold mb-3 text-blue-700">خدمات التجار وتكامل أمازون</h2>
           <p>
-            بالإضافة إلى كونها مكتبة إلكترونية، تقدم knoozbook <strong>خدمات تكامل متقدمة لبائعي أمازون</strong> من خلال منصة Amazon Selling Partner API (SP-API).
+            بالإضافة إلى كونها مكتبة إلكترونية، تقدم karamawy <strong>خدمات تكامل متقدمة لبائعي أمازون</strong> من خلال منصة Amazon Selling Partner API (SP-API).
           </p>
           <p class="mt-3">
-            نتيح للتجار المسجلين على منصتنا ربط حساباتهم على Amazon Seller Central بمتجرهم على knoozbook، مما يوفر لهم:
+            نتيح للتجار المسجلين على منصتنا ربط حساباتهم على Amazon Seller Central بمتجرهم على karamawy، مما يوفر لهم:
           </p>
           <ul class="list-disc list-inside mt-3 space-y-2 text-gray-600">
-            <li><strong>مزامنة المنتجات:</strong> نقل المنتجات بين knoozbook وأمازون في الاتجاهين تلقائياً</li>
+            <li><strong>مزامنة المنتجات:</strong> نقل المنتجات بين karamawy وأمازون في الاتجاهين تلقائياً</li>
             <li><strong>إدارة المخزون:</strong> تزامن المخزون في الوقت الفعلي لتجنب مشاكل نفاد المخزون</li>
             <li><strong>إدارة الطلبات:</strong> متابعة وإدارة طلبات أمازون من لوحة تحكم واحدة</li>
             <li><strong>تحديث الأسعار والبيانات:</strong> تحديث الأسعار والأوصاف عبر جميع قنوات البيع</li>
@@ -56,7 +56,7 @@ import { RouterModule } from '@angular/router';
             إذا كان لديك أي استفسار أو اقتراح، يمكنك التواصل معنا عبر:
           </p>
           <ul class="mt-3 space-y-2 text-gray-600">
-            <li>📧 البريد الإلكتروني: <a href="mailto:support@knoozbook.com" class="text-emerald-600 underline font-semibold">support&#64;knoozbook.com</a></li>
+            <li>📧 البريد الإلكتروني: <a href="mailto:support@karamawy.com" class="text-emerald-600 underline font-semibold">support&#64;karamawy.com</a></li>
             <li>📞 الهاتف: <span dir="ltr">+20 109 461 2729</span></li>
           </ul>
         </section>

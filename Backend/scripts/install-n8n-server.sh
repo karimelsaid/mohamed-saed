@@ -2,14 +2,14 @@
 
 # ============================================
 # n8n Auto-Installation Script for Ubuntu
-# Target Server: 162.35.163.242
-# Domain: n8n.knoozbook.com
+# Target Server: 192.64.80.27
+# Domain: n8n.karamawy.com
 # ============================================
 
 set -e
 
 echo "🚀 Starting n8n Installation Process..."
-echo "📍 Target: n8n.knoozbook.com (162.35.163.242)"
+echo "📍 Target: n8n.karamawy.com (192.64.80.27)"
 echo ""
 
 # Colors for output
@@ -19,7 +19,7 @@ YELLOW='\033[1;33m'
 NC='\033[0m' # No Color
 
 # Configuration
-DOMAIN="n8n.knoozbook.com"
+DOMAIN="n8n.karamawy.com"
 N8N_PORT=5678
 N8N_USER="n8n"
 N8N_PASSWORD=$(openssl rand -base64 16)
@@ -54,7 +54,7 @@ echo "🔧 Step 7: Setting up SSL with Let's Encrypt..."
 echo "⚠️  Make sure you have pointed $DOMAIN to this server IP"
 read -p "Press Enter to continue with SSL setup..."
 
-certbot --nginx -d $DOMAIN --non-interactive --agree-tos --email admin@knoozbook.com
+certbot --nginx -d $DOMAIN --non-interactive --agree-tos --email admin@karamawy.com
 
 echo "🔧 Step 8: Configuring Nginx..."
 cat > /etc/nginx/sites-available/$DOMAIN <<EOF

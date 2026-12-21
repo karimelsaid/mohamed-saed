@@ -292,7 +292,7 @@ export class PrizeRevealComponent {
 
         const base = environment.apiBaseUrl.includes('localhost')
             ? 'http://localhost:3000'
-            : 'https://knoozbook.com/Backend';
+            : 'https://karamawy.com/Backend';
 
         return `${base}/uploads/${imagePath}`;
     }

@@ -23,7 +23,7 @@ class AutomationService {
                 price: product.product_price,
                 image: product.image_path || product.product_image,
                 description: product.product_description,
-                link: `https://knoozbook.com/product/${product.products_id}`
+                link: `https://karamawy.com/product/${product.products_id}`
             };
 
             const response = await axios.post(settings.n8nWebhookUrls.autoPost, payload);

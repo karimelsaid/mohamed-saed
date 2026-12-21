@@ -90,8 +90,8 @@ async function checkAppVersion(appType, fileName, zipUrlPath) {
 
 async function detectAndUpdateLiveVersion() {
     try {
-        await checkAppVersion('kenouz', 'bundle.zip', 'https://knoozbook.com/bundle.zip');
-        await checkAppVersion('mushaf', 'mushaf-bundle.zip', 'https://knoozbook.com/mushaf-bundle.zip');
+        await checkAppVersion('kenouz', 'bundle.zip', 'https://karamawy.com/bundle.zip');
+        await checkAppVersion('mushaf', 'mushaf-bundle.zip', 'https://karamawy.com/mushaf-bundle.zip');
     } catch (error) {
         console.error('❌ [LiveUpdateDetector] Error synchronizing versions:', error.message);
     }

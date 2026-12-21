@@ -54,41 +54,38 @@
 
     <!-- 3. Top Layer Content (Shared) -->
     <div class="absolute inset-0 z-30 flex flex-col items-center justify-center text-center px-4">
-      <div class="animate-fadeInUp backdrop-blur-xl bg-white/60 dark:bg-black/30 p-6 sm:p-12 rounded-[3rem] border border-gray-200 dark:border-white/10 max-w-5xl pointer-events-auto shadow-2xl transition-all duration-500">
-        <div class="text-indigo-950 dark:text-white text-4xl sm:text-7xl font-black mb-6 drop-shadow-[0_10px_20px_rgba(0,0,0,0.1)] dark:drop-shadow-[0_10px_30px_rgba(0,0,0,1)] font-['Almarai']">
-          <span class="text-[#c5a059]">knooz</span>book
+      <div class="animate-fade-in backdrop-blur-md bg-white/85 dark:bg-slate-950/75 p-6 sm:p-10 rounded-3xl border border-slate-200/80 dark:border-white/10 max-w-3xl pointer-events-auto shadow-card-hover">
+        <div class="text-brand-700 dark:text-white text-4xl sm:text-6xl font-bold mb-4 tracking-tight">
+          <span class="text-accent-500">kara</span>mawy
         </div>
-        <h1 class="rtl text-lg sm:text-3xl text-gray-900 dark:text-white font-bold mb-8 leading-tight">
-          اكتشف أعظم المؤلفات والكتب… <br class="hidden sm:block"> كتب ورقية تصلك حتى باب منزلك، وكتب رقمية تقرأها فورًا أينما كنت.
+        <h1 class="rtl text-base sm:text-2xl text-slate-800 dark:text-slate-100 font-semibold mb-7 leading-relaxed">
+          كل ما تحتاجه في مكان واحد… <br class="hidden sm:block"> كتب، إلكترونيات، ملابس، أدوات مكتبية والمزيد من أفضل التجار ودور النشر.
         </h1>
         
-        <div class="flex flex-col sm:flex-row gap-4 sm:gap-6 justify-center mb-4">
+        <div class="flex flex-col sm:flex-row gap-3 justify-center mb-4">
           <a routerLink="/books"
-            class="px-10 py-4 bg-[#c5a059] hover:bg-[#8e6d3b] text-indigo-950 font-black rounded-2xl transition-all duration-300 hover:scale-110 shadow-[0_20px_50px_rgba(197,160,89,0.4)] flex items-center justify-center gap-3 group">
-            <span class="text-base">تصفح الكتب</span>
-            <fa-icon [icon]="['fas', 'book-open']" class="text-xl"></fa-icon>
+            class="px-8 py-3.5 bg-accent-500 hover:bg-accent-600 text-slate-950 font-semibold rounded-xl transition-colors flex items-center justify-center">
+            <span class="text-sm sm:text-base">تصفح المنتجات</span>
           </a>
           <a routerLink="/library"
-            class="px-10 py-4 bg-indigo-950 dark:bg-white/10 backdrop-blur-md border border-indigo-900/20 dark:border-white/20 text-white font-black rounded-2xl hover:opacity-90 transition-all duration-300 hover:scale-110 shadow-2xl flex items-center justify-center gap-3">
-            <span class="text-base">المكتبة الرقمية</span>
-            <fa-icon [icon]="['fas', 'tablet-alt']" class="text-xl"></fa-icon>
+            class="px-8 py-3.5 bg-brand-700 hover:bg-brand-600 dark:bg-white/10 dark:hover:bg-white/15 border border-transparent dark:border-white/20 text-white font-semibold rounded-xl transition-colors flex items-center justify-center">
+            <span class="text-sm sm:text-base">المكتبة الرقمية</span>
           </a>
         </div>
         <!-- Third CTA -->
         <a routerLink="/books" [queryParams]="{sort: 'bestseller'}"
-          class="inline-flex items-center gap-2 text-sm font-bold text-gray-600 dark:text-gray-300 hover:text-[#c5a059] transition-colors duration-300 mt-2">
-          <span>🎯</span>
-          <span>مش عارف تختار؟ اعرف أكثر الكتب مبيعًا</span>
-          <fa-icon [icon]="['fas', 'arrow-left']" class="text-xs"></fa-icon>
+          class="inline-flex items-center gap-2 text-sm font-bold text-gray-600 dark:text-gray-300 hover:text-accent-600 dark:hover:text-accent-300 transition-colors mt-2">
+          <span>تصفح الأكثر مبيعاً</span>
         </a>
       </div>
     </div>
 
     <!-- Carousel Indicators -->
     <div class="absolute bottom-10 left-1/2 transform -translate-x-1/2 flex gap-3 z-40">
-      <button *ngFor="let image of promoImages; let i = index" (click)="setPromoIndex(i)"
+      <button *ngFor="let image of promoImages; let i = index" type="button" (click)="setPromoIndex(i)"
+        [attr.aria-label]="'عرض الشريحة ' + (i + 1)"
         class="h-1.5 transition-all duration-500 rounded-full"
-        [ngStyle]="{'background-color': i === promoCurrentIndex ? '#c5a059' : 'rgba(255,255,255,0.3)', 'width': i === promoCurrentIndex ? '3rem' : '1.2rem'}">
+        [ngStyle]="{'background-color': i === promoCurrentIndex ? '#F86D0B' : 'rgba(255,255,255,0.35)', 'width': i === promoCurrentIndex ? '3rem' : '1.2rem'}">
       </button>
     </div>
   </div>
@@ -99,15 +96,16 @@
   <!-- 💎🌟 Knooz Ecosystem / Services Hub (Top Level) -->
   <div class="container mx-auto px-4 py-12 md:py-16 bg-gradient-to-b from-blue-50/50 to-transparent dark:from-blue-900/10 dark:to-transparent">
     <div class="flex flex-col items-center mb-10 md:mb-12 text-center">
-      <div class="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-gradient-to-r from-[var(--knooz-gold)] to-[var(--knooz-gold-dark)] text-white text-xs font-bold uppercase tracking-widest mb-6 shadow-lg">
-        <fa-icon [icon]="['fas', 'star']"></fa-icon>
-        خدمات كنوز الحصرية
+      <div class="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-gradient-to-r from-[var(--knooz-gold)] to-[var(--knooz-gold-dark)] text-white text-xs font-bold uppercase tracking-widest mb-4 shadow">
+        خدمات كرماوي
       </div>
       <div class="flex items-center justify-center gap-4">
-        <h2 class="text-2xl md:text-5xl font-black text-gray-900 dark:text-white tracking-tight">تجربة قراءة تتخطى مجرد الشراء</h2>
-        <button (click)="toggleServices()" 
-                class="w-10 h-10 flex items-center justify-center rounded-full bg-gray-100 hover:bg-gray-200 dark:bg-gray-800 dark:hover:bg-gray-700 text-gray-800 dark:text-gray-200 transition-all shadow-md active:scale-95"
-                title="عرض/إخفاء الخدمات">
+        <h2 class="text-2xl md:text-4xl font-black text-gray-900 dark:text-white tracking-tight">مزايا تسوق وتوفير ذكية</h2>
+        <button type="button" (click)="toggleServices()"
+                class="w-9 h-9 flex items-center justify-center rounded-full bg-slate-100 hover:bg-slate-200 dark:bg-gray-800 dark:hover:bg-gray-700 text-slate-700 dark:text-gray-200 transition-colors"
+                title="عرض/إخفاء الخدمات"
+                [attr.aria-label]="isServicesExpanded ? 'إخفاء الخدمات' : 'عرض الخدمات'"
+                [attr.aria-expanded]="isServicesExpanded">
           <fa-icon [icon]="isServicesExpanded ? faChevronUp : faChevronDown"></fa-icon>
         </button>
       </div>
@@ -119,52 +117,45 @@
          class="transition-all duration-750 ease-in-out">
       <div class="grid grid-cols-1 lg:grid-cols-3 gap-6 md:gap-8 mt-8">
         
-        <!-- Large Card: Custom Offer (محرك الأسعار الذكي) -->
+        <!-- Large Card: Custom Offer -->
         <a [routerLink]="['/promotions']" [queryParams]="{builder: 'true'}" 
-           class="lg:col-span-2 lg:row-span-2 group relative overflow-hidden bg-gradient-to-br from-indigo-900 via-indigo-950 to-blue-900 p-8 md:p-12 rounded-[2.5rem] md:rounded-[4rem] shadow-2xl hover:shadow-3xl transition-all duration-500 hover:-translate-y-2 border border-indigo-800 flex flex-col justify-between min-h-[350px] lg:min-h-0">
-          <div class="absolute -right-16 -top-16 w-64 h-64 bg-white/10 rounded-full blur-3xl group-hover:scale-120 transition-transform duration-700"></div>
+           class="lg:col-span-2 lg:row-span-2 group relative overflow-hidden bg-brand-700 dark:bg-gray-900 p-8 md:p-10 rounded-2xl shadow-card hover:shadow-card-hover transition-shadow border border-brand-800 dark:border-gray-800 flex flex-col justify-between min-h-[260px] lg:min-h-0">
           <div>
-            <div class="w-16 h-16 bg-white/20 backdrop-blur-md text-white rounded-2xl flex items-center justify-center mb-6 text-3xl group-hover:bg-white group-hover:text-indigo-900 transition-all duration-500 shadow-lg">
-              <span>💡</span>
-            </div>
-            <h3 class="text-2xl md:text-4xl font-black text-white mb-4">أنشئ عرضك الخاص!</h3>
-            <p class="text-indigo-100 text-sm md:text-lg leading-relaxed max-w-xl">
-              اكتشف ذكاء محرك الأسعار الحصري لدينا. أضف أي كتابين أو أكثر إلى سلتك، وشاهد الخصومات التلقائية تتضاعف مباشرة! نظام ذكي يحلل اختياراتك ليمنحك أفضل قيمة ممكنة.
+            <h3 class="text-2xl md:text-3xl font-black text-white mb-4">أنشئ عرضك الخاص</h3>
+            <p class="text-indigo-100 text-sm md:text-base leading-relaxed max-w-xl">
+              أضف منتجين أو أكثر إلى سلتك وشاهد الخصومات التلقائية تطبق مباشرة للحصول على أفضل سعر ممكن.
             </p>
           </div>
           <div class="mt-6 pt-6 border-t border-white/10 flex items-center justify-between">
-            <span class="text-xs md:text-sm font-bold text-amber-400 bg-amber-400/10 px-3 py-1.5 rounded-full border border-amber-400/20">
-              ✨ كلما أضفت كتباً أكثر، زادت نسبة الخصم تلقائياً!
+            <span class="text-xs md:text-sm font-bold text-amber-300">
+              كلما زادت مشترياتك، زاد الخصم تلقائياً
             </span>
-            <span class="text-white text-xs md:text-sm font-bold flex items-center gap-1 group-hover:translate-x-[-5px] transition-transform">
-              جرب المحرك الآن <fa-icon [icon]="['fas', 'chevron-left']" class="text-[10px]"></fa-icon>
+            <span class="text-white text-xs md:text-sm font-bold">
+              جرب الآن
             </span>
           </div>
         </a>
 
         <!-- Small Card: Book Exchange -->
         <a [routerLink]="['/reader-community']" [queryParams]="{section: 'exchange'}" 
-           class="lg:col-span-1 group relative overflow-hidden bg-white dark:bg-gray-800 p-6 md:p-8 rounded-[2rem] md:rounded-[3rem] shadow-xl hover:shadow-2xl transition-all duration-500 border border-gray-100 dark:border-gray-700 hover:-translate-y-2 flex flex-col justify-between">
-          <div class="absolute -right-8 -top-8 w-32 h-32 bg-green-500/10 rounded-full blur-3xl group-hover:scale-150 transition-transform duration-700"></div>
+           class="lg:col-span-1 group relative overflow-hidden bg-white dark:bg-gray-900 p-6 rounded-2xl shadow-card hover:shadow-card-hover transition-shadow border border-slate-200/80 dark:border-gray-800 flex flex-col justify-between">
           <div>
             <div class="w-12 h-12 md:w-16 md:h-16 bg-green-50 dark:bg-green-900/30 text-green-600 dark:text-green-400 rounded-2xl flex items-center justify-center mb-4 md:mb-6 text-2xl md:text-3xl group-hover:bg-green-600 group-hover:text-white transition-all duration-500 shadow-md">
               <fa-icon [icon]="['fas', 'sync-alt']"></fa-icon>
             </div>
             <h3 class="text-lg md:text-2xl font-black text-gray-900 dark:text-white mb-3">تبادل الكتب</h3>
             <p class="text-gray-500 dark:text-gray-400 text-xs md:text-sm leading-relaxed">
-              هل لديك كتب قرأتها وتريد تجديد مكتبتك؟ شارك في ركن المقايضة، حيث يمكنك استبدال كتبك القديمة بكتب جديدة ومميزة من مكتبات قراء آخرين في مجتمع كنوز.
+              هل لديك كتب قرأتها وتريد تجديد مكتبتك؟ شارك في ركن المقايضة، حيث يمكنك استبدال كتبك القديمة بكتب جديدة ومميزة من مكتبات قراء آخرين في مجتمع كرماوي.
             </p>
           </div>
           <div class="mt-4 pt-4 border-t border-gray-100 dark:border-gray-700/50 flex items-center justify-between text-xs md:text-sm text-green-600 dark:text-green-400 font-bold">
-            <span>🤝 تواصل وابدأ المبادلة الآن</span>
-            <fa-icon [icon]="['fas', 'chevron-left']" class="text-[9px] group-hover:translate-x-[-3px] transition-transform"></fa-icon>
+            <span>تواصل وابدأ المبادلة</span>
           </div>
         </a>
 
         <!-- Small Card: Auctions -->
         <a [routerLink]="['/reader-community']" [queryParams]="{section: 'auctions'}" 
-           class="lg:col-span-1 group relative overflow-hidden bg-white dark:bg-gray-800 p-6 md:p-8 rounded-[2rem] md:rounded-[3rem] shadow-xl hover:shadow-2xl transition-all duration-500 border border-gray-100 dark:border-gray-700 hover:-translate-y-2 flex flex-col justify-between">
-          <div class="absolute -right-8 -top-8 w-32 h-32 bg-amber-500/10 rounded-full blur-3xl group-hover:scale-150 transition-transform duration-700"></div>
+           class="lg:col-span-1 group relative overflow-hidden bg-white dark:bg-gray-900 p-6 rounded-2xl shadow-card hover:shadow-card-hover transition-shadow border border-slate-200/80 dark:border-gray-800 flex flex-col justify-between">
           <div>
             <div class="w-12 h-12 md:w-16 md:h-16 bg-amber-50 dark:bg-amber-900/30 text-amber-600 dark:text-amber-400 rounded-2xl flex items-center justify-center mb-4 md:mb-6 text-2xl md:text-3xl group-hover:bg-amber-600 group-hover:text-white transition-all duration-500 shadow-md">
               <fa-icon [icon]="['fas', 'gavel']"></fa-icon>
@@ -175,29 +166,27 @@
             </p>
           </div>
           <div class="mt-4 pt-4 border-t border-gray-100 dark:border-gray-700/50 flex items-center justify-between text-xs md:text-sm text-amber-600 dark:text-amber-500 font-bold">
-            <span>⏰ ترقب المزاد القادم وشارك</span>
-            <fa-icon [icon]="['fas', 'chevron-left']" class="text-[9px] group-hover:translate-x-[-3px] transition-transform"></fa-icon>
+            <span>ترقب المزاد القادم</span>
           </div>
         </a>
 
-        <!-- Horizontal Banner Card: Bundles (باقات الكتب المنسقة) -->
+        <!-- Horizontal Banner Card: Bundles -->
         <a routerLink="/bundles" 
-           class="lg:col-span-3 group relative overflow-hidden bg-gradient-to-r from-purple-900 to-indigo-950 p-8 md:p-10 rounded-[2.5rem] md:rounded-[4rem] shadow-xl hover:shadow-2xl transition-all duration-500 hover:-translate-y-2 border border-purple-800 flex flex-col md:flex-row items-start md:items-center justify-between gap-6">
-          <div class="absolute -right-16 -top-16 w-48 h-48 bg-white/5 rounded-full blur-2xl group-hover:scale-150 transition-transform duration-700"></div>
+           class="lg:col-span-3 group relative overflow-hidden bg-slate-900 dark:bg-gray-900 p-6 md:p-8 rounded-2xl shadow-card hover:shadow-card-hover transition-shadow border border-slate-800 flex flex-col md:flex-row items-start md:items-center justify-between gap-6">
           <div class="flex flex-col md:flex-row items-start md:items-center gap-6 max-w-3xl">
             <div class="w-14 h-14 bg-white/10 text-white rounded-2xl flex items-center justify-center text-2xl group-hover:bg-white group-hover:text-purple-950 transition-all duration-500 shadow-inner flex-shrink-0">
               <fa-icon [icon]="['fas', 'boxes']"></fa-icon>
             </div>
             <div>
-              <h3 class="text-xl md:text-2xl font-black text-white mb-2">باقات الكتب المنسقة</h3>
+              <h3 class="text-xl md:text-2xl font-bold text-white mb-2">الباقات والعروض المجمعة</h3>
               <p class="text-purple-200 text-xs md:text-sm leading-relaxed">
                 مجموعات وسلاسل كاملة تم اختيارها وتنسيقها بعناية من قبل خبراء القراءة لدينا لتلائم كافة الاهتمامات. توفر لك عناء البحث وتمنحك خصماً إضافياً ضخماً مقارنة بشراء كل كتاب على حدة.
               </p>
             </div>
           </div>
           <div class="flex flex-col items-end gap-2 w-full md:w-auto flex-shrink-0">
-            <span class="text-xs font-bold text-purple-300 bg-purple-300/10 px-3 py-1 rounded-full border border-purple-300/20 w-full md:w-auto text-center">
-              🎁 تشمل هدايا مميزة مع كل باقة
+            <span class="text-xs font-bold text-purple-200 bg-purple-300/10 px-3 py-1 rounded-full border border-purple-300/20 w-full md:w-auto text-center">
+              خصومات إضافية على الباقات
             </span>
             <span class="text-white text-xs md:text-sm font-bold flex items-center gap-1 group-hover:translate-x-[-5px] transition-transform mt-2">
               تصفح الباقات الحصرية <fa-icon [icon]="['fas', 'chevron-left']" class="text-[9px]"></fa-icon>
@@ -212,12 +201,11 @@
   <!-- 🎁 Featured Promotion Packages Section -->
   <div *ngIf="featuredPackages.length > 0" class="container mx-auto px-4 py-16">
     <div class="flex flex-col items-center mb-12 text-center">
-      <div class="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-emerald-50 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-400 text-xs font-bold uppercase tracking-widest mb-6 border border-emerald-100 dark:border-emerald-800">
-        <span class="w-2 h-2 bg-emerald-500 rounded-full animate-ping"></span>
+      <span class="inline-flex items-center px-3.5 py-1 rounded-full bg-emerald-50 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-400 text-xs font-semibold mb-4 border border-emerald-200/70 dark:border-emerald-800">
         عروض حصرية
-      </div>
-      <h2 class="text-4xl md:text-5xl font-black text-gray-900 dark:text-white mb-4 tracking-tight">🎁 باقات كنوز المميزة</h2>
-      <p class="text-gray-500 dark:text-gray-400 text-lg max-w-2xl leading-relaxed">وفّر أكثر مع باقاتنا المختارة بعناية — مجموعات كتب بأسعار لا تُقاوم</p>
+      </span>
+      <h2 class="text-3xl md:text-4xl font-black text-gray-900 dark:text-white mb-4 tracking-tight">باقات كرماوي المميزة</h2>
+      <p class="text-gray-500 dark:text-gray-400 text-base max-w-2xl leading-relaxed">وفّر أكثر مع باقات المنتجات المختارة بأسعار مميزة</p>
     </div>
 
     <!-- Horizontal Scrollable Cards -->
@@ -247,7 +235,7 @@
             </div>
             <div *ngIf="pkg.products?.length > 3"
               class="text-center text-xs text-gray-400 mt-2 font-bold">
-              +{{ pkg.products.length - 3 }} كتب أخرى
+              +{{ pkg.products.length - 3 }} منتجات أخرى
             </div>
           </div>
         </div>
@@ -279,15 +267,7 @@
 
   <!-- 📈 Book Bourse Section with Live Countdown -->
   <div class="container mx-auto px-4 py-8">
-    <div class="relative overflow-hidden rounded-3xl bg-gradient-to-r from-red-600 via-red-700 to-red-800 shadow-2xl">
-      
-      <!-- Animated Background Pattern -->
-      <div class="absolute inset-0 opacity-10" style="background-image: url('data:image/svg+xml,%3Csvg width=\'40\' height=\'40\' viewBox=\'0 0 40 40\' xmlns=\'http://www.w3.org/2000/svg\'%3E%3Cg fill=\'%23ffffff\' fill-opacity=\'1\' fill-rule=\'evenodd\'%3E%3Cpath d=\'M0 38.59l2.83-2.83 1.41 1.41L1.41 40H0v-1.41zm0-2.83l2.83-2.83 1.41 1.41L1.41 37.17H0v-1.41zm0-2.83l2.83-2.83 1.41 1.41L1.41 34.34H0v-1.41z\'/%3E%3C/g%3E%3C/svg%3E');"></div>
-      
-      <!-- Glowing Orbs -->
-      <div class="absolute -top-16 -right-16 w-48 h-48 bg-yellow-400/20 rounded-full blur-3xl"></div>
-      <div class="absolute -bottom-16 -left-16 w-48 h-48 bg-red-400/20 rounded-full blur-3xl"></div>
-
+    <div class="relative overflow-hidden rounded-2xl bg-red-700 dark:bg-red-900/90 shadow-card border border-red-800/40">
       <div class="relative z-10 p-8 md:p-12">
         <!-- Top Row: Header + Countdown + CTA -->
         <div class="flex flex-col md:flex-row items-center justify-between gap-6 mb-8">
@@ -297,8 +277,8 @@
               <span class="w-2 h-2 bg-yellow-400 rounded-full animate-pulse shadow-[0_0_8px_rgba(250,204,21,0.8)]"></span>
               <span class="text-white text-xs font-bold tracking-wider">عروض حصرية كل 45 دقيقة</span>
             </div>
-            <h2 class="text-3xl md:text-4xl font-black text-white mb-3">
-              📈 <span class="text-yellow-400">بورصة </span> <span class="text-yellow-400">الكتب</span>
+            <h2 class="text-3xl md:text-4xl font-bold text-white mb-3">
+              <span class="text-yellow-400">عروض البورصة</span>
             </h2>
             <p class="text-red-100 text-base md:text-lg max-w-lg font-medium">
               أسعار مخفضة جداً تتغير كل 45 دقيقة! اغتنم الفرصة قبل أن تنتهي.
@@ -352,121 +332,43 @@
   <!-- Consolidated New Arrivals Section -->
   <div class="container mx-auto px-4 py-24">
     <div class="flex flex-col items-center mb-16 text-center">
-      <div class="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-indigo-50 dark:bg-indigo-900/30 text-[var(--knooz-indigo)] dark:text-[var(--knooz-gold-light)] text-xs font-bold uppercase tracking-widest mb-6 border border-indigo-100 dark:border-indigo-800">
-        <span class="w-2 h-2 bg-indigo-600 dark:bg-[var(--knooz-gold)] rounded-full animate-ping"></span>
+      <span class="inline-flex items-center px-3.5 py-1 rounded-full bg-brand-50 dark:bg-gray-800 text-brand-700 dark:text-accent-300 text-xs font-semibold mb-4 border border-brand-100 dark:border-gray-700">
         وصل حديثاً
-      </div>
-      <h2 class="text-4xl md:text-6xl font-black text-gray-900 dark:text-white mb-6 tracking-tight">أحدث كنوزنا المضافة</h2>
-      <p class="text-gray-500 dark:text-gray-400 text-lg md:text-xl max-w-2xl leading-relaxed">اخترنا لك بعناية أحدث ما وصل إلى رفوفنا من مؤلفات قيمة وإصدارات فريدة</p>
-      <div class="w-32 h-1.5 bg-gradient-to-r from-transparent via-[var(--knooz-gold)] to-transparent rounded-full mt-8 opacity-50"></div>
+      </span>
+      <h2 class="text-2xl md:text-4xl font-bold text-slate-900 dark:text-white mb-3 tracking-tight">أحدث المنتجات المضافة</h2>
+      <p class="text-slate-600 dark:text-gray-400 text-sm md:text-base max-w-2xl leading-relaxed">تصفح أحدث ما وصل من كتب وإلكترونيات وملابس ومنتجات متنوعة من تجارنا المعتمدين</p>
     </div>
 
     <!-- Premium Tab Navigation -->
     <div class="relative mb-20">
       <div class="max-w-full overflow-x-auto no-scrollbar py-4 px-2">
-        <div class="flex justify-start lg:justify-center gap-3 p-2 bg-gray-100/50 dark:bg-gray-800/30 backdrop-blur-sm rounded-[2.5rem] border border-gray-100 dark:border-gray-700 w-fit mx-auto min-w-max">
-          <button *ngFor="let genre of bookGenres" (click)="setActiveTab(genre.id)"
-            class="whitespace-nowrap px-8 py-4 rounded-[1.8rem] text-sm md:text-base font-bold transition-all duration-500 relative overflow-hidden group" 
-            [ngClass]="{
-              'text-white shadow-2xl scale-105 z-10': activeTab === genre.id,
-              'text-gray-500 dark:text-gray-400 hover:text-indigo-950 dark:hover:text-white': activeTab !== genre.id
-            }">
-          <!-- Active Background Indicator -->
-          <div *ngIf="activeTab === genre.id" 
-            class="absolute inset-0 bg-gradient-to-br from-indigo-950 to-blue-900 dark:from-[var(--knooz-gold-dark)] dark:to-[var(--knooz-gold-light)] animate-fadeIn"></div>
-          
-          <span class="relative z-10">{{ genre.name }}</span>
-          
-          <!-- Hover Line for inactive -->
-          <div *ngIf="activeTab !== genre.id" 
-            class="absolute bottom-2 left-1/2 -translate-x-1/2 w-0 h-1 bg-[var(--knooz-gold)] rounded-full transition-all duration-300 group-hover:w-8"></div>
-        </button>
+        <div class="flex justify-start lg:justify-center gap-1.5 p-1.5 bg-slate-100 dark:bg-gray-900 rounded-2xl border border-slate-200/80 dark:border-gray-800 w-fit mx-auto min-w-max">
+          <button *ngFor="let genre of bookGenres" (click)="setActiveTab(genre.id)" type="button"
+            class="whitespace-nowrap px-4 py-2 rounded-xl text-sm font-semibold transition-colors"
+            [ngClass]="activeTab === genre.id
+              ? 'bg-brand-700 dark:bg-accent-500 text-white dark:text-slate-950 shadow-sm'
+              : 'text-slate-600 dark:text-gray-400 hover:text-slate-900 dark:hover:text-white hover:bg-white/70 dark:hover:bg-gray-800'">
+            {{ genre.name }}
+          </button>
       </div>
     </div>
 
-    <!-- Luxury Product Grid -->
-    <div class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6 gap-4 md:gap-8 lg:gap-12">
+    <!-- Unified Product Grid -->
+    <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-4 sm:gap-5">
       <ng-container *ngIf="!isLoading; else loadingSkeleton">
-        <div *ngFor="let product of filteredProducts; trackBy: trackByProduct" class="group h-full flex flex-col">
-          <!-- Premium Book Card -->
-          <div (click)="navigateToProduct(product)"
-            [attr.data-product-id]="product.products_id"
-            class="relative flex flex-col h-full bg-white dark:bg-gray-800 rounded-[2.5rem] overflow-hidden shadow-[0_20px_50px_rgba(0,0,0,0.05)] dark:shadow-[0_20px_60px_rgba(0,0,0,0.3)] transition-all duration-700 hover:-translate-y-4 cursor-pointer border border-gray-100/50 dark:border-gray-700/50 group-hover:shadow-[0_40px_80px_rgba(0,0,0,0.15)] dark:group-hover:shadow-[0_40px_100px_rgba(0,0,0,0.5)]">
-
-            <!-- Card Background Decoration -->
-            <div class="absolute top-0 right-0 w-32 h-32 bg-gradient-to-br from-indigo-50/50 to-transparent dark:from-white/5 opacity-0 group-hover:opacity-100 transition-opacity duration-700 rounded-full blur-3xl"></div>
-
-            <!-- Image Container -->
-            <div class="relative aspect-[3/4.5] overflow-hidden">
-              <img [src]="getBookImageUrl(product)" [alt]="product.product_name" loading="lazy"
-                class="w-full h-full object-cover transition-transform duration-[1.5s] ease-out group-hover:scale-110">
-              
-              <!-- Hover Overlay with Actions -->
-              <div class="absolute inset-0 bg-gradient-to-t from-indigo-950/90 via-indigo-950/20 to-transparent opacity-0 group-hover:opacity-100 transition-all duration-500 flex flex-col justify-end p-6 gap-4">
-                <div class="flex justify-center gap-3 transform translate-y-10 group-hover:translate-y-0 transition-transform duration-500 delay-100">
-                  <button (click)="toggleCart(product.products_id); $event.stopPropagation()"
-                    class="w-14 h-14 bg-white text-indigo-950 rounded-2xl flex items-center justify-center hover:bg-[var(--knooz-gold)] hover:text-white transition-all duration-300 shadow-xl">
-                    <fa-icon [icon]="['fas', 'shopping-cart']" class="text-xl"></fa-icon>
-                  </button>
-                  <button (click)="toggleFavorite(product.products_id); $event.stopPropagation()"
-                    class="w-14 h-14 bg-white text-red-500 rounded-2xl flex items-center justify-center hover:bg-red-500 hover:text-white transition-all duration-300 shadow-xl">
-                    <fa-icon [icon]="['fas', 'heart']" class="text-xl"></fa-icon>
-                  </button>
-                </div>
-              </div>
-
-              <!-- Price Badge (Glassmorphism) -->
-              <div class="absolute bottom-3 right-3 md:bottom-4 md:right-4 bg-white/20 dark:bg-black/30 backdrop-blur-md px-3 py-1.5 md:px-4 md:py-2 rounded-xl md:rounded-2xl border border-white/30 dark:border-white/10 shadow-lg group-hover:opacity-0 transition-opacity duration-300">
-                <span class="text-xs md:text-base font-black text-white">
-                  {{ product.product_price | number }} <span class="text-[9px] md:text-[10px] font-bold">ج.م</span>
-                </span>
-              </div>
-
-              <!-- Discount Tag -->
-              <div *ngIf="product.product_discount_percent"
-                class="absolute top-4 md:top-6 left-0 bg-gradient-to-r from-red-600 to-red-500 text-white text-[9px] md:text-xs font-black px-3 py-1.5 md:px-4 md:py-2 rounded-r-xl md:rounded-r-2xl shadow-xl transform -translate-x-1 group-hover:translate-x-0 transition-transform duration-500">
-                {{ product.product_discount_percent }}% خصم
-              </div>
-
-              <!-- Bestseller Tag -->
-              <div *ngIf="isBestseller(product)"
-                class="absolute top-4 md:top-6 right-0 bg-gradient-to-l from-amber-500 to-yellow-500 text-white text-[9px] md:text-xs font-black px-3 py-1.5 md:px-4 md:py-2 rounded-l-xl md:rounded-l-2xl shadow-xl transform translate-x-1 group-hover:translate-x-0 transition-transform duration-500">
-                🔥 الأكثر مبيعاً
-              </div>
-            </div>
-
-            <!-- Content -->
-            <div class="p-4 md:p-8 flex flex-col flex-1 relative z-10">
-              <div class="mb-2 md:mb-4">
-                <span class="text-[9px] md:text-[11px] font-black text-[var(--knooz-gold-dark)] uppercase tracking-[0.2em] bg-[var(--knooz-gold)]/10 px-2.5 py-1 rounded-full">{{ product.product_category }}</span>
-              </div>
-              <h3 class="font-bold text-gray-900 dark:text-white text-sm md:text-xl leading-snug line-clamp-2 mb-3 md:mb-6 group-hover:text-indigo-600 dark:group-hover:text-[var(--knooz-gold)] transition-colors duration-300">
-                {{ product.product_name }}
-              </h3>
-              
-              <div class="mt-auto pt-4 md:pt-6 border-t border-gray-100 dark:border-gray-700/50">
-                <div class="flex items-center justify-between mb-3 md:mb-6">
-                    <div class="flex flex-col">
-                        <span *ngIf="product.product_price_before_discount > product.product_price" class="text-[10px] md:text-xs text-gray-400 line-through mb-0.5">
-                            {{ product.product_price_before_discount | number }} ج.م
-                        </span>
-                        <span class="text-[9px] md:text-xs font-bold text-gray-500 dark:text-gray-400">متاح الآن</span>
-                    </div>
-                    <div class="text-right">
-                        <span class="text-lg md:text-2xl font-black text-indigo-600 dark:text-[var(--knooz-gold)]">
-                            {{ product.product_price | number }} <span class="text-[10px] md:text-xs font-medium">ج.م</span>
-                        </span>
-                    </div>
-                </div>
-
-                <button (click)="navigateToProduct(product); $event.stopPropagation()"
-                        class="w-full flex items-center justify-center gap-2 py-3 md:py-4 bg-gray-900 hover:bg-indigo-950 dark:bg-white dark:hover:bg-gray-100 text-white dark:text-gray-900 rounded-xl md:rounded-2xl font-black text-[11px] md:text-sm transition-all shadow-lg shadow-gray-900/20 active:scale-95 group/btn">
-                    <span class="group-hover/btn:-translate-x-1 transition-transform">عرض التفاصيل</span>
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
+        <app-product-card *ngFor="let product of filteredProducts; trackBy: trackByProduct"
+          [product]="product"
+          [imageUrl]="getBookImageUrl(product)"
+          [route]="getProductRoute(product)"
+          [showRating]="false"
+          [showCoins]="false"
+          [isFavorite]="isFavorite(product.products_id)"
+          [isInCart]="isInCart(product.products_id)"
+          [badgeLabel]="isBestseller(product) ? 'الأكثر مبيعاً' : undefined"
+          (cardClick)="trackProductClick($event)"
+          (favoriteClick)="toggleFavorite($event)"
+          (cartClick)="toggleCart($event)">
+        </app-product-card>
       </ng-container>
 
       <!-- Loading Skeleton -->
@@ -533,7 +435,7 @@
              [routerLink]="['/', (m.username || m.name).trim().split(' ').join('')]"
              class="flex-shrink-0 w-36 h-36 md:w-48 md:h-48 bg-white dark:bg-gray-800 rounded-[2rem] md:rounded-[2.5rem] shadow-sm hover:shadow-2xl transition-all duration-500 flex flex-col items-center justify-center p-4 md:p-6 border border-gray-100 dark:border-gray-700/50 cursor-pointer hover:-translate-y-2 group/publisher no-underline">
           <div class="w-16 h-16 md:w-24 md:h-24 rounded-full overflow-hidden mb-3 md:mb-4 bg-gray-50 dark:bg-gray-900/50 border border-gray-100 dark:border-gray-800 transition-transform duration-500 group-hover/publisher:scale-110">
-            <img [src]="getMerchantLogoUrl(m)" onerror="this.src='assets/images/merchant-placeholder.png'" [alt]="m.name" loading="lazy" class="w-full h-full object-cover">
+            <img [src]="getMerchantLogoUrl(m)" onerror="this.src='assets/default-merchant-logo.png'" [alt]="m.name" loading="lazy" class="w-full h-full object-cover">
           </div>
           <span class="text-xs md:text-sm font-black text-gray-800 dark:text-gray-200 text-center line-clamp-1 group-hover/publisher:text-amber-600 transition-colors">{{ m.merchantName || m.name }}</span>
         </a>
@@ -541,7 +443,7 @@
              [routerLink]="['/', (m.username || m.name).trim().split(' ').join('')]"
              class="flex-shrink-0 w-36 h-36 md:w-48 md:h-48 bg-white dark:bg-gray-800 rounded-[2rem] md:rounded-[2.5rem] shadow-sm hover:shadow-2xl transition-all duration-500 flex flex-col items-center justify-center p-4 md:p-6 border border-gray-100 dark:border-gray-700/50 cursor-pointer hover:-translate-y-2 group/publisher no-underline">
           <div class="w-16 h-16 md:w-24 md:h-24 rounded-full overflow-hidden mb-3 md:mb-4 bg-gray-50 dark:bg-gray-900/50 border border-gray-100 dark:border-gray-800 transition-transform duration-500 group-hover/publisher:scale-110">
-            <img [src]="getMerchantLogoUrl(m)" onerror="this.src='assets/images/merchant-placeholder.png'" [alt]="m.name" loading="lazy" class="w-full h-full object-cover">
+            <img [src]="getMerchantLogoUrl(m)" onerror="this.src='assets/default-merchant-logo.png'" [alt]="m.name" loading="lazy" class="w-full h-full object-cover">
           </div>
           <span class="text-xs md:text-sm font-black text-gray-800 dark:text-gray-200 text-center line-clamp-1 group-hover/publisher:text-amber-600 transition-colors">{{ m.merchantName || m.name }}</span>
         </a>
@@ -549,32 +451,24 @@
     </div>
   </div>
 
-  <!-- Featured Categories (Product Sections Focused) -->
-  <div class="container mx-auto px-4 py-16">
-    <div class="flex flex-col items-center mb-12">
-      <h2 class="text-3xl md:text-4xl font-bold text-[var(--knooz-indigo)] dark:text-white mb-4">كنوزنا المقسمة</h2>
-      <div class="w-24 h-1 bg-[var(--knooz-gold)] rounded-full"></div>
+  <!-- Featured Categories (All Product Sections) -->
+  <div class="container mx-auto px-4 py-12">
+    <div class="flex flex-col items-center mb-10">
+      <h2 class="text-2xl md:text-4xl font-bold text-[var(--knooz-indigo)] dark:text-white mb-3">تصفح الأقسام</h2>
+      <div class="w-20 h-1 bg-[var(--knooz-gold)] rounded-full"></div>
     </div>
 
-    <div id="categories-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-8 max-w-5xl mx-auto">
+    <div id="categories-grid" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-4 max-w-6xl mx-auto">
       <ng-container *ngFor="let sec of mainSections">
-        <a [routerLink]="['/' + sec.id]" [id]="'category-' + sec.id"
-          class="group relative bg-white dark:bg-gray-800/50 p-10 rounded-[2.5rem] flex flex-col items-center justify-center gap-6 transition-all duration-500 hover:-translate-y-2 border-2 border-transparent hover:border-[var(--knooz-gold)] shadow-xl hover:shadow-2xl overflow-hidden">
-
-          <!-- Hover Background Bloom -->
-          <div class="absolute -inset-1 bg-gradient-to-tr from-[var(--knooz-gold)]/20 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-500 blur-2xl"></div>
-
+        <a [routerLink]="[sec.route]" [id]="'category-' + sec.id"
+          class="group bg-white dark:bg-gray-800/60 p-6 rounded-2xl flex flex-col items-center justify-center gap-3 transition-colors border border-gray-100 dark:border-gray-700 hover:border-[var(--knooz-gold)] shadow-sm">
           <div
-            class="w-24 h-24 rounded-3xl bg-indigo-50 dark:bg-indigo-900/30 text-[var(--knooz-indigo)] dark:text-[var(--knooz-gold-light)] flex items-center justify-center text-4xl group-hover:bg-[var(--knooz-indigo)] group-hover:text-white transition-all duration-500 shadow-sm relative z-10">
+            class="w-12 h-12 rounded-xl bg-gray-100 dark:bg-gray-700/60 text-[var(--knooz-indigo)] dark:text-[var(--knooz-gold-light)] flex items-center justify-center text-xl">
             <fa-icon [icon]="sec.icon" *ngIf="sec.icon"></fa-icon>
           </div>
-          
-          <div class="text-center relative z-10">
-            <span
-              class="block font-black text-2xl text-[var(--knooz-indigo)] dark:text-white mb-2 group-hover:text-[var(--knooz-gold-dark)] transition-colors">{{
-              sec.name }}</span>
-            <div class="w-12 h-1 bg-gray-200 dark:bg-gray-700 mx-auto rounded-full group-hover:w-20 group-hover:bg-[var(--knooz-gold)] transition-all duration-500"></div>
-          </div>
+          <span class="font-bold text-sm text-center text-gray-800 dark:text-gray-100 group-hover:text-[var(--knooz-gold-dark)] transition-colors">
+            {{ sec.name }}
+          </span>
         </a>
       </ng-container>
     </div>
@@ -618,7 +512,7 @@
 
             <div class="flex flex-wrap gap-4">
               <a routerLink="/library"
-                class="px-8 py-4 bg-[var(--knooz-gold)] text-[var(--knooz-indigo)] font-black rounded-xl shadow-[0_10px_30px_rgba(197,160,89,0.3)] hover:shadow-[0_15px_40px_rgba(197,160,89,0.5)] hover:-translate-y-1 transition-all duration-300 flex items-center gap-3">
+                class="px-8 py-4 bg-accent-500 hover:bg-accent-400 text-brand-950 font-bold rounded-xl shadow-[0_10px_30px_rgba(248,109,11,0.3)] hover:shadow-[0_15px_40px_rgba(248,109,11,0.45)] hover:-translate-y-0.5 transition-all duration-300 flex items-center gap-3">
                 <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" viewBox="0 0 20 20" fill="currentColor">
                   <path
                     d="M9 4.804A7.993 7.993 0 002 12a1 1 0 001 1h3.5c1.054 0 2.046.244 2.924.683l.92.46.92-.46A7.993 7.993 0 0117 13a1 1 0 001-1 7.993 7.993 0 00-7-7.196V11a1 1 0 01-2 0V4.804z" />
@@ -811,7 +705,7 @@
     <div class="container mx-auto px-4">
       <div class="grid grid-cols-1 md:grid-cols-3 gap-12 lg:gap-20">
         <div class="flex flex-col items-center text-center p-12 bg-white dark:bg-gray-800/50 rounded-[3rem] shadow-xl hover:shadow-2xl transition-all duration-500 group border border-gray-100 dark:border-gray-700">
-          <div class="w-24 h-24 bg-indigo-50 dark:bg-indigo-900/30 text-indigo-950 dark:text-[#c5a059] rounded-3xl flex items-center justify-center mb-10 group-hover:bg-[#c5a059] group-hover:text-white transition-all duration-500 transform group-hover:rotate-12 shadow-inner">
+          <div class="w-24 h-24 bg-brand-50 dark:bg-brand-800/50 text-brand-700 dark:text-accent-300 rounded-3xl flex items-center justify-center mb-10 group-hover:bg-accent-500 group-hover:text-brand-950 transition-all duration-300 shadow-inner">
             <fa-icon [icon]="['fas', 'shipping-fast']" class="text-4xl"></fa-icon>
           </div>
           <h3 class="text-2xl font-black text-indigo-950 dark:text-white mb-6">شحن سريع وموثوق</h3>
@@ -819,7 +713,7 @@
         </div>
 
         <div class="flex flex-col items-center text-center p-12 bg-white dark:bg-gray-800/50 rounded-[3rem] shadow-xl hover:shadow-2xl transition-all duration-500 group border border-gray-100 dark:border-gray-700">
-          <div class="w-24 h-24 bg-indigo-50 dark:bg-indigo-900/30 text-indigo-950 dark:text-[#c5a059] rounded-3xl flex items-center justify-center mb-10 group-hover:bg-[#c5a059] group-hover:text-white transition-all duration-500 transform group-hover:-rotate-12 shadow-inner">
+          <div class="w-24 h-24 bg-brand-50 dark:bg-brand-800/50 text-brand-700 dark:text-accent-300 rounded-3xl flex items-center justify-center mb-10 group-hover:bg-accent-500 group-hover:text-brand-950 transition-all duration-300 shadow-inner">
             <fa-icon [icon]="['fas', 'shield-alt']" class="text-4xl"></fa-icon>
           </div>
           <h3 class="text-2xl font-black text-indigo-950 dark:text-white mb-6">ضمان الجودة</h3>
@@ -827,7 +721,7 @@
         </div>
 
         <div class="flex flex-col items-center text-center p-12 bg-white dark:bg-gray-800/50 rounded-[3rem] shadow-xl hover:shadow-2xl transition-all duration-500 group border border-gray-100 dark:border-gray-700">
-          <div class="w-24 h-24 bg-indigo-50 dark:bg-indigo-900/30 text-indigo-950 dark:text-[#c5a059] rounded-3xl flex items-center justify-center mb-10 group-hover:bg-[#c5a059] group-hover:text-white transition-all duration-500 transform group-hover:rotate-12 shadow-inner">
+          <div class="w-24 h-24 bg-brand-50 dark:bg-brand-800/50 text-brand-700 dark:text-accent-300 rounded-3xl flex items-center justify-center mb-10 group-hover:bg-accent-500 group-hover:text-brand-950 transition-all duration-300 shadow-inner">
             <fa-icon [icon]="['fas', 'headset']" class="text-4xl"></fa-icon>
           </div>
           <h3 class="text-2xl font-black text-indigo-950 dark:text-white mb-6">دعم فني متميز</h3>
@@ -881,13 +775,13 @@
           <div class="flex gap-1.5 text-amber-400 mb-8 justify-end">
             <fa-icon [icon]="['fas', 'star']" class="text-sm"></fa-icon><fa-icon [icon]="['fas', 'star']" class="text-sm"></fa-icon><fa-icon [icon]="['fas', 'star']" class="text-sm"></fa-icon><fa-icon [icon]="['fas', 'star']" class="text-sm"></fa-icon><fa-icon [icon]="['fas', 'star']" class="text-sm"></fa-icon>
           </div>
-          <p class="text-gray-600 dark:text-gray-300 text-lg md:text-xl mb-10 leading-relaxed font-medium italic">"المكتبة الرقمية هي نقلة نوعية في عالم القراءة. واجهة المستخدم انسيابية جداً، والوصول للكتب فوري. شكراً كنوز بوك."</p>
+          <p class="text-gray-600 dark:text-gray-300 text-lg md:text-xl mb-10 leading-relaxed font-medium italic">"المكتبة الرقمية هي نقلة نوعية في عالم القراءة. واجهة المستخدم انسيابية جداً، والوصول للكتب فوري. شكراً كرماوي."</p>
           <div class="flex items-center justify-end gap-5">
              <div class="text-right">
                 <div class="font-black text-indigo-950 dark:text-white text-lg">م. ليلى السعدني</div>
                 <div class="text-xs text-[var(--knooz-gold-dark)] font-bold uppercase tracking-widest mt-1">مصممة واجهات</div>
              </div>
-             <div class="w-16 h-16 rounded-2xl bg-[#c5a059] flex items-center justify-center border-2 border-white dark:border-gray-600 shadow-md">
+             <div class="w-16 h-16 rounded-2xl bg-accent-500 text-brand-950 flex items-center justify-center border-2 border-white dark:border-gray-600 shadow-md">
                 <span class="text-white font-black text-xl">ل</span>
              </div>
           </div>
@@ -939,7 +833,7 @@
             كن شريكاً في النجاح
           </div>
           <h2 class="text-3xl md:text-5xl font-black text-white mb-4 leading-tight">
-            استثمر في <span class="text-[var(--knooz-gold)]">knoozbook</span>
+            استثمر في <span class="text-[var(--knooz-gold)]">karamawy</span>
           </h2>
           <p class="text-gray-300 text-lg md:text-xl max-w-2xl leading-relaxed">
             الآن يمكنك أن تصبح شريكاً حقيقياً وتشاركنا رحلة النمو والأرباح من خلال امتلاك أسهم في المنصة. 
@@ -947,7 +841,7 @@
         </div>
         <div class="flex-shrink-0">
           <a routerLink="/partnership" 
-             class="inline-flex items-center gap-3 px-10 py-5 bg-[var(--knooz-gold)] hover:bg-[#a68648] text-indigo-950 font-black text-lg md:text-xl rounded-2xl transition-all duration-300 hover:scale-105 shadow-[0_10px_30px_rgba(197,160,89,0.3)]">
+             class="inline-flex items-center gap-3 px-10 py-5 bg-accent-500 hover:bg-accent-400 text-brand-950 font-bold text-lg md:text-xl rounded-2xl transition-all duration-300 hover:-translate-y-0.5 shadow-[0_10px_30px_rgba(248,109,11,0.3)]">
             <span>تفاصيل الشراكة</span>
             <fa-icon [icon]="['fas', 'arrow-left']"></fa-icon>
           </a>
@@ -977,7 +871,7 @@
             <input type="email" [(ngModel)]="newsletterEmail" placeholder="أدخل بريدك الإلكتروني هنا..." 
               class="flex-1 bg-white/5 backdrop-blur-md border-2 border-white/10 rounded-2xl px-8 py-5 text-white placeholder-indigo-300 outline-none focus:border-[var(--knooz-gold)] transition-all text-lg">
             <button (click)="subscribeNewsletter()" [disabled]="isSubscribing"
-              class="bg-[var(--knooz-gold)] text-indigo-950 font-black px-12 py-5 rounded-2xl text-xl shadow-xl hover:shadow-[0_20px_40px_rgba(197,160,89,0.4)] hover:-translate-y-1 transition-all active:scale-95 disabled:opacity-50">
+              class="bg-accent-500 hover:bg-accent-400 text-brand-950 font-bold px-12 py-5 rounded-2xl text-xl shadow-xl hover:shadow-[0_20px_40px_rgba(248,109,11,0.35)] hover:-translate-y-0.5 transition-all active:scale-95 disabled:opacity-50">
               {{ isSubscribing ? 'جاري الاشتراك...' : '🎁 اشترك واحصل على الخصم' }}
             </button>
          </div>

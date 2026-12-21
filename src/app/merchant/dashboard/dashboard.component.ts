@@ -100,10 +100,31 @@ export class MerchantDashboardComponent implements OnInit {
   currentPage = 1;
   itemsPerPage = 20;
 
+  merchantTypes = [
+    { value: 'general', label: 'متجر عام (منتجات متنوعة)' },
+    { value: 'bookstore', label: 'مكتبة' },
+    { value: 'publisher', label: 'دار نشر' },
+    { value: 'electronics', label: 'إلكترونيات' },
+    { value: 'clothing', label: 'ملابس وأزياء' },
+    { value: 'cosmetics', label: 'تجميل وعناية شخصية' },
+    { value: 'shoes', label: 'أحذية' },
+    { value: 'furniture', label: 'أثاث وديكور منزلي' },
+    { value: 'games', label: 'هدايا وألعاب' },
+    { value: 'fabrics', label: 'أقمشة ومفروشات' },
+    { value: 'stationery', label: 'أدوات مكتبية' },
+    { value: 'other', label: 'نشاط آخر' }
+  ];
+
+  getMerchantTypeLabel(type?: string): string {
+    const found = this.merchantTypes.find(t => t.value === type);
+    return found ? found.label : 'متجر عام (منتجات متنوعة)';
+  }
+
   // Edit mode properties
   isEditMode = false;
   editForm: any = {
     name: '',
+    merchantType: 'general',
     phone: '',
     taxNumber: '',
     bio: '',
@@ -129,6 +150,7 @@ export class MerchantDashboardComponent implements OnInit {
   // Initialize edit form with current merchant data
   private initializeEditForm() {
     this.editForm.name = this.merchant?.merchantName || this.merchant?.name || '';
+    this.editForm.merchantType = this.merchant?.merchantType || 'general';
     this.editForm.phone = this.merchant?.phone || '';
     this.editForm.taxNumber = this.merchant?.taxNumber || '';
     this.editForm.bio = this.merchant?.bio || ''; // Ensure bio is loaded correctly
@@ -641,6 +663,7 @@ export class MerchantDashboardComponent implements OnInit {
 
     // Add form fields - always include bio even if empty to allow clearing it
     if (this.editForm.name) formData.append('name', this.editForm.name);
+    if (this.editForm.merchantType) formData.append('merchantType', this.editForm.merchantType);
     if (this.editForm.phone) formData.append('phone', this.editForm.phone);
     if (this.editForm.taxNumber) formData.append('taxNumber', this.editForm.taxNumber);
     formData.append('bio', this.editForm.bio || ''); // Always send bio field
@@ -704,27 +727,27 @@ export class MerchantDashboardComponent implements OnInit {
   getCoverUrl(cover: string | null | undefined): string {
     if (!cover) return '';
     if (cover.startsWith('http://') || cover.startsWith('https://') || cover.startsWith('data:')) {
-      return cover.replace(/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?/, 'https://knoozbook.com');
+      return cover.replace(/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?/, 'https://karamawy.com');
     }
     if (cover.startsWith('/uploads/') || cover.startsWith('uploads/')) {
       const clean = cover.startsWith('/') ? cover : `/${cover}`;
-      return `https://knoozbook.com${clean}`;
+      return `https://karamawy.com${clean}`;
     }
     const cleanCover = cover.startsWith('/') ? cover.substring(1) : cover;
-    return `https://knoozbook.com/uploads/books/${cleanCover}`;
+    return `https://karamawy.com/uploads/books/${cleanCover}`;
   }
 
   getLogoUrl(logo: string | null | undefined): string {
     if (!logo) return '';
     if (logo.startsWith('http://') || logo.startsWith('https://') || logo.startsWith('data:')) {
-      return logo.replace(/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?/, 'https://knoozbook.com');
+      return logo.replace(/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?/, 'https://karamawy.com');
     }
     if (logo.startsWith('/uploads/') || logo.startsWith('uploads/')) {
       const clean = logo.startsWith('/') ? logo : `/${logo}`;
-      return `https://knoozbook.com${clean}`;
+      return `https://karamawy.com${clean}`;
     }
     const cleanLogo = logo.startsWith('/') ? logo.substring(1) : logo;
-    return `https://knoozbook.com/uploads/books/${cleanLogo}`;
+    return `https://karamawy.com/uploads/books/${cleanLogo}`;
   }
 
   getStoreSlug(): string {
@@ -734,10 +757,10 @@ export class MerchantDashboardComponent implements OnInit {
 
   getStoreUrl(): string {
     const slug = this.getStoreSlug();
-    if (typeof window !== 'undefined' && window.location && window.location.origin && window.location.origin.includes('knoozbook.com')) {
+    if (typeof window !== 'undefined' && window.location && window.location.origin && window.location.origin.includes('karamawy.com')) {
       return `${window.location.origin}/${slug}`;
     }
-    return `https://knoozbook.com/${slug}`;
+    return `https://karamawy.com/${slug}`;
   }
 
   copyStoreLinkSuccess = false;

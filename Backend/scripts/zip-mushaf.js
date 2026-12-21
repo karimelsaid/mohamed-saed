@@ -384,7 +384,7 @@ try {
             enabled: true,
 
             zipUrl:
-              'https://knoozbook.com/mushaf-bundle.zip',
+              'https://karamawy.com/mushaf-bundle.zip',
 
             lastZipMtime:
               stats.mtime

@@ -5,7 +5,7 @@
       <div class="w-10 h-10 bg-blue-600 rounded-xl flex items-center justify-center text-white">
         <i class="fas fa-store"></i>
       </div>
-      <span>كنوز لدار النشر</span>
+      <span>لوحة التاجر</span>
     </div>
 
     <nav class="flex md:flex-col gap-2 mt-8 justify-center">
@@ -40,14 +40,9 @@
   <main class="dashboard-main py-8 px-4 sm:px-6 lg:px-8">
     
     <!-- Publisher Upload Disabled Warning -->
-    <div *ngIf="!allowPublisherUpload" class="mb-8 p-6 bg-red-50 border border-red-200 rounded-2xl flex items-start gap-4">
-      <div class="w-12 h-12 bg-red-100 rounded-full flex items-center justify-center text-red-600 shrink-0">
-        <i class="fas fa-ban text-xl"></i>
-      </div>
-      <div>
-        <h3 class="text-lg font-bold text-red-800 mb-1">إضافة الكتب معطلة حالياً</h3>
-        <p class="text-red-700 text-sm">عذراً، قامت الإدارة بتعطيل ميزة إضافة أو تحديث الكتب لدور النشر في الوقت الحالي.</p>
-      </div>
+    <div *ngIf="!allowPublisherUpload" class="mb-8 p-5 bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800 rounded-2xl">
+      <h3 class="text-base font-bold text-amber-800 dark:text-amber-300 mb-1">إضافة الكتب متوقفة مؤقتاً</h3>
+      <p class="text-amber-700 dark:text-amber-400 text-sm">قامت الإدارة بتعطيل إضافة أو تحديث الكتب مؤقتاً. يمكنك إضافة وتحديث المنتجات الأخرى (إلكترونيات، ملابس، أدوات مكتبية، وغيرها) بشكل طبيعي.</p>
     </div>
 
     <!-- Pending Approval Warning (Persistent above tabs if pending) -->
@@ -66,12 +61,11 @@
       <header class="dashboard-header">
         <div class="dashboard-title">
           <h1 class="flex items-center gap-3 justify-center">
-             <span class="text-3xl">👋</span>
              أهلاً بك، {{ merchant?.merchantName || merchant?.name }}
           </h1>
-          <p>إليك ملخص سريع لتطور متجرك هذا الأسبوع.</p>
+          <p>إليك ملخص سريع لأداء متجرك هذا الأسبوع.</p>
         </div>
-        <button (click)="addProduct()" [disabled]="isMerchantPending() || !allowPublisherUpload" 
+        <button (click)="addProduct()" [disabled]="isMerchantPending()" 
           class="bg-blue-600 hover:bg-blue-700 text-white font-bold py-3 px-6 rounded-xl shadow-lg transition-all flex items-center justify-center disabled:opacity-50">
           <i class="fas fa-plus ml-2 text-white"></i>
           إضافة منتج جديد
@@ -221,9 +215,9 @@
               <span class="w-2 h-8 bg-blue-600 rounded-full"></span>
               إدارة المنتجات
             </h2>
-            <p class="text-gray-500 dark:text-gray-400 mt-2 font-medium">تحكم في قائمة مشاريعك وتوفرها.</p>
+            <p class="text-gray-500 dark:text-gray-400 mt-2 font-medium">تحكم في قائمة منتجاتك وتوفرها.</p>
           </div>
-          <button (click)="addProduct()" [disabled]="isMerchantPending() || !allowPublisherUpload" 
+          <button (click)="addProduct()" [disabled]="isMerchantPending()" 
             class="w-full md:w-auto px-10 py-4 bg-gradient-to-r from-blue-600 to-indigo-600 text-white rounded-2xl font-black hover:scale-105 active:scale-95 transition-all shadow-lg shadow-blue-500/25 flex items-center justify-center gap-3 disabled:opacity-50 disabled:grayscale">
             <i class="fas fa-plus"></i>
             إضافة منتج جديد
@@ -514,13 +508,22 @@
             </div>
 
             <div class="flex items-start gap-4 p-4 rounded-xl bg-gray-50 dark:bg-gray-900/50">
+              <div class="space-y-1">
+                <label class="text-xs text-gray-400 dark:text-gray-500 font-bold uppercase tracking-wider">نوع النشاط التجاري</label>
+                <p class="font-bold dark:text-gray-200">
+                  {{ getMerchantTypeLabel(merchant?.merchantType) }}
+                </p>
+              </div>
+            </div>
+
+            <div class="flex items-start gap-4 p-4 rounded-xl bg-gray-50 dark:bg-gray-900/50">
               <div class="w-10 h-10 rounded-lg bg-purple-100 dark:bg-purple-900/30 flex items-center justify-center text-purple-600 dark:text-purple-400">
                 <fa-icon [icon]="faTruck"></fa-icon>
               </div>
               <div class="space-y-1">
                 <label class="text-xs text-gray-400 dark:text-gray-500 font-bold uppercase tracking-wider">نموذج الشحن</label>
                 <p class="font-bold dark:text-gray-200">
-                  {{ merchant?.merchantShippingMethod === 'merchant' ? 'عن طريق التاجر' : 'عن طريق كنوز بوك' }}
+                  {{ merchant?.merchantShippingMethod === 'merchant' ? 'عن طريق التاجر' : 'عن طريق كرماوي' }}
                 </p>
               </div>
             </div>
@@ -568,6 +571,15 @@
                   </label>
                   <input type="text" [(ngModel)]="editForm.name" name="name" 
                     class="w-full p-4 bg-gray-50 dark:bg-gray-900 border dark:border-gray-700 rounded-xl outline-none focus:ring-2 focus:ring-blue-500 dark:text-white transition-all">
+                </div>
+                <div class="space-y-2">
+                  <label class="text-sm font-bold dark:text-gray-300">
+                    نوع النشاط التجاري
+                  </label>
+                  <select [(ngModel)]="editForm.merchantType" name="merchantType"
+                    class="w-full p-4 bg-gray-50 dark:bg-gray-900 border dark:border-gray-700 rounded-xl outline-none focus:ring-2 focus:ring-blue-500 dark:text-white transition-all">
+                    <option *ngFor="let t of merchantTypes" [value]="t.value">{{ t.label }}</option>
+                  </select>
                 </div>
                 <div class="space-y-2">
                   <label class="text-sm font-bold dark:text-gray-300 flex items-center gap-2">
@@ -706,7 +718,7 @@
                 <i class="fas fa-check text-[10px] text-white absolute scale-0 peer-checked:scale-100 transition-transform"></i>
               </div>
               <div class="text-right">
-                <div class="font-black text-gray-900 dark:text-gray-100 text-lg">عن طريق مندوب كنوز بوك</div>
+                <div class="font-black text-gray-900 dark:text-gray-100 text-lg">عن طريق مندوب كرماوي</div>
                 <div class="text-sm text-gray-500 dark:text-gray-400 mt-1 font-medium italic opacity-80">نحن نصل إليك لاستلام الطلب وتوصيله للعميل</div>
               </div>
             </label>
@@ -752,7 +764,7 @@
               <h4 class="font-black text-blue-900 dark:text-blue-200 text-lg mb-2">كيف تعمل أسعار الشحن؟</h4>
               <p class="text-blue-700/80 dark:text-blue-300/80 leading-relaxed font-medium">
                 ستظهر هذه الأسعار للعملاء عند شراء منتجاتك إذا كنت قد اخترت <span class="text-blue-900 dark:text-white font-black underline decoration-blue-500/30">"الشحن عن طريق التاجر"</span>. 
-                في حال كون المنتج يتبع شحن منصة كنوز، سيتم تجاهل هذه القيم واستخدام أسعار المنصة تلقائياً. تطبق هذه الأسعار على المنتجات الخاصة بك فقط لضمان دقة الحسابات.
+                في حال كون المنتج يتبع شحن منصة كرماوي، سيتم تجاهل هذه القيم واستخدام أسعار المنصة تلقائياً. تطبق هذه الأسعار على المنتجات الخاصة بك فقط لضمان دقة الحسابات.
               </p>
             </div>
           </div>
@@ -853,7 +865,7 @@
             <div>
               <div class="text-sm font-bold text-purple-900 dark:text-gray-200">طريقة الشحن</div>
               <div class="text-xs text-purple-700 dark:text-purple-400">
-                {{ selectedOrder?.shippingMethod === 'merchant' ? 'أنت المسؤول عن إيصال هذا الطلب للعميل' : 'سيقوم مندوب كنوز بوك باستلام الطلب منك' }}
+                {{ selectedOrder?.shippingMethod === 'merchant' ? 'أنت المسؤول عن إيصال هذا الطلب للعميل' : 'سيقوم مندوب كرماوي باستلام الطلب منك' }}
               </div>
             </div>
           </div>

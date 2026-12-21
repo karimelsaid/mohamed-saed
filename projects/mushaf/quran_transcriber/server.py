@@ -26,7 +26,7 @@ app = FastAPI(title="Quran Transcription API", version="1.0.0", lifespan=lifespa
 # Allow Angular dev server
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:4200", "http://localhost:4000", "https://knoozbook.com"],
+    allow_origins=["http://localhost:4200", "http://localhost:4000", "https://karamawy.com"],
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],

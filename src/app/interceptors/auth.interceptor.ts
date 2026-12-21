@@ -38,10 +38,10 @@ export class AuthInterceptor implements HttpInterceptor {
         // Determine if request is internal (Kenouz API or local)
         const isInternal = req.url.includes('/api/') ||
             req.url.startsWith(environment.apiBaseUrl) ||
-            req.url.includes('knoozbook.com/api') ||
+            req.url.includes('karamawy.com/api') ||
             req.url.startsWith('/auth/') ||
             req.url.startsWith('/admin/') ||
-            req.url.includes('knoozbook.com/auth');
+            req.url.includes('karamawy.com/auth');
 
         // EXTRA safety: Explicitly skip external audio/font domains
         const isExternalMedia = req.url.includes('quranicaudio.com') ||

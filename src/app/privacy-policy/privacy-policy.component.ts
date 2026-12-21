@@ -10,7 +10,7 @@ import { Component } from '@angular/core';
         <section class="bg-white p-6 rounded-xl shadow-sm border border-emerald-100">
           <h2 class="text-xl font-semibold mb-3 text-emerald-700">1. مقدمة</h2>
           <p>
-            نحن في <strong>knoozbook / مصحف وِرد</strong> نلتزم بحماية خصوصية مستخدمينا واحترام بياناتهم الشخصية. توضح سياسة الخصوصية هذه نوع البيانات التي نجمعها، وكيفية استخدامها، وحمايتها، وحقوقك المتعلقة بها.
+            نحن في <strong>karamawy / مصحف وِرد</strong> نلتزم بحماية خصوصية مستخدمينا واحترام بياناتهم الشخصية. توضح سياسة الخصوصية هذه نوع البيانات التي نجمعها، وكيفية استخدامها، وحمايتها، وحقوقك المتعلقة بها.
           </p>
         </section>
 
@@ -83,7 +83,7 @@ import { Component } from '@angular/core';
           <p>
             إذا كان لديك أي استفسار حول سياسة الخصوصية أو لحذف بياناتك، يرجى التواصل معنا عبر البريد الإلكتروني:
             <br/>
-            <a href="mailto:support@knoozbook.com" class="text-emerald-600 underline font-semibold">support&#64;knoozbook.com</a>
+            <a href="mailto:support@karamawy.com" class="text-emerald-600 underline font-semibold">support&#64;karamawy.com</a>
           </p>
         </section>
 

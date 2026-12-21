@@ -202,7 +202,7 @@ describe('Chat AI Controller - Book Extraction Integration Test', () => {
     it('should not duplicate books when both full and broken regex match same token', () => {
       // This test reproduces the bug where the same book appears twice
       // once with full data and once with "غير محدد" data
-      const testResponse = 'أرشح لك [BOOK:36:ارسس الجزء الثاني:غير محدد:90:https://knoozbook.com/book/36]';
+      const testResponse = 'أرشح لك [BOOK:36:ارسس الجزء الثاني:غير محدد:90:https://karamawy.com/book/36]';
       
       const bookRegex = /\[BOOK:([^:]+):([^:]+):([^:]+):([^:]+):([^\]]+)\]/g;
       const books = [];

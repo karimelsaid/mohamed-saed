@@ -18,10 +18,10 @@ export interface SeoConfig {
     providedIn: 'root'
 })
 export class SeoService {
-    private readonly defaultTitle = 'knoozbook - knoozbook';
-    private readonly defaultDescription = 'knoozbook هي مكتبة عربية إلكترونية تقدم مجموعة متنوعة من الكتب في التنمية الذاتية، الروايات، الكتب الدينية، كتب الأطفال، التاريخ، الفنون، والمزيد. اكتشف أفضل الكتب بأسعار مميزة وخدمة توصيل لجميع المحافظات.';
-    private readonly defaultKeywords = 'knoozbook, كتب عربية, كتب تنمية بشرية, روايات عربية, كتب دينية, كتب أطفال, شراء كتب أونلاين, مكتبة إلكترونية';
-    private readonly siteUrl = 'https://knoozbook.com';
+    private readonly defaultTitle = 'كرماوي | karamawy';
+    private readonly defaultDescription = 'كرماوي (karamawy) منصة تسوق إلكترونية شاملة تقدم الكتب، الإلكترونيات، الملابس، الأدوات المكتبية، التجميل، الأثاث، الألعاب والمزيد من أفضل التجار ودور النشر مع توصيل لجميع المحافظات.';
+    private readonly defaultKeywords = 'karamawy, كرماوي, متجر إلكتروني, تسوق أونلاين, كتب عربية, إلكترونيات, ملابس, أدوات مكتبية, أثاث وديكور, ألعاب وهدايا';
+    private readonly siteUrl = 'https://karamawy.com';
     private jsonLdElement: HTMLScriptElement | null = null;
 
     constructor(
@@ -34,10 +34,10 @@ export class SeoService {
      * Update all SEO tags at once for a given page.
      */
     updateMetaTags(config: SeoConfig): void {
-        const title = config.title ? `${config.title} | knoozbook` : this.defaultTitle;
+        const title = config.title ? `${config.title} | karamawy` : this.defaultTitle;
         const description = config.description || this.defaultDescription;
         const keywords = config.keywords || this.defaultKeywords;
-        const image = config.image || `${this.siteUrl}/logoname2.jpg`;
+        const image = config.image || `${this.siteUrl}/karamawy.png`;
         const url = config.url || this.siteUrl;
         const type = config.type || 'website';
 
@@ -52,7 +52,7 @@ export class SeoService {
         this.meta.updateTag({ property: 'og:image', content: image });
         this.meta.updateTag({ property: 'og:url', content: url });
         this.meta.updateTag({ property: 'og:type', content: type });
-        this.meta.updateTag({ property: 'og:site_name', content: 'knoozbook - knoozbook' });
+        this.meta.updateTag({ property: 'og:site_name', content: 'كرماوي | karamawy' });
         this.meta.updateTag({ property: 'og:locale', content: 'ar_EG' });
 
         // --- Twitter Card Tags ---
@@ -95,14 +95,14 @@ export class SeoService {
             '@context': 'https://schema.org',
             '@type': 'Product',
             'name': product.name,
-            'description': product.description || `${product.name} - متوفر الآن في knoozbook`,
+            'description': product.description || `${product.name} - متوفر الآن في karamawy`,
             'image': product.image,
             'url': product.url,
             'brand': {
                 '@type': 'Brand',
-                'name': product.brand || 'knoozbook'
+                'name': product.brand || 'karamawy'
             },
-            'category': product.category || 'كتب',
+            'category': product.category || 'منتجات متنوعة',
             'offers': {
                 '@type': 'Offer',
                 'price': product.price,
@@ -112,7 +112,7 @@ export class SeoService {
                     : 'https://schema.org/OutOfStock',
                 'seller': {
                     '@type': 'Organization',
-                    'name': 'knoozbook'
+                    'name': 'karamawy'
                 },
                 'url': product.url
             }

@@ -28,7 +28,7 @@ import { RouterModule } from '@angular/router';
 
         <h1 class="text-4xl md:text-6xl font-bold text-white mb-6 leading-tight">
           <span class="text-transparent bg-clip-text bg-gradient-to-r from-blue-300 via-indigo-200 to-white">
-            Knoozbook Amazon
+            Karamawy Amazon
           </span>
           <br>
           <span class="text-transparent bg-clip-text bg-gradient-to-r from-white to-blue-200">
@@ -37,12 +37,12 @@ import { RouterModule } from '@angular/router';
         </h1>
 
         <p class="text-lg md:text-xl text-blue-200/80 max-w-3xl mx-auto mb-10 leading-relaxed">
-          Seamlessly connect your Amazon Seller account with Knoozbook marketplace.
+          Seamlessly connect your Amazon Seller account with Karamawy marketplace.
           Sync products, manage inventory, process orders — all from one powerful dashboard.
         </p>
 
         <div class="flex flex-col sm:flex-row items-center justify-center gap-4">
-          <a href="mailto:support@knoozbook.com?subject=Amazon Integration Inquiry"
+          <a href="mailto:support@karamawy.com?subject=Amazon Integration Inquiry"
             class="px-8 py-4 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white rounded-xl font-semibold text-lg transition-all duration-300 hover:shadow-lg hover:shadow-blue-500/25 hover:-translate-y-0.5">
             Get Started — Contact Us
           </a>
@@ -75,7 +75,7 @@ import { RouterModule } from '@angular/router';
             </div>
             <h3 class="text-xl font-bold text-slate-900 mb-3">Product Synchronization</h3>
             <p class="text-gray-600 leading-relaxed">
-              Automatically sync your product catalog between Knoozbook and Amazon. Push products from your store to Amazon Seller Central, or import Amazon listings to your Knoozbook storefront.
+              Automatically sync your product catalog between Karamawy and Amazon. Push products from your store to Amazon Seller Central, or import Amazon listings to your Karamawy storefront.
             </p>
             <ul class="mt-4 space-y-2">
               <li class="flex items-center gap-2 text-sm text-gray-500">
@@ -119,7 +119,7 @@ import { RouterModule } from '@angular/router';
             </div>
             <h3 class="text-xl font-bold text-slate-900 mb-3">Order Management</h3>
             <p class="text-gray-600 leading-relaxed">
-              View and manage Amazon orders directly from your Knoozbook merchant dashboard. Track shipments, update order status, and handle returns efficiently.
+              View and manage Amazon orders directly from your Karamawy merchant dashboard. Track shipments, update order status, and handle returns efficiently.
             </p>
             <ul class="mt-4 space-y-2">
               <li class="flex items-center gap-2 text-sm text-gray-500">
@@ -141,7 +141,7 @@ import { RouterModule } from '@angular/router';
             </div>
             <h3 class="text-xl font-bold text-slate-900 mb-3">Price & Catalog Updates</h3>
             <p class="text-gray-600 leading-relaxed">
-              Update prices, descriptions, and product details across Amazon and Knoozbook simultaneously. Maintain consistency across all sales channels.
+              Update prices, descriptions, and product details across Amazon and Karamawy simultaneously. Maintain consistency across all sales channels.
             </p>
             <ul class="mt-4 space-y-2">
               <li class="flex items-center gap-2 text-sm text-gray-500">
@@ -163,7 +163,7 @@ import { RouterModule } from '@angular/router';
             </div>
             <h3 class="text-xl font-bold text-slate-900 mb-3">Reports & Analytics</h3>
             <p class="text-gray-600 leading-relaxed">
-              Access comprehensive sales reports combining data from both Amazon and Knoozbook. Make informed decisions with unified analytics.
+              Access comprehensive sales reports combining data from both Amazon and Karamawy. Make informed decisions with unified analytics.
             </p>
             <ul class="mt-4 space-y-2">
               <li class="flex items-center gap-2 text-sm text-gray-500">
@@ -222,7 +222,7 @@ import { RouterModule } from '@angular/router';
               </div>
               <h3 class="text-lg font-bold text-slate-900 mb-2">Create a Merchant Account</h3>
               <p class="text-gray-600 text-sm">
-                Sign up as a merchant on Knoozbook and set up your seller profile with your business details.
+                Sign up as a merchant on Karamawy and set up your seller profile with your business details.
               </p>
               <!-- Arrow -->
               <div class="hidden md:block absolute top-8 left-[calc(100%-1rem)] w-8 text-blue-300 text-2xl">→</div>
@@ -291,7 +291,7 @@ import { RouterModule } from '@angular/router';
                 <span class="text-green-500 font-bold">✓</span> Email support
               </li>
             </ul>
-            <a href="mailto:support@knoozbook.com?subject=Starter Plan Inquiry"
+            <a href="mailto:support@karamawy.com?subject=Starter Plan Inquiry"
               class="block w-full py-3 text-center bg-gray-100 hover:bg-gray-200 text-slate-900 rounded-xl font-semibold transition-colors">
               Get Started
             </a>
@@ -324,7 +324,7 @@ import { RouterModule } from '@angular/router';
                 <span class="font-bold">✓</span> Priority support
               </li>
             </ul>
-            <a href="mailto:support@knoozbook.com?subject=Professional Plan Inquiry"
+            <a href="mailto:support@karamawy.com?subject=Professional Plan Inquiry"
               class="block w-full py-3 text-center bg-white text-blue-700 rounded-xl font-semibold hover:bg-blue-50 transition-colors">
               Contact Sales
             </a>
@@ -354,7 +354,7 @@ import { RouterModule } from '@angular/router';
                 <span class="text-green-500 font-bold">✓</span> 24/7 support
               </li>
             </ul>
-            <a href="mailto:support@knoozbook.com?subject=Enterprise Plan Inquiry"
+            <a href="mailto:support@karamawy.com?subject=Enterprise Plan Inquiry"
               class="block w-full py-3 text-center bg-gray-100 hover:bg-gray-200 text-slate-900 rounded-xl font-semibold transition-colors">
               Contact Sales
             </a>
@@ -412,16 +412,16 @@ import { RouterModule } from '@angular/router';
             Ready to Grow Your Business?
           </h2>
           <p class="text-lg text-blue-200/80 max-w-2xl mx-auto">
-            Get in touch with our team to learn more about how Knoozbook can help you sell on Amazon.
+            Get in touch with our team to learn more about how Karamawy can help you sell on Amazon.
           </p>
         </div>
 
         <div class="grid grid-cols-1 md:grid-cols-3 gap-8 max-w-4xl mx-auto">
           <!-- Email -->
-          <a href="mailto:support@knoozbook.com" class="group bg-white/5 border border-white/10 hover:bg-white/10 rounded-2xl p-8 text-center transition-all duration-300">
+          <a href="mailto:support@karamawy.com" class="group bg-white/5 border border-white/10 hover:bg-white/10 rounded-2xl p-8 text-center transition-all duration-300">
             <div class="text-4xl mb-4">✉️</div>
             <h3 class="text-white font-bold text-lg mb-2">Email Us</h3>
-            <p class="text-blue-200/80 text-sm">support&#64;knoozbook.com</p>
+            <p class="text-blue-200/80 text-sm">support&#64;karamawy.com</p>
           </a>
 
           <!-- Phone -->
@@ -441,7 +441,7 @@ import { RouterModule } from '@angular/router';
 
         <div class="text-center mt-12">
           <p class="text-blue-300/60 text-sm">
-            Knoozbook is a registered company. All services comply with
+            Karamawy is a registered company. All services comply with
             <a href="https://developer-docs.amazon.com/sp-api/docs/policies-and-agreements" target="_blank" class="text-blue-400 hover:underline">
               Amazon's Policies and Agreements
             </a>.
@@ -457,7 +457,7 @@ import { RouterModule } from '@angular/router';
           <div class="text-center mb-12">
             <h2 class="text-3xl font-bold text-slate-900 mb-4">خدمات التكامل مع أمازون</h2>
             <p class="text-lg text-gray-600">
-              نوفر لتجار knoozbook إمكانية ربط حساباتهم على أمازون مع متجرهم بسهولة وأمان
+              نوفر لتجار karamawy إمكانية ربط حساباتهم على أمازون مع متجرهم بسهولة وأمان
             </p>
           </div>
 
@@ -465,7 +465,7 @@ import { RouterModule } from '@angular/router';
             <div class="bg-white rounded-2xl p-6 border border-gray-100 shadow-sm">
               <h3 class="font-bold text-lg text-slate-900 mb-3">🔄 مزامنة المنتجات</h3>
               <p class="text-gray-600 text-sm leading-relaxed">
-                انقل منتجاتك بين knoozbook وأمازون تلقائياً. أضف منتجاتك إلى Amazon Seller Central مباشرة من لوحة التحكم أو استورد منتجاتك من أمازون إلى متجرك.
+                انقل منتجاتك بين karamawy وأمازون تلقائياً. أضف منتجاتك إلى Amazon Seller Central مباشرة من لوحة التحكم أو استورد منتجاتك من أمازون إلى متجرك.
               </p>
             </div>
             <div class="bg-white rounded-2xl p-6 border border-gray-100 shadow-sm">
@@ -477,7 +477,7 @@ import { RouterModule } from '@angular/router';
             <div class="bg-white rounded-2xl p-6 border border-gray-100 shadow-sm">
               <h3 class="font-bold text-lg text-slate-900 mb-3">📋 إدارة الطلبات</h3>
               <p class="text-gray-600 text-sm leading-relaxed">
-                تابع وأدر طلبات أمازون مباشرة من لوحة تحكم knoozbook. تتبع الشحنات وحدث حالة الطلبات بسهولة.
+                تابع وأدر طلبات أمازون مباشرة من لوحة تحكم karamawy. تتبع الشحنات وحدث حالة الطلبات بسهولة.
               </p>
             </div>
             <div class="bg-white rounded-2xl p-6 border border-gray-100 shadow-sm">
@@ -489,7 +489,7 @@ import { RouterModule } from '@angular/router';
           </div>
 
           <div class="text-center mt-10">
-            <a href="mailto:support@knoozbook.com?subject=استفسار عن خدمة التكامل مع أمازون"
+            <a href="mailto:support@karamawy.com?subject=استفسار عن خدمة التكامل مع أمازون"
               class="inline-flex items-center gap-2 px-8 py-4 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white rounded-xl font-semibold text-lg transition-all duration-300 hover:shadow-lg">
               تواصل معنا للبدء
             </a>

@@ -51,7 +51,7 @@ export class AddProductComponent implements OnInit, OnDestroy {
       product_name: ['', Validators.required],
       product_price: ['', [Validators.required, Validators.min(0)]],
       product_description: ['', Validators.required],
-      category: [''],
+      category: ['', Validators.required],
       book_category: [''],
       stock_quantity: [0, Validators.min(0)],
       price_cost: [''],
@@ -68,6 +68,19 @@ export class AddProductComponent implements OnInit, OnDestroy {
     this.checkPublisherUploadSetting();
     this.checkMerchantApproval();
     this.loadCategories();
+
+    // Conditionally require book_category only when category === 'كتب'
+    this.productForm.get('category')?.valueChanges.subscribe((val) => {
+      const bookCatControl = this.productForm.get('book_category');
+      if (val === 'كتب') {
+        bookCatControl?.setValidators([Validators.required]);
+      } else {
+        bookCatControl?.clearValidators();
+        bookCatControl?.setValue('');
+        this.productForm.get('copyType')?.setValue('');
+      }
+      bookCatControl?.updateValueAndValidity();
+    });
   }
 
   private loadCategories() {
@@ -127,11 +140,8 @@ export class AddProductComponent implements OnInit, OnDestroy {
     this.merchantAuthService.getSystemSettings().subscribe({
       next: (settings) => {
         if (settings && settings.bourseConfig) {
+          // Only affects book categories — merchants can still add non-book products
           this.allowPublisherUpload = settings.bourseConfig.allowPublisherUpload !== false;
-          if (!this.allowPublisherUpload) {
-            alert('عذراً، إضافة الكتب معطلة حالياً من قبل الإدارة.');
-            this.router.navigate(['/merchant/dashboard']);
-          }
         }
       },
       error: (err) => {
@@ -140,26 +150,63 @@ export class AddProductComponent implements OnInit, OnDestroy {
     });
   }
 
-  onFileSelected(event: any) {
+  private compressImageFile(file: File): Promise<File> {
+    return new Promise((resolve) => {
+      // Already small enough and a supported format — keep as is
+      if (file.size <= 900 * 1024 && ['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
+        resolve(file);
+        return;
+      }
+      const img = new Image();
+      img.onload = () => {
+        const MAX_DIM = 800;
+        let { width, height } = img;
+        if (width > MAX_DIM || height > MAX_DIM) {
+          const ratio = MAX_DIM / Math.max(width, height);
+          width = Math.round(width * ratio);
+          height = Math.round(height * ratio);
+        }
+        const canvas = document.createElement('canvas');
+        canvas.width = width;
+        canvas.height = height;
+        canvas.getContext('2d')!.drawImage(img, 0, 0, width, height);
+        URL.revokeObjectURL(img.src);
+        canvas.toBlob((blob) => {
+          if (!blob) { resolve(file); return; }
+          const name = (file.name || 'product').replace(/\.\w+$/, '') + '.jpg';
+          resolve(new File([blob], name, { type: 'image/jpeg' }));
+        }, 'image/jpeg', 0.85);
+      };
+      img.onerror = () => { URL.revokeObjectURL(img.src); resolve(file); };
+      img.src = URL.createObjectURL(file);
+    });
+  }
+
+  async onFileSelected(event: any) {
     const files = event.target.files;
     if (files && files.length > 0) {
       for (let i = 0; i < files.length; i++) {
         if (this.selectedFiles.length >= 3) break;
 
         const file = files[i];
-        if (file.size > 1 * 1024 * 1024) { // 1MB limit
+        if (!file.type || !file.type.startsWith('image/')) continue;
+
+        const compressed = await this.compressImageFile(file);
+        if (compressed.size > 1 * 1024 * 1024) { // 1MB limit
           alert('حجم هذه الصورة يتجاوز 1 ميجابايت. يرجى اختيار صورة أخرى أو تقليل حجمها.');
           continue;
         }
-        this.selectedFiles.push(file);
+        this.selectedFiles.push(compressed);
 
         const reader = new FileReader();
         reader.onload = (e) => {
           this.imagePreviews.push(e.target?.result as string);
           this.cdr.detectChanges();
         };
-        reader.readAsDataURL(file);
+        reader.readAsDataURL(compressed);
       }
+      // Allow re-selecting the same file again
+      event.target.value = '';
     }
   }
 
@@ -256,8 +303,16 @@ export class AddProductComponent implements OnInit, OnDestroy {
       const canvas = this.canvasElement.nativeElement;
       const context = canvas.getContext('2d');
 
-      canvas.width = video.videoWidth;
-      canvas.height = video.videoHeight;
+      const MAX_DIM = 800;
+      let w = video.videoWidth;
+      let h = video.videoHeight;
+      if (w > MAX_DIM || h > MAX_DIM) {
+        const ratio = MAX_DIM / Math.max(w, h);
+        w = Math.round(w * ratio);
+        h = Math.round(h * ratio);
+      }
+      canvas.width = w;
+      canvas.height = h;
       context.drawImage(video, 0, 0, canvas.width, canvas.height);
 
       canvas.toBlob((blob: Blob) => {
@@ -285,7 +340,7 @@ export class AddProductComponent implements OnInit, OnDestroy {
 
           this.closeCamera();
         }
-      }, 'image/jpeg');
+      }, 'image/jpeg', 0.85);
     }
   }
 
@@ -301,6 +356,12 @@ export class AddProductComponent implements OnInit, OnDestroy {
       return;
     }
 
+    // Double-check book upload setting only if user chose books
+    if (this.productForm.value.category === 'كتب' && !this.allowPublisherUpload) {
+      alert('عذراً، إضافة الكتب معطلة حالياً من قبل الإدارة. يمكنك إضافة المنتجات غير الكتابية بشكل طبيعي.');
+      return;
+    }
+
     if (this.productForm.valid && this.selectedFiles.length > 0) {
       this.loading = true;
       const formData = new FormData();
@@ -310,14 +371,14 @@ export class AddProductComponent implements OnInit, OnDestroy {
       formData.append('product_quantity', this.productForm.value.stock_quantity);
       formData.append('price_cost', this.productForm.value.price_cost || '0');
       formData.append('product_category', this.productForm.value.category === 'كتب' ? this.productForm.value.book_category : this.productForm.value.category);
-      formData.append('copyType', this.productForm.value.copyType || '');
+      formData.append('copyType', this.productForm.value.category === 'كتب' ? (this.productForm.value.copyType || '') : '');
       formData.append('condition', this.productForm.value.condition || '');
       formData.append('weight', this.productForm.value.weight);
       formData.append('length', this.productForm.value.length || '');
       formData.append('width', this.productForm.value.width || '');
       formData.append('height', this.productForm.value.height || '');
-      formData.append('productType', this.productForm.value.productType || 'physical');
-      formData.append('amazonAsin', this.productForm.value.amazonAsin || '');
+      formData.append('productType', 'physical');
+      formData.append('amazonAsin', '');
 
       this.selectedFiles.forEach((file, index) => {
         formData.append('images', file);
@@ -344,7 +405,7 @@ export class AddProductComponent implements OnInit, OnDestroy {
             alert('حسابك قيد المراجعة من قبل الإدارة. لا يمكنك إضافة منتجات حتى يتم الموافقة على حسابك.');
             this.router.navigate(['/merchant/dashboard']);
           } else {
-            alert('فشل في إضافة المنتج. يرجى المحاولة مرة أخرى.');
+            alert(error.error?.message || 'فشل في إضافة المنتج. يرجى المحاولة مرة أخرى.');
           }
         }
       });
@@ -361,6 +422,10 @@ export class AddProductComponent implements OnInit, OnDestroy {
     this.showSuccessModal = false;
     // Reset the form
     this.productForm.reset({
+      category: '',
+      book_category: '',
+      copyType: '',
+      condition: '',
       stock_quantity: 0,
       price_cost: ''
     });

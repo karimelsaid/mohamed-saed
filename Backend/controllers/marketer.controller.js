@@ -19,7 +19,7 @@ const getBaseUrl = (req) => {
     let protocol = req.headers['x-forwarded-proto'] || req.protocol;
     let host = req.headers.host;
  
-    if (host && host.includes('knoozbook.com')) {
+    if (host && host.includes('karamawy.com')) {
         protocol = 'https';
     } else if (host && host.includes('localhost:3000')) {
         // Local development fix: redirect back to Angular port 4200

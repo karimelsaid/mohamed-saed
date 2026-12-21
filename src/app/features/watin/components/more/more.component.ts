@@ -18,7 +18,7 @@ import { Subscription } from 'rxjs';
           <i *ngIf="!user.profileImage" class="fas fa-user"></i>
         </div>
         <div class="user-info">
-          <h2>{{ user.username || 'مستخدم كنوز' }}</h2>
+          <h2>{{ user.username || 'مستخدم كرماوي' }}</h2>
           <p class="dua">«اللهم اجعلنا من أهل العلم والعمل»</p>
         </div>
       </div>
@@ -36,13 +36,13 @@ import { Subscription } from 'rxjs';
       <!-- Menu List -->
       <div class="menu-list">
         <!-- Kenouz Apps Section -->
-        <div class="menu-section-title">تطبيقات كنوز (نظام متكامل)</div>
-        <a class="menu-item app-item" href="https://knoozbook.com" target="_blank">
-          <div class="app-icon knoozbook-icon">
+        <div class="menu-section-title">تطبيقات كرماوي (نظام متكامل)</div>
+        <a class="menu-item app-item" href="https://karamawy.com" target="_blank">
+          <div class="app-icon karamawy-icon">
             <i class="fas fa-book"></i>
           </div>
           <div class="app-info">
-            <span class="app-name">KnoozBook</span>
+            <span class="app-name">Karamawy</span>
             <span class="app-desc">منصة الكتب الإسلامية والمخطوطات</span>
           </div>
           <div class="app-actions">
@@ -51,7 +51,7 @@ import { Subscription } from 'rxjs';
           </div>
         </a>
 
-        <a class="menu-item app-item" href="https://knoozbook.com" target="_blank">
+        <a class="menu-item app-item" href="https://karamawy.com" target="_blank">
           <div class="app-icon mushaf-icon">
             <i class="fas fa-quran"></i>
           </div>
@@ -236,7 +236,7 @@ import { Subscription } from 'rxjs';
       color: white;
       font-size: 20px;
     }
-    .knoozbook-icon {
+    .karamawy-icon {
       background: linear-gradient(135deg, #1f3a2e, #152a21);
     }
     .mushaf-icon {

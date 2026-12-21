@@ -25,7 +25,7 @@ const automationSettingSchema = new mongoose.Schema({
         lastStatus: String
     },
     n8nConfig: {
-        apiUrl: { type: String, default: 'https://n8n.knoozbook.com' },
+        apiUrl: { type: String, default: 'https://n8n.karamawy.com' },
         apiKey: { type: String, default: '' },
         syncEnabled: { type: Boolean, default: false }
     },

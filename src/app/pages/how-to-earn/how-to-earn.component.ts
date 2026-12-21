@@ -87,7 +87,7 @@ export class HowToEarnComponent implements OnInit {
     {
       icon: faBriefcase,
       title: 'للتجار وصناع المحتوى 💼',
-      description: 'عندك منتج أو جمهور؟ حوّله لدخل حقيقي من خلال كنوز بوك.',
+      description: 'عندك منتج أو جمهور؟ حوّله لدخل حقيقي من خلال كرماوي.',
       button: { text: 'سجل كتاجر ➜', link: '/register', queryParams: { type: 'merchant' } }
     }
   ];

@@ -3,8 +3,6 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { AdminService } from '../../services/admin.service';
 import { FontAwesomeModule } from '@fortawesome/angular-fontawesome';
-import { library } from '@fortawesome/fontawesome-svg-core';
-import { fas } from '@fortawesome/free-solid-svg-icons';
 
 @Component({
     selector: 'app-subscription-settings',
@@ -32,9 +30,7 @@ export class SubscriptionSettingsComponent implements OnInit {
     successMessage: string | null = null;
     errorMessage: string | null = null;
 
-    constructor(private adminService: AdminService) {
-        library.add(fas);
-    }
+    constructor(private adminService: AdminService) { }
 
     ngOnInit(): void {
         this.loadSettings();

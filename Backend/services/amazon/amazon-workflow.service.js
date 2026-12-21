@@ -282,7 +282,7 @@ class AmazonWorkflowService {
       let finalImageUrl = null;
 
       if (rawImageUrl) {
-        const backendUrl = process.env.BACKEND_URL || 'https://knoozbook.com/api';
+        const backendUrl = process.env.BACKEND_URL || 'https://karamawy.com/api';
         const baseUrl = backendUrl.replace('/api', '');
 
         // Clean up the string just in case
@@ -428,7 +428,7 @@ class AmazonWorkflowService {
       let finalImageUrl = null;
 
       if (rawImageUrl) {
-        const backendUrl = process.env.BACKEND_URL || 'https://knoozbook.com/api';
+        const backendUrl = process.env.BACKEND_URL || 'https://karamawy.com/api';
         const baseUrl = backendUrl.replace('/api', '');
 
         // Clean up the string just in case

@@ -228,10 +228,10 @@ export class MarketerManagementComponent implements OnInit {
     
     // Check if it already contains uploads
     if (cleanPath.startsWith('uploads/')) {
-        return `https://knoozbook.com/${cleanPath}`;
+        return `https://karamawy.com/${cleanPath}`;
     }
     
-    return `https://knoozbook.com/uploads/${cleanPath}`;
+    return `https://karamawy.com/uploads/${cleanPath}`;
   }
 
   addPrize() {

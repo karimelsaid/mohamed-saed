@@ -76,7 +76,7 @@ const createPaymentSession = async (req, res) => {
             amount: formattedAmount,
             currency: currency,
             order: orderId,
-            merchantRedirect: merchantRedirect || `https://knoozbook.com/order/callback`,
+            merchantRedirect: merchantRedirect || `https://karamawy.com/order/callback`,
             display: 'ar',
             type: 'one-time',
             allowedMethods: 'card,wallet',
@@ -202,7 +202,7 @@ const createSubscriptionPaymentSession = async (req, res) => {
             amount: formattedAmount,
             currency: currency,
             order: subscriptionId, // Use subscriptionId as order reference
-            merchantRedirect: merchantRedirect || `https://knoozbook.com/order/callback`,
+            merchantRedirect: merchantRedirect || `https://karamawy.com/order/callback`,
             display: 'ar', // Arabic for better UX
             type: 'one-time',
             allowedMethods: 'card,wallet',
@@ -394,7 +394,7 @@ const verifyOrderPayment = async (req, res) => {
                 : null;
             
             if (firstBookId) {
-                await axios.post('https://n8n.knoozbook.com/webhook/book-recommendation', {
+                await axios.post('https://n8n.karamawy.com/webhook/book-recommendation', {
                     userId: user._id.toString(),
                     eventType: 'purchase',
                     bookId: firstBookId.toString()

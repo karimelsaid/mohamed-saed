@@ -1,6 +1,6 @@
 /**
  * Amazon Egypt Affiliate Helper
- * Kenouz Book (knoozbook.com)
+ * Kenouz Book (karamawy.com)
  * Store ID: knoozbook-21
  */
 

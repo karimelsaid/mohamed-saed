@@ -37,6 +37,11 @@ const userSchema = new mongoose.Schema({
   approved: { type: Boolean, default: false },
   suspended: { type: Boolean, default: false }, // إيقاف الحساب مؤقتاً
   merchantName: { type: String },
+  merchantType: {
+    type: String,
+    enum: ['general', 'bookstore', 'publisher', 'electronics', 'clothing', 'cosmetics', 'shoes', 'furniture', 'games', 'fabrics', 'stationery', 'other'],
+    default: 'general'
+  },
   coverPhoto: { type: String }, // صورة غلاف المتجر
   preparationTime: { type: Number, default: 1 }, // مدة تجهيز الطلب (1 أو 2 يوم)
   merchantShippingMethod: { type: String, enum: ['merchant', 'knoozbook'], default: 'knoozbook' }, // تفضيل الشحن للتاجر

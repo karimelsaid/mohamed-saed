@@ -1541,7 +1541,7 @@ class BookSearchService {
    * @returns {Object} - الكتاب المنسق
    */
   formatBookForAI(book) {
-    const baseUrl = 'https://knoozbook.com';
+    const baseUrl = 'https://karamawy.com';
     const encodedName = encodeURIComponent(book.product_name.replace(/\s+/g, '-'));
     
     // التأكد من وجود id صحيح

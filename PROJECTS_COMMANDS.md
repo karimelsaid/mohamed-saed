@@ -699,8 +699,8 @@ The projects use proxy configuration files to route API requests during developm
   - projects/watin/watin-proxy.conf.dev.json - واتن (يتصل بـ localhost:5050)
 
 **Production (Production Mode) / الإنتاج**:
-- `proxy.conf.prod.json` - Kenouz & Mushaf (connects to https://knoozbook.com)
-  - proxy.conf.prod.json - كنوز والمصحف (يتصل بـ https://knoozbook.com)
+- `proxy.conf.prod.json` - Kenouz & Mushaf (connects to https://karamawy.com)
+  - proxy.conf.prod.json - كنوز والمصحف (يتصل بـ https://karamawy.com)
 - `projects/watin/watin-proxy.conf.json` - Watin (connects to production)
   - projects/watin/watin-proxy.conf.json - واتن (يتصل بالإنتاج)
 
@@ -714,8 +714,8 @@ The projects use proxy configuration files to route API requests during developm
 - `/admin` → `http://localhost:3000`
 
 **Production / الإنتاج**:
-- All requests → `https://knoozbook.com`
-- جميع الطلبات → `https://knoozbook.com`
+- All requests → `https://karamawy.com`
+- جميع الطلبات → `https://karamawy.com`
 
 ### Scripts Updated / السكريبتات المحدثة
 
@@ -785,3 +785,14 @@ docker-compose up                    # تشغيل كل شيء في Docker
 ---
 
 **Last Updated**: 2026-11-14 / **آخر تحديث**: 2026-11-14
+بناء + رفع + إعادة تشغيل (الأكثر استخدامًا):
+
+.\deploy.ps1
+
+رفع فقط بدون إعادة بناء Angular (إذا عدّلت ملفات Backend/ فقط):
+
+.\deploy.ps1 -SkipBuild
+
+بناء + رفع + تثبيت مكتبات السيرفر (إذا عدّلت Backend/package.json):
+
+.\deploy.ps1 -InstallDeps

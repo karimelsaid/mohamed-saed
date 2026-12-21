@@ -1,442 +1,495 @@
-<div class="bg-white/95 dark:bg-gray-900/95 p-2 md:p-4 fixed top-0 w-full h-auto z-[999] shadow-2xl">
-  <div class="flex items-center justify-around">
+<header class="fixed top-0 inset-x-0 z-[999] bg-white/95 dark:bg-slate-950/95 backdrop-blur-md border-b border-slate-200/80 dark:border-slate-800/80 transition-colors duration-200"
+  style="padding-top: constant(safe-area-inset-top); padding-top: env(safe-area-inset-top);">
+  <!-- Row 1: Primary Bar (Logo + Search + Core Actions) -->
+  <div class="max-w-7xl mx-auto px-3 sm:px-4 lg:px-6 flex flex-wrap md:flex-nowrap items-center justify-between gap-x-2 gap-y-2 py-2 md:py-0 md:h-16 md:gap-6">
+    <!-- Mobile Menu Toggle + Logo -->
+    <div class="order-1 flex items-center gap-2 shrink-0">
+      <button type="button" data-menu-toggle (click)="openBars=!openBars"
+        [attr.aria-label]="openBars ? 'إغلاق القائمة الرئيسية' : 'فتح القائمة الرئيسية'"
+        [attr.aria-expanded]="openBars"
+        class="md:hidden w-9 h-9 rounded-full flex items-center justify-center text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors">
+        <fa-icon [icon]="openBars ? faClose : faBars" class="text-lg" aria-hidden="true"></fa-icon>
+      </button>
 
-    <div routerLink="/" class="cursor-pointer transition-transform duration-300 hover:scale-105">
-      <img class="w-14 rounded-lg shadow-md hover:shadow-lg transition-shadow duration-300" src="logoname2.jpg"
-        alt="Logo">
+      <a routerLink="/" aria-label="كرماوي - الصفحة الرئيسية"
+        class="shrink-0 flex items-center rounded-lg focus-visible:outline-none">
+        <img class="h-8 sm:h-9 w-auto object-contain bg-white px-2 py-1 rounded-lg border border-slate-100 dark:border-transparent"
+          src="karamawy-logo.png" alt="karamawy">
+      </a>
     </div>
 
-    <app-navbar-icons class="hidden md:block" [isBottomNav]="false"
-      (accountClick)="openAccountModal()"></app-navbar-icons>
-
-    <div [ngClass]="{'md:hidden': isLibraryPage() || isReaderCommunityPage() || isPersonalProfilePage()}"
-      class="w-full md:absolute md:top-[72px] md:left-0 md:right-0 m-4 md:py-3 transition-all duration-300">
-      <div class="search-bar-container relative flex justify-center max-w-4xl mx-auto">
-        <app-search-bar class="w-full" [allBooks]="allBooks" (searchExecuted)="onSearchExecuted($event)">
-        </app-search-bar>
-      </div>
+    <!-- Search Bar (Full-width second row on mobile, centered on desktop — single instance!) -->
+    <div [ngClass]="{'hidden md:block': isLibraryPage() || isReaderCommunityPage() || isPersonalProfilePage()}"
+      class="order-3 md:order-2 w-full md:w-auto md:flex-1 md:min-w-0 md:max-w-2xl md:mx-2 pb-1 md:pb-0">
+      <app-search-bar class="block w-full" [allBooks]="allBooks" (searchExecuted)="onSearchExecuted($event)">
+      </app-search-bar>
     </div>
 
-    <div class="hidden md:block text-[12px] text-gray-600 dark:text-white/95 rtl font-bold">
-      <div class="grid h-1/2 sm:flex gap-1 justify-center items-center">
+    <!-- Actions Cluster (Compact bell + dark mode on mobile; full cluster on desktop) -->
+    <div class="order-2 md:order-3 flex items-center gap-1 md:gap-1.5 shrink-0" dir="rtl">
+      <!-- Notifications (shared on both mobile & desktop) -->
+      <app-navbar-icons [showOnlyNotification]="true" [isBottomNav]="false"></app-navbar-icons>
 
-        <div
-          class="flex items-end sm:items-center cursor-pointer px-1 py-2 rounded-lg hover:bg-white/10 transition-all duration-300 hover:scale-105"
-          routerLink="/Home" routerLinkActive="text-blue-400 bg-white/20" [routerLinkActiveOptions]="{exact:true}">
-          <fa-icon class="m-1 text-2xl sm:text-sm text-right transition-transform duration-300"
-            [icon]="faHome"></fa-icon>
-          <span class="ml-1 text-sm sm:text-xs">الصفحه الرئيسيه</span>
-        </div>
-        <div
-          class="flex items-end sm:items-center cursor-pointer px-1 py-2 rounded-lg hover:bg-white/10 transition-all duration-300 hover:scale-105"
-          (click)="scrollBook=!scrollBook" [ngClass]="{'text-blue-400 bg-white/20': !scrollBook}">
-          <fa-icon class="m-1 text-2xl sm:text-sm text-right transition-transform duration-300"
-            [icon]="faBook"></fa-icon>
-          <span class="ml-1 text-sm sm:text-xs">كتب
-            <fa-icon [ngClass]="{hidden:!scrollBook}"
-              class="text-xs mx-2 sm:mx-0 mb-1 transition-transform duration-300" [icon]="faChevronDown"></fa-icon>
-            <fa-icon [ngClass]="{hidden:scrollBook}" class="text-xs mx-2 sm:mx-0 mb-1 transition-transform duration-300"
-              [icon]="faChevronUp"></fa-icon>
-          </span>
-        </div>
-        <div
-          class="flex items-end sm:items-center cursor-pointer px-1 py-2 rounded-lg hover:bg-white/10 transition-all duration-300 hover:scale-105"
-          routerLink="/office-supplies" routerLinkActive="text-blue-400 bg-white/20" [routerLinkActiveOptions]="{exact:true}">
-          <fa-icon class="m-1 text-2xl sm:text-sm text-right transition-transform duration-300"
-            [icon]="faTools"></fa-icon>
-          <span class="ml-1 text-sm sm:text-xs">أدوات مكتبية</span>
-        </div>
+      <!-- Desktop-Only Favorites -->
+      <a routerLink="/favorites"
+        aria-label="المفضلة"
+        title="المفضلة"
+        routerLinkActive="bg-slate-100 dark:bg-slate-800 text-brand-700 dark:text-accent-300"
+        class="hidden md:flex relative w-10 h-10 rounded-full items-center justify-center text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-white transition-colors">
+        <fa-icon [icon]="faHeart" class="text-[17px]" aria-hidden="true"></fa-icon>
+        <span *ngIf="favoritesCount > 0"
+          class="absolute top-0.5 right-0.5 min-w-[18px] h-[18px] px-1 rounded-full bg-red-600 text-white text-[10px] font-bold flex items-center justify-center leading-none border-2 border-white dark:border-slate-950">
+          {{ favoritesCount > 99 ? '99+' : favoritesCount }}
+        </span>
+      </a>
 
-        <div
-          class="flex items-end sm:items-center cursor-pointer px-1 py-2 rounded-lg hover:bg-white/10 transition-all duration-300 hover:scale-105"
-          routerLink="/library" routerLinkActive="text-blue-400 bg-white/20" [routerLinkActiveOptions]="{exact:true}">
-          <fa-icon class="m-1 text-2xl sm:text-sm text-right transition-transform duration-300"
-            [icon]="faBookReader"></fa-icon>
-          <span class="ml-1 text-sm sm:text-xs">المكتبة الرقمية</span>
-        </div>
+      <!-- Desktop-Only Cart -->
+      <a routerLink="/basket"
+        aria-label="سلة المشتريات"
+        title="سلة المشتريات"
+        routerLinkActive="bg-slate-100 dark:bg-slate-800 text-brand-700 dark:text-accent-300"
+        class="hidden md:flex relative w-10 h-10 rounded-full items-center justify-center text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-white transition-colors">
+        <fa-icon [icon]="faShoppingCart" class="text-[17px]" aria-hidden="true"></fa-icon>
+        <span *ngIf="cartCount > 0"
+          class="absolute top-0.5 right-0.5 min-w-[18px] h-[18px] px-1 rounded-full bg-brand-700 dark:bg-accent-500 text-white dark:text-slate-950 text-[10px] font-bold flex items-center justify-center leading-none border-2 border-white dark:border-slate-950">
+          {{ cartCount > 99 ? '99+' : cartCount }}
+        </span>
+      </a>
 
-        <div
-          class="flex items-end sm:items-center cursor-pointer px-1 py-2 rounded-lg hover:bg-blue-400/20 transition-all duration-300 hover:scale-105"
-          routerLink="/reader-community" routerLinkActive="text-blue-400 bg-blue-400/20"
-          [routerLinkActiveOptions]="{exact:true}">
-          <fa-icon class="m-1 text-2xl sm:text-sm text-right transition-transform duration-300 text-blue-500"
-            [icon]="faUsers"></fa-icon>
-          <span class="ml-1 text-sm sm:text-xs font-bold text-blue-600 dark:text-blue-400">مجتمع القراء</span>
-        </div>
+      <span class="hidden md:block w-px h-6 bg-slate-200 dark:bg-slate-800 mx-1" aria-hidden="true"></span>
 
-        <div
-          class="flex items-end sm:items-center cursor-pointer px-1 py-2 rounded-lg hover:bg-yellow-400/20 transition-all duration-300 hover:scale-105"
-          routerLink="/earn" routerLinkActive="text-yellow-400 bg-yellow-400/20"
-          [routerLinkActiveOptions]="{exact:true}">
-          <fa-icon class="m-1 text-2xl sm:text-sm text-right transition-transform duration-300 text-yellow-500"
-            [icon]="faCoins"></fa-icon>
-          <span class="ml-1 text-sm sm:text-xs font-bold text-yellow-600 dark:text-yellow-400">اكسب من القراءة</span>
-        </div>
-
-        <div
-          class="flex items-end sm:items-center cursor-pointer px-1 py-2 rounded-lg hover:bg-red-400/20 transition-all duration-300 hover:scale-105"
-          routerLink="/bourse" routerLinkActive="text-red-400 bg-red-400/20"
-          [routerLinkActiveOptions]="{exact:true}">
-          <span class="w-2 h-2 bg-red-500 rounded-full animate-pulse ml-1"></span>
-          <span class="ml-1 text-sm sm:text-xs font-bold text-red-600 dark:text-red-400">📈 البورصة</span>
-        </div>
-
-        <div *ngIf="isMarketer"
-          class="flex items-end sm:items-center cursor-pointer px-1 py-2 rounded-lg hover:bg-green-400/20 transition-all duration-300 hover:scale-105"
-          routerLink="/marketer-hub" routerLinkActive="text-green-400 bg-green-400/20"
-          [routerLinkActiveOptions]="{exact:true}">
-          <fa-icon class="m-1 text-2xl sm:text-sm text-right transition-transform duration-300 text-green-500"
-            [icon]="faChartLine"></fa-icon>
-          <span class="ml-1 text-sm sm:text-xs font-bold text-green-600 dark:text-green-400">
-            {{ user?.role === 'marketer' || isAdmin ? 'لوحة المسوق' : 'انضم للمسوقين' }}
-          </span>
-        </div>
-
-        <div *ngIf="isLoggedIn"
-          class="flex items-end sm:items-center cursor-pointer px-1 py-2 rounded-lg hover:bg-[var(--knooz-gold)]/20 transition-all duration-300 hover:scale-105"
-          routerLink="/partner-dashboard" routerLinkActive="text-[var(--knooz-gold)] bg-[var(--knooz-gold)]/20"
-          [routerLinkActiveOptions]="{exact:true}">
-          <fa-icon class="m-1 text-2xl sm:text-sm text-right transition-transform duration-300 text-[var(--knooz-gold)]"
-            [icon]="faHandshake"></fa-icon>
-          <span class="ml-1 text-sm sm:text-xs font-bold text-[var(--knooz-gold)]">شريك</span>
-        </div>
-        <!-- Desktop Dropdown Overlay -->
-        <div *ngIf="!scrollBook || !scrollProducts" class="fixed inset-0 bg-black bg-opacity-50 backdrop-blur-sm z-40"
-          (click)="scrollBook=true; scrollProducts=true"></div>
-
-        <!-- Books Dropdown -->
-        <ul [ngClass]="{hidden:scrollBook}"
-          class="absolute bg-white dark:bg-[#0a1325] text-blue-950 dark:text-blue-100 right-36 md:right-[220px] top-20 rounded-lg shadow-2xl border border-blue-200 dark:border-blue-800 w-48 lg:w-[500px] xl:w-[650px] overflow-hidden transform transition-all duration-300 ease-in-out z-50 opacity-0 scale-95"
-          [style.opacity]="scrollBook ? '0' : '1'" [style.transform]="scrollBook ? 'scale(0.95)' : 'scale(1)'"
-          (click)="$event.stopPropagation()">
-          <!-- Header -->
-          <div
-            class="bg-gradient-to-r from-blue-600 to-blue-800 dark:from-blue-700 dark:to-blue-900 text-white px-4 py-3">
-            <div class="flex items-center">
-              <fa-icon class="text-lg ml-2" [icon]="faBook"></fa-icon>
-              <span class="font-bold text-sm">أقسام الكتب</span>
-            </div>
-          </div>
-
-          <!-- Menu Items -->
-          <div class="py-2 grid grid-cols-1 lg:grid-cols-2 xl:grid-cols-3 max-h-[70vh] overflow-y-auto">
-            <!-- Dynamic Book Categories -->
-            <div *ngFor="let cat of bookCategories" (click)="scrollBook = true" 
-              [routerLink]="['/category', cat]" routerLinkActive="text-orange-400 font-bold bg-blue-50 dark:bg-blue-900/30"
-              class="cursor-pointer flex items-center px-4 py-3 hover:bg-blue-50 dark:hover:bg-blue-900/30 transition-colors duration-200 group">
-              <fa-icon
-                class="text-blue-600 dark:text-blue-400 ml-3 text-sm group-hover:scale-110 transition-transform duration-200"
-                [icon]="getCategoryIcon(cat)"></fa-icon>
-              <li class="text-sm font-medium group-hover:text-blue-700 dark:group-hover:text-blue-300 transition-colors duration-200">{{ cat }}</li>
-            </div>
-
-            <!-- Other Categories -->
-            <div *ngFor="let cat of otherCategories" (click)="scrollBook = true" 
-              [routerLink]="['/category', cat]" routerLinkActive="text-orange-400"
-              class="cursor-pointer flex items-center px-4 py-3 hover:bg-blue-50 dark:hover:bg-blue-900/30 transition-colors duration-200 group">
-              <fa-icon
-                class="text-blue-600 dark:text-blue-400 ml-3 text-sm group-hover:scale-110 transition-transform duration-200"
-                [icon]="getCategoryIcon(cat)"></fa-icon>
-              <li class="text-sm font-medium">{{ cat }}</li>
-            </div>
-
-            <!-- Fallback if no dynamic categories yet -->
-            <ng-container *ngIf="bookCategories.length === 0">
-              <div (click)="scrollBook = true" routerLinkActive="text-orange-400" routerLink="/Islamic"
-                class="cursor-pointer flex items-center px-4 py-3 hover:bg-blue-50 dark:hover:bg-blue-900/30 transition-colors duration-200 group">
-                <fa-icon class="text-blue-600 dark:text-blue-400 ml-3 text-sm group-hover:scale-110 transition-transform duration-200" [icon]="faMosque"></fa-icon>
-                <li class="text-sm font-medium">دينية</li>
-              </div>
-              <!-- ... more fallbacks can be added or just let dynamic take over ... -->
-            </ng-container>
-          </div>
-
-          <!-- Footer -->
-          <div
-            class="border-t border-blue-200 dark:border-blue-800 bg-gradient-to-r from-orange-50 to-yellow-50 dark:from-orange-900/20 dark:to-yellow-900/20 px-4 py-3">
-            <p class="text-xs text-blue-600 dark:text-blue-400 text-center font-semibold">استكشف مجموعتنا المتنوعة من
-              الكتب - عروض خاصة متاحة!</p>
-          </div>
-        </ul>
-
-      </div>
-    </div>
-
-    <!-- Buttons Group -->
-    <div class="flex items-center gap-2">
-      <!-- Dark Mode Toggle Button -->
-      <div class="flex flex-col sm:flex-row items-center cursor-pointer" title="تبديل الوضع الداكن">
-        <button (click)="toggleDarkMode()"
-          class="bg-gray-200 dark:bg-gray-700 text-gray-800 dark:text-gray-200 rounded-full shadow-md focus:outline-none transition-colors duration-300 p-2">
-          <fa-icon *ngIf="isDarkMode" [icon]="faMoon" class="text-lg"></fa-icon>
-          <fa-icon *ngIf="!isDarkMode" [icon]="faMoon" class="text-lg"></fa-icon>
+      <!-- Desktop-Only Account Dropdown / Login Button -->
+      <div class="hidden md:block relative" data-account-menu>
+        <button *ngIf="!isLoggedIn" type="button" (click)="openAccountModal()"
+          class="h-10 px-4 rounded-full bg-slate-900 hover:bg-brand-700 dark:bg-white dark:hover:bg-slate-200 text-white dark:text-slate-900 text-xs font-semibold inline-flex items-center gap-2 transition-colors">
+          <fa-icon [icon]="faUser" class="text-xs" aria-hidden="true"></fa-icon>
+          <span>دخول</span>
         </button>
-      </div>
 
-      <!-- Full Screen Toggle Button -->
-      <!-- Show on all screens unless it is the Android Native App -->
-      <div *ngIf="!isAndroidApp" class="flex flex-col sm:flex-row items-center cursor-pointer"
-        title="تبديل الشاشة الكاملة">
-        <button (click)="toggleFullScreen()"
-          class="bg-gray-200 dark:bg-gray-700 text-gray-800 dark:text-gray-200 rounded-full shadow-md focus:outline-none transition-colors duration-300 p-2">
-          <fa-icon [icon]="faExpand" class="text-lg"></fa-icon>
+        <button *ngIf="isLoggedIn" type="button" (click)="toggleAccountMenu()"
+          [attr.aria-expanded]="accountMenuOpen"
+          aria-haspopup="menu"
+          aria-label="قائمة الحساب"
+          class="h-10 pl-2.5 pr-3 rounded-full border border-slate-200 dark:border-slate-700 hover:border-slate-300 dark:hover:border-slate-600 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 text-xs font-semibold inline-flex items-center gap-2 transition-colors max-w-[170px]">
+          <span class="w-6 h-6 rounded-full bg-brand-50 dark:bg-slate-800 text-brand-700 dark:text-accent-300 flex items-center justify-center shrink-0">
+            <fa-icon [icon]="faUser" class="text-[11px]" aria-hidden="true"></fa-icon>
+          </span>
+          <span class="truncate">{{ user?.merchantName || user?.name || 'حسابي' }}</span>
+          <fa-icon [icon]="accountMenuOpen ? faChevronUp : faChevronDown" class="text-[9px] text-slate-400 shrink-0" aria-hidden="true"></fa-icon>
         </button>
+
+        <!-- Account Menu Panel -->
+        <div *ngIf="isLoggedIn && accountMenuOpen" role="menu"
+          class="absolute left-0 mt-2 w-60 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-card-hover py-2 z-[1000] text-right">
+          <div class="px-4 py-2.5 border-b border-slate-100 dark:border-slate-800">
+            <p class="text-sm font-semibold text-slate-900 dark:text-white truncate">{{ user?.merchantName || user?.name || 'حسابي' }}</p>
+            <p class="text-[11px] text-slate-500 dark:text-slate-400 truncate">{{ user?.email || (isMerchant ? 'حساب تاجر' : 'عضو كرماوي') }}</p>
+          </div>
+
+          <div class="py-1">
+            <a routerLink="/profile" (click)="accountMenuOpen = false" role="menuitem"
+              class="flex items-center justify-between px-4 py-2 text-sm text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors">
+              <span class="flex items-center gap-2.5">
+                <fa-icon [icon]="faUser" class="w-4 text-slate-400" aria-hidden="true"></fa-icon>
+                حسابي الشخصي
+              </span>
+            </a>
+            <a routerLink="/requests" (click)="accountMenuOpen = false" role="menuitem"
+              class="flex items-center justify-between px-4 py-2 text-sm text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors">
+              <span class="flex items-center gap-2.5">
+                <fa-icon [icon]="faClipboardList" class="w-4 text-slate-400" aria-hidden="true"></fa-icon>
+                طلباتي
+              </span>
+              <span *ngIf="orderCount > 0"
+                class="text-[11px] font-semibold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 px-2 py-0.5 rounded-full">
+                {{ orderCount }}
+              </span>
+            </a>
+          </div>
+
+          <div *ngIf="isMerchant || isMarketer || isAdmin" class="border-t border-slate-100 dark:border-slate-800 my-1 pt-1">
+            <p class="px-4 py-1 text-[10px] font-semibold text-slate-400">لوحات التحكم</p>
+            <a *ngIf="isMerchant" routerLink="/merchant/dashboard" (click)="accountMenuOpen = false" role="menuitem"
+              class="flex items-center gap-2.5 px-4 py-2 text-sm text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors">
+              <fa-icon [icon]="faTachometerAlt" class="w-4 text-brand-600 dark:text-accent-300" aria-hidden="true"></fa-icon>
+              لوحة التاجر
+            </a>
+            <a *ngIf="isMarketer" routerLink="/marketer-hub" (click)="accountMenuOpen = false" role="menuitem"
+              class="flex items-center gap-2.5 px-4 py-2 text-sm text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors">
+              <fa-icon [icon]="faChartLine" class="w-4 text-emerald-600 dark:text-emerald-400" aria-hidden="true"></fa-icon>
+              {{ user?.role === 'marketer' || isAdmin ? 'لوحة المسوق' : 'انضم للمسوقين' }}
+            </a>
+            <a routerLink="/partner-dashboard" (click)="accountMenuOpen = false" role="menuitem"
+              class="flex items-center gap-2.5 px-4 py-2 text-sm text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors">
+              <fa-icon [icon]="faHandshake" class="w-4 text-accent-600 dark:text-accent-300" aria-hidden="true"></fa-icon>
+              لوحة الشريك
+            </a>
+            <a *ngIf="isAdmin" routerLink="/ControlPanel" (click)="accountMenuOpen = false" role="menuitem"
+              class="flex items-center gap-2.5 px-4 py-2 text-sm font-semibold text-brand-700 dark:text-accent-300 hover:bg-brand-50 dark:hover:bg-slate-800 transition-colors">
+              <fa-icon [icon]="faTachometerAlt" class="w-4" aria-hidden="true"></fa-icon>
+              إدارة المنصة
+            </a>
+          </div>
+        </div>
       </div>
 
+      <!-- Dark Mode Toggle (shared on both mobile & desktop) -->
+      <button type="button" (click)="toggleDarkMode()"
+        [attr.aria-label]="isDarkMode ? 'التبديل إلى الوضع الفاتح' : 'التبديل إلى الوضع الداكن'"
+        [attr.aria-pressed]="isDarkMode"
+        title="تبديل المظهر"
+        class="w-9 h-9 md:w-10 md:h-10 rounded-full flex items-center justify-center text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors">
+        <fa-icon [icon]="isDarkMode ? faSun : faMoon" class="text-[15px] md:text-[16px]" aria-hidden="true"></fa-icon>
+      </button>
+    </div>
+  </div>
 
+  <!-- Row 2: Slim Desktop Navigation Strip (No Duplication) -->
+  <nav aria-label="التنقل الرئيسي"
+    class="hidden md:block border-t border-slate-100 dark:border-slate-800/80 bg-white/80 dark:bg-slate-950/80" dir="rtl">
+    <div class="max-w-7xl mx-auto px-4 lg:px-6 h-10 flex items-center justify-between gap-4 text-[13px]">
+      <div class="flex items-center gap-1">
+        <!-- All Categories Mega Dropdown Trigger -->
+        <button type="button" (click)="toggleCategoriesMenu()"
+          [attr.aria-expanded]="!scrollBook"
+          aria-haspopup="true"
+          class="h-8 px-3 rounded-lg inline-flex items-center gap-1.5 font-semibold transition-colors"
+          [ngClass]="!scrollBook
+            ? 'bg-brand-700 text-white dark:bg-accent-500 dark:text-slate-950'
+            : 'text-slate-900 dark:text-white hover:bg-slate-100 dark:hover:bg-slate-800'">
+          <fa-icon [icon]="faBars" class="text-[11px]" aria-hidden="true"></fa-icon>
+          <span>الأقسام</span>
+          <fa-icon [icon]="scrollBook ? faChevronDown : faChevronUp" class="text-[9px]" aria-hidden="true"></fa-icon>
+        </button>
 
-      <!-- Bars Icon -->
-      <div>
-        <fa-icon (click)="openBars=!openBars" [ngClass]="{hidden:openBars}"
-          class="md:hidden font-bold text-xl bg-gray-200 dark:bg-gray-700 text-gray-800 dark:text-gray-200 cursor-pointer rounded-full p-2 shadow-lg hover:shadow-xl transition-all duration-300 hover:scale-110"
-          [icon]="faBars"></fa-icon>
-        <fa-icon (click)="openBars=!openBars" [ngClass]="{hidden:!openBars}" class="md:hidden cursor-pointer text-2xl"
-          [icon]="faClose"></fa-icon>
+        <span class="w-px h-4 bg-slate-200 dark:bg-slate-800 mx-1.5" aria-hidden="true"></span>
+
+        <a routerLink="/Home" routerLinkActive="text-brand-700 dark:text-accent-300 bg-slate-100/80 dark:bg-slate-800/60"
+          [routerLinkActiveOptions]="{exact:true}"
+          class="h-8 px-3 rounded-lg inline-flex items-center font-medium text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100/70 dark:hover:bg-slate-800/50 transition-colors">
+          الرئيسية
+        </a>
+        <a routerLink="/books" routerLinkActive="text-brand-700 dark:text-accent-300 bg-slate-100/80 dark:bg-slate-800/60"
+          [routerLinkActiveOptions]="{exact:true}"
+          class="h-8 px-3 rounded-lg inline-flex items-center font-medium text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100/70 dark:hover:bg-slate-800/50 transition-colors">
+          المنتجات
+        </a>
+        <a routerLink="/bourse" routerLinkActive="text-red-700 dark:text-red-400 bg-red-50 dark:bg-red-900/20"
+          [routerLinkActiveOptions]="{exact:true}"
+          class="h-8 px-3 rounded-lg inline-flex items-center gap-1.5 font-semibold text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-900/20 transition-colors">
+          <span class="w-1.5 h-1.5 rounded-full bg-red-500" aria-hidden="true"></span>
+          العروض
+        </a>
+        <a routerLink="/library" routerLinkActive="text-brand-700 dark:text-accent-300 bg-slate-100/80 dark:bg-slate-800/60"
+          [routerLinkActiveOptions]="{exact:true}"
+          class="h-8 px-3 rounded-lg inline-flex items-center font-medium text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100/70 dark:hover:bg-slate-800/50 transition-colors">
+          المكتبة الرقمية
+        </a>
+        <a routerLink="/reader-community" routerLinkActive="text-brand-700 dark:text-accent-300 bg-slate-100/80 dark:bg-slate-800/60"
+          [routerLinkActiveOptions]="{exact:true}"
+          class="h-8 px-3 rounded-lg inline-flex items-center font-medium text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100/70 dark:hover:bg-slate-800/50 transition-colors">
+          المجتمع
+        </a>
+        <a routerLink="/print" routerLinkActive="text-brand-700 dark:text-accent-300 bg-slate-100/80 dark:bg-slate-800/60"
+          [routerLinkActiveOptions]="{exact:true}"
+          class="h-8 px-3 rounded-lg inline-flex items-center font-medium text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100/70 dark:hover:bg-slate-800/50 transition-colors">
+          اطبعلي
+        </a>
+        <a routerLink="/earn" routerLinkActive="text-amber-700 dark:text-amber-400 bg-amber-50 dark:bg-amber-900/20"
+          [routerLinkActiveOptions]="{exact:true}"
+          class="h-8 px-3 rounded-lg inline-flex items-center font-medium text-slate-600 dark:text-slate-300 hover:text-amber-700 dark:hover:text-amber-400 hover:bg-amber-50/70 dark:hover:bg-amber-900/20 transition-colors">
+          اكسب معنا
+        </a>
+      </div>
+
+      <!-- Quiet Right-End Merchant CTA -->
+      <a *ngIf="!isMerchant" routerLink="/register"
+        class="h-7 px-3 rounded-full text-xs font-medium text-slate-500 dark:text-slate-400 hover:text-brand-700 dark:hover:text-accent-300 hover:bg-slate-100 dark:hover:bg-slate-800 inline-flex items-center transition-colors shrink-0">
+        بع منتجاتك على كرماوي
+      </a>
+    </div>
+  </nav>
+
+  <!-- Desktop Mega-Dropdown Overlay -->
+  <div *ngIf="!scrollBook" class="hidden md:block fixed inset-0 top-[105px] bg-slate-950/30 backdrop-blur-[1px] z-40"
+    (click)="scrollBook = true"></div>
+
+  <!-- Desktop Categories Mega-Dropdown -->
+  <div *ngIf="!scrollBook" dir="rtl"
+    (click)="$event.stopPropagation()"
+    class="hidden md:block absolute inset-x-0 top-full z-50 border-b border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-card-hover">
+    <div class="max-w-7xl mx-auto px-6 py-6">
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-8">
+        <!-- General Store Categories -->
+        <div class="lg:col-span-5">
+          <h3 class="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-3">أقسام المتجر</h3>
+          <div class="grid grid-cols-2 gap-1">
+            <a *ngFor="let cat of productSections" (click)="scrollBook = true"
+              [routerLink]="['/category', cat]"
+              routerLinkActive="bg-brand-50 dark:bg-slate-800 text-brand-700 dark:text-accent-300 font-semibold"
+              class="px-3 py-2 rounded-xl text-sm text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors">
+              {{ cat }}
+            </a>
+          </div>
+        </div>
+
+        <!-- Book Categories -->
+        <div class="lg:col-span-7 lg:border-r lg:border-slate-100 lg:dark:border-slate-800 lg:pr-8">
+          <h3 class="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-3">أقسام الكتب والتصنيفات</h3>
+          <div class="grid grid-cols-2 xl:grid-cols-3 gap-1">
+            <a *ngFor="let cat of bookCategories" (click)="scrollBook = true"
+              [routerLink]="['/category', cat]"
+              routerLinkActive="bg-brand-50 dark:bg-slate-800 text-brand-700 dark:text-accent-300 font-semibold"
+              class="px-3 py-2 rounded-xl text-sm text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors">
+              {{ cat }}
+            </a>
+            <a *ngFor="let cat of otherCategories" (click)="scrollBook = true"
+              [routerLink]="['/category', cat]"
+              routerLinkActive="bg-brand-50 dark:bg-slate-800 text-brand-700 dark:text-accent-300 font-semibold"
+              class="px-3 py-2 rounded-xl text-sm text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors">
+              {{ cat }}
+            </a>
+          </div>
+        </div>
+      </div>
+
+      <div class="mt-5 pt-4 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between">
+        <span class="text-xs text-slate-500 dark:text-slate-400">تصفح مئات المتاجر ودور النشر في مكان واحد</span>
+        <a (click)="scrollBook = true" routerLink="/books"
+          class="text-sm font-semibold text-brand-700 dark:text-accent-300 hover:underline">
+          عرض جميع المنتجات
+        </a>
       </div>
     </div>
   </div>
 
-  <!-- Mobile Menu Container -->
-  <div class="rtl md:hidden z-40 relative">
-    <!-- Mobile Menu Overlay -->
-    <div *ngIf="openBars" class="fixed inset-0 bg-black bg-opacity-50 backdrop-blur-sm z-40" (click)="exitBars()"></div>
+  <!-- Mobile Slide-Out Drawer (App-Grade 2027 Design) -->
+  <div class="rtl md:hidden relative" dir="rtl">
+    <!-- Backdrop -->
+    <div *ngIf="openBars"
+      class="fixed inset-0 bg-slate-950/50 backdrop-blur-[2px] z-[1000] transition-opacity"
+      (click)="exitBars()"></div>
 
-    <!-- Mobile Menu Panel -->
-    <div [ngClass]="{'translate-x-0': openBars, 'translate-x-full': !openBars}"
-      class="mobile-menu-panel fixed top-0 right-0 h-full w-80 max-w-[85vw] bg-white dark:bg-[#0a1325] shadow-2xl transform transition-transform duration-300 ease-in-out z-50 overflow-y-auto"
+    <!-- Drawer Panel -->
+    <aside [ngClass]="openBars ? 'translate-x-0' : 'translate-x-full'"
+      aria-label="القائمة الجانبية"
+      [attr.aria-hidden]="!openBars"
+      class="mobile-menu-panel fixed top-0 right-0 h-[100dvh] w-[300px] max-w-[86vw] bg-white dark:bg-slate-950 border-l border-slate-200/80 dark:border-slate-800 shadow-2xl transform transition-transform duration-300 ease-out z-[1001] flex flex-col"
       (click)="$event.stopPropagation()">
 
-      <!-- Mobile Menu Header -->
-      <div class="bg-gradient-to-r from-blue-600 to-blue-800 dark:from-blue-700 dark:to-blue-900 text-white p-6">
-        <div class="flex items-center justify-between">
-          <div class="flex gap-4 items-center">
-            <img class="w-10 h-10 rounded-full mr-3" src="logoname2.jpg" alt="Logo">
-            <h2 class="text-lg font-bold">القائمة الرئيسية</h2>
-          </div>
-          <button (click)="exitBars()"
-            class="p-2 rounded-full hover:bg-white hover:bg-opacity-20 transition-colors duration-200">
-            <fa-icon [icon]="faClose" class="text-xl"></fa-icon>
+      <!-- Drawer Header: Account Card -->
+      <div class="px-4 pt-5 pb-4 border-b border-slate-100 dark:border-slate-800/80 shrink-0"
+        style="padding-top: calc(1.25rem + env(safe-area-inset-top));">
+        <div class="flex items-center justify-between mb-4">
+          <img class="h-7 w-auto object-contain bg-white px-2 py-0.5 rounded-md border border-slate-100 dark:border-transparent"
+            src="karamawy-logo.png" alt="karamawy">
+          <button type="button" (click)="exitBars()" aria-label="إغلاق القائمة"
+            class="w-9 h-9 rounded-full flex items-center justify-center text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors">
+            <fa-icon [icon]="faClose" class="text-lg" aria-hidden="true"></fa-icon>
           </button>
         </div>
+
+        <!-- Logged In User Summary -->
+        <a *ngIf="isLoggedIn" routerLink="/profile" (click)="exitBars()"
+          class="flex items-center gap-3 p-3 rounded-2xl bg-slate-50 dark:bg-slate-900 border border-slate-200/70 dark:border-slate-800 transition-colors hover:bg-slate-100 dark:hover:bg-slate-800/80">
+          <span class="w-10 h-10 rounded-full bg-brand-700 dark:bg-accent-500 text-white dark:text-slate-950 flex items-center justify-center shrink-0">
+            <fa-icon [icon]="faUser" class="text-sm" aria-hidden="true"></fa-icon>
+          </span>
+          <div class="min-w-0 flex-1">
+            <p class="text-sm font-semibold text-slate-900 dark:text-white truncate">{{ user?.merchantName || user?.name || 'حسابي' }}</p>
+            <p class="text-[11px] text-slate-500 dark:text-slate-400 truncate">{{ isAdmin ? 'إدارة المنصة' : (isMerchant ? 'حساب تاجر' : 'عرض الملف الشخصي') }}</p>
+          </div>
+          <fa-icon [icon]="faChevronLeft" class="text-xs text-slate-400 shrink-0" aria-hidden="true"></fa-icon>
+        </a>
+
+        <!-- Logged Out CTA -->
+        <div *ngIf="!isLoggedIn" class="flex gap-2">
+          <button type="button" (click)="exitBars(); openAccountModal()"
+            class="flex-1 h-10 rounded-xl bg-brand-700 hover:bg-brand-600 dark:bg-accent-500 dark:hover:bg-accent-600 text-white dark:text-slate-950 text-xs font-semibold inline-flex items-center justify-center gap-2 transition-colors">
+            <fa-icon [icon]="faUser" class="text-[11px]" aria-hidden="true"></fa-icon>
+            تسجيل الدخول
+          </button>
+          <a routerLink="/register" (click)="exitBars()"
+            class="h-10 px-4 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-900 dark:hover:bg-slate-800 text-slate-800 dark:text-slate-100 text-xs font-semibold inline-flex items-center justify-center border border-slate-200/80 dark:border-slate-700 transition-colors">
+            حساب جديد
+          </a>
+        </div>
       </div>
 
-      <!-- Mobile Menu Content -->
-      <div class="p-6 space-y-4">
+      <!-- Scrollable Body -->
+      <div class="flex-1 overflow-y-auto px-4 py-4 space-y-5">
+        <!-- Quick Actions 2x2 Grid -->
+        <div class="grid grid-cols-2 gap-2">
+          <a routerLink="/basket" (click)="exitBars()"
+            class="flex items-center justify-between px-3 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200/70 dark:border-slate-800 text-xs font-semibold text-slate-800 dark:text-slate-100">
+            <span class="flex items-center gap-2">
+              <fa-icon [icon]="faShoppingCart" class="text-brand-700 dark:text-accent-300 text-xs" aria-hidden="true"></fa-icon>
+              السلة
+            </span>
+            <span *ngIf="cartCount > 0" class="min-w-[18px] h-[18px] px-1 rounded-full bg-brand-700 dark:bg-accent-500 text-white dark:text-slate-950 text-[10px] flex items-center justify-center">{{ cartCount }}</span>
+          </a>
 
-        <!-- Navigation Items -->
-        <div class="space-y-2">
-          <!-- Home -->
-          <div (click)="exitBars()" routerLink="/Home" routerLinkActive="bg-blue-50 dark:bg-blue-900/30"
-            class="flex gap-4 items-center p-4 rounded-xl cursor-pointer hover:bg-blue-50 dark:hover:bg-blue-900/30 transition-all duration-200 group">
-            <div
-              class="flex items-center justify-center w-10 h-10 rounded-lg bg-blue-100 dark:bg-blue-800 mr-4 group-hover:scale-110 transition-transform duration-200">
-              <fa-icon [icon]="faHome" class="text-blue-600 dark:text-blue-400"></fa-icon>
-            </div>
-            <div>
-              <span class="font-medium text-gray-900 dark:text-white block">الرئيسية</span>
-              <span class="text-sm text-gray-500 dark:text-gray-400">الصفحة الرئيسية</span>
-            </div>
-          </div>
+          <a routerLink="/favorites" (click)="exitBars()"
+            class="flex items-center justify-between px-3 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200/70 dark:border-slate-800 text-xs font-semibold text-slate-800 dark:text-slate-100">
+            <span class="flex items-center gap-2">
+              <fa-icon [icon]="faHeart" class="text-red-500 text-xs" aria-hidden="true"></fa-icon>
+              المفضلة
+            </span>
+            <span *ngIf="favoritesCount > 0" class="min-w-[18px] h-[18px] px-1 rounded-full bg-red-600 text-white text-[10px] flex items-center justify-center">{{ favoritesCount }}</span>
+          </a>
 
-          <!-- Library -->
-          <div (click)="exitBars()" routerLink="/library" routerLinkActive="bg-blue-50 dark:bg-blue-900/30"
-            class="flex gap-4 items-center p-4 rounded-xl cursor-pointer hover:bg-blue-50 dark:hover:bg-blue-900/30 transition-all duration-200 group">
-            <div
-              class="flex items-center justify-center w-10 h-10 rounded-lg bg-purple-100 dark:bg-purple-900/30 mr-4 group-hover:scale-110 transition-transform duration-200">
-              <fa-icon [icon]="faBookReader" class="text-purple-600 dark:text-purple-400"></fa-icon>
-            </div>
-            <div>
-              <span class="font-medium text-gray-900 dark:text-white block">المكتبة الرقمية</span>
-              <span class="text-sm text-gray-500 dark:text-gray-400">كتب الكترونية</span>
-            </div>
-          </div>
+          <a routerLink="/requests" (click)="exitBars()"
+            class="flex items-center justify-between px-3 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200/70 dark:border-slate-800 text-xs font-semibold text-slate-800 dark:text-slate-100">
+            <span class="flex items-center gap-2">
+              <fa-icon [icon]="faClipboardList" class="text-slate-500 dark:text-slate-400 text-xs" aria-hidden="true"></fa-icon>
+              طلباتي
+            </span>
+            <span *ngIf="orderCount > 0" class="min-w-[18px] h-[18px] px-1 rounded-full bg-slate-200 dark:bg-slate-700 text-slate-800 dark:text-white text-[10px] flex items-center justify-center">{{ orderCount }}</span>
+          </a>
 
-          <!-- Readers Community -->
-          <div (click)="exitBars()" routerLink="/reader-community" routerLinkActive="bg-blue-50 dark:bg-blue-900/30"
-            class="flex gap-4 items-center p-4 rounded-xl cursor-pointer hover:bg-blue-50 dark:hover:bg-blue-900/30 transition-all duration-200 group">
-            <div
-              class="flex items-center justify-center w-10 h-10 rounded-lg bg-blue-100 dark:bg-blue-800 mr-4 group-hover:scale-110 transition-transform duration-200">
-              <fa-icon [icon]="faUsers" class="text-blue-600 dark:text-blue-400"></fa-icon>
-            </div>
-            <div>
-              <span class="font-medium text-gray-900 dark:text-white block">مجتمع القراء</span>
-              <span class="text-sm text-gray-500 dark:text-gray-400">تواصل مع القراء</span>
-            </div>
-          </div>
-
-          <!-- Earn -->
-          <div (click)="exitBars()" routerLink="/earn" routerLinkActive="bg-blue-50 dark:bg-blue-900/30"
-            class="flex gap-4 items-center p-4 rounded-xl cursor-pointer hover:bg-blue-50 dark:hover:bg-blue-900/30 transition-all duration-200 group">
-            <div
-              class="flex items-center justify-center w-10 h-10 rounded-lg bg-yellow-100 dark:bg-yellow-900/30 mr-4 group-hover:scale-110 transition-transform duration-200">
-              <fa-icon [icon]="faCoins" class="text-yellow-600 dark:text-yellow-400"></fa-icon>
-            </div>
-            <div>
-              <span class="font-medium text-gray-900 dark:text-white block">اكسب من القراءة</span>
-              <span class="text-sm text-gray-500 dark:text-gray-400">هدايا وجوائز</span>
-            </div>
-          </div>
-
-
-
-          <!-- Marketer Hub -->
-          <div *ngIf="isMarketer" (click)="exitBars()" routerLink="/marketer-hub" routerLinkActive="bg-green-50 dark:bg-green-900/30"
-            class="flex gap-4 items-center p-4 rounded-xl cursor-pointer hover:bg-green-50 dark:hover:bg-green-900/30 transition-all duration-200 group">
-            <div
-              class="flex items-center justify-center w-10 h-10 rounded-lg bg-green-100 dark:bg-green-900/30 mr-4 group-hover:scale-110 transition-transform duration-200">
-              <fa-icon [icon]="faChartLine" class="text-green-600 dark:text-green-400"></fa-icon>
-            </div>
-            <div>
-              <span class="font-medium text-green-600 dark:text-green-400 block font-bold">
-                {{ user?.role === 'marketer' || isAdmin ? 'لوحة المسوق' : 'انضم للمسوقين' }}
-              </span>
-              <span class="text-sm text-gray-500 dark:text-gray-400">
-                {{ user?.role === 'marketer' || isAdmin ? 'إدارة الروابط والأرباح' : 'اربح عمولة على المبيعات' }}
-              </span>
-            </div>
-          </div>
-
-
-          <!-- Partner Dashboard -->
-          <div *ngIf="isLoggedIn" (click)="exitBars()" routerLink="/partner-dashboard" routerLinkActive="bg-amber-50 dark:bg-amber-900/30"
-            class="flex gap-4 items-center p-4 rounded-xl cursor-pointer hover:bg-amber-50 dark:hover:bg-amber-900/30 transition-all duration-200 group">
-            <div
-              class="flex items-center justify-center w-10 h-10 rounded-lg bg-amber-100 dark:bg-amber-900/30 mr-4 group-hover:scale-110 transition-transform duration-200">
-              <fa-icon [icon]="faHandshake" class="text-[var(--knooz-gold)]"></fa-icon>
-            </div>
-            <div>
-              <span class="font-medium text-[var(--knooz-gold)] block font-bold">لوحة الشريك</span>
-              <span class="text-sm text-gray-500 dark:text-gray-400">أسهمك وأرباحك</span>
-            </div>
-          </div>
-
-
-          <!-- Control Panel (Admin/Staff) -->
-          <div *ngIf="isAdmin" (click)="exitBars()" routerLink="/ControlPanel" routerLinkActive="bg-blue-50 dark:bg-blue-900/30"
-            class="flex gap-4 items-center p-4 rounded-xl cursor-pointer hover:bg-blue-50 dark:hover:bg-blue-900/30 transition-all duration-200 group border-2 border-blue-200 dark:border-blue-800">
-            <div class="flex items-center justify-center w-10 h-10 rounded-lg bg-blue-600 text-white mr-4 group-hover:scale-110 transition-transform duration-200 shadow-lg shadow-blue-500/30">
-              <fa-icon [icon]="faTachometerAlt"></fa-icon>
-            </div>
-            <div>
-              <span class="font-bold text-blue-600 dark:text-blue-400 block">لوحة التحكم</span>
-              <span class="text-xs text-gray-500 dark:text-gray-400">إدارة المنصة والموظفين</span>
-            </div>
-          </div>
-
+          <a routerLink="/bourse" (click)="exitBars()"
+            class="flex items-center gap-2 px-3 py-2.5 rounded-xl bg-red-50 dark:bg-red-950/40 border border-red-200/70 dark:border-red-900/60 text-xs font-semibold text-red-700 dark:text-red-400">
+            <fa-icon [icon]="faTag" class="text-xs" aria-hidden="true"></fa-icon>
+            العروض
+          </a>
         </div>
 
-        <!-- Divider -->
-        <div class="border-t border-gray-200 dark:border-gray-700 my-6"></div>
-
-        <!-- Book Categories Section -->
+        <!-- Primary Navigation -->
         <div>
-          <div class="flex items-center mb-4">
-            <fa-icon [icon]="faBook" class="text-blue-600 dark:text-blue-400 ml-2"></fa-icon>
-            <h3 class="text-lg font-bold text-gray-900 dark:text-white">أقسام الكتب</h3>
+          <p class="px-2 mb-1.5 text-[11px] font-semibold text-slate-400">استكشف</p>
+          <div class="space-y-0.5">
+            <a routerLink="/Home" (click)="exitBars()"
+              routerLinkActive="bg-brand-50 dark:bg-slate-900 text-brand-700 dark:text-accent-300 font-semibold"
+              [routerLinkActiveOptions]="{exact:true}"
+              class="flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-900 transition-colors">
+              <fa-icon [icon]="faHome" class="w-4 text-center text-slate-400" aria-hidden="true"></fa-icon>
+              الرئيسية
+            </a>
+            <a routerLink="/books" (click)="exitBars()"
+              routerLinkActive="bg-brand-50 dark:bg-slate-900 text-brand-700 dark:text-accent-300 font-semibold"
+              [routerLinkActiveOptions]="{exact:true}"
+              class="flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-900 transition-colors">
+              <fa-icon [icon]="faThLarge" class="w-4 text-center text-slate-400" aria-hidden="true"></fa-icon>
+              كل المنتجات
+            </a>
+            <a routerLink="/library" (click)="exitBars()"
+              routerLinkActive="bg-brand-50 dark:bg-slate-900 text-brand-700 dark:text-accent-300 font-semibold"
+              [routerLinkActiveOptions]="{exact:true}"
+              class="flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-900 transition-colors">
+              <fa-icon [icon]="faBookReader" class="w-4 text-center text-slate-400" aria-hidden="true"></fa-icon>
+              المكتبة الرقمية
+            </a>
+            <a routerLink="/reader-community" (click)="exitBars()"
+              routerLinkActive="bg-brand-50 dark:bg-slate-900 text-brand-700 dark:text-accent-300 font-semibold"
+              [routerLinkActiveOptions]="{exact:true}"
+              class="flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-900 transition-colors">
+              <fa-icon [icon]="faUsers" class="w-4 text-center text-slate-400" aria-hidden="true"></fa-icon>
+              المجتمع
+            </a>
+            <a routerLink="/print" (click)="exitBars()"
+              routerLinkActive="bg-brand-50 dark:bg-slate-900 text-brand-700 dark:text-accent-300 font-semibold"
+              [routerLinkActiveOptions]="{exact:true}"
+              class="flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-900 transition-colors">
+              <fa-icon [icon]="faPrint" class="w-4 text-center text-slate-400" aria-hidden="true"></fa-icon>
+              اطبعلي
+            </a>
+            <a routerLink="/earn" (click)="exitBars()"
+              routerLinkActive="bg-amber-50 dark:bg-slate-900 text-amber-700 dark:text-amber-400 font-semibold"
+              [routerLinkActiveOptions]="{exact:true}"
+              class="flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-900 transition-colors">
+              <fa-icon [icon]="faCoins" class="w-4 text-center text-amber-500" aria-hidden="true"></fa-icon>
+              اكسب معنا
+            </a>
           </div>
+        </div>
 
-          <div class="space-y-1">
-            <!-- Dynamic Categories in Mobile -->
-            <div *ngFor="let cat of dynamicCategories" (click)="exitBars()" [routerLink]="['/category', cat]" routerLinkActive="bg-blue-50 dark:bg-blue-900/30"
-              class="flex items-center p-3 rounded-lg cursor-pointer hover:bg-blue-50 dark:hover:bg-blue-900/30 transition-colors duration-200 group">
-              <fa-icon [icon]="getCategoryIcon(cat)"
-                class="text-blue-600 dark:text-blue-400 ml-3 text-sm group-hover:scale-110 transition-transform duration-200"></fa-icon>
-              <span class="font-medium text-gray-700 dark:text-gray-300">{{ cat }}</span>
-            </div>
-
-            <!-- Fallback for Mobile if no categories -->
-            <ng-container *ngIf="dynamicCategories.length === 0">
-              <div (click)="exitBars()" routerLink="/Islamic" routerLinkActive="bg-blue-50 dark:bg-blue-900/30"
-                class="flex items-center p-3 rounded-lg cursor-pointer hover:bg-blue-50 dark:hover:bg-blue-900/30 transition-colors duration-200 group">
-                <fa-icon [icon]="faMosque" class="text-blue-600 dark:text-blue-400 ml-3 text-sm group-hover:scale-110 transition-transform duration-200"></fa-icon>
-                <span class="font-medium text-gray-700 dark:text-gray-300">دينية</span>
-              </div>
-            </ng-container>
+        <!-- Role Dashboards (Shown only when applicable) -->
+        <div *ngIf="isMerchant || isMarketer || isAdmin" class="border-t border-slate-100 dark:border-slate-800/80 pt-4">
+          <p class="px-2 mb-1.5 text-[11px] font-semibold text-slate-400">لوحات التحكم</p>
+          <div class="space-y-0.5">
+            <a *ngIf="isMerchant" routerLink="/merchant/dashboard" (click)="exitBars()"
+              routerLinkActive="bg-brand-50 dark:bg-slate-900 text-brand-700 dark:text-accent-300 font-semibold"
+              class="flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-900 transition-colors">
+              <fa-icon [icon]="faStore" class="w-4 text-center text-brand-600 dark:text-accent-300" aria-hidden="true"></fa-icon>
+              لوحة التاجر
+            </a>
+            <a *ngIf="isMarketer" routerLink="/marketer-hub" (click)="exitBars()"
+              routerLinkActive="bg-emerald-50 dark:bg-slate-900 text-emerald-700 dark:text-emerald-400 font-semibold"
+              class="flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-900 transition-colors">
+              <fa-icon [icon]="faChartLine" class="w-4 text-center text-emerald-600 dark:text-emerald-400" aria-hidden="true"></fa-icon>
+              {{ user?.role === 'marketer' || isAdmin ? 'لوحة المسوق' : 'انضم للمسوقين' }}
+            </a>
+            <a *ngIf="isLoggedIn" routerLink="/partner-dashboard" (click)="exitBars()"
+              routerLinkActive="bg-amber-50 dark:bg-slate-900 text-accent-700 dark:text-accent-300 font-semibold"
+              class="flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-900 transition-colors">
+              <fa-icon [icon]="faHandshake" class="w-4 text-center text-accent-600 dark:text-accent-300" aria-hidden="true"></fa-icon>
+              لوحة الشريك
+            </a>
+            <a *ngIf="isAdmin" routerLink="/ControlPanel" (click)="exitBars()"
+              routerLinkActive="bg-brand-50 dark:bg-slate-900 text-brand-700 dark:text-accent-300"
+              class="flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-semibold text-brand-700 dark:text-accent-300 hover:bg-brand-50 dark:hover:bg-slate-900 transition-colors">
+              <fa-icon [icon]="faTachometerAlt" class="w-4 text-center" aria-hidden="true"></fa-icon>
+              إدارة المنصة
+            </a>
           </div>
+        </div>
 
-          <div *ngIf="showNotificationsDropdown" (click)="showNotificationsDropdown = false"
-            class="fixed inset-0 z-40 bg-black/50 backdrop-blur-sm transition-opacity" style="cursor: default;"></div>
-
-          <div *ngIf="showNotificationsDropdown"
-            class="absolute left-0 mt-2 w-80 md:w-96 bg-white dark:bg-slate-900 rounded-xl shadow-2xl overflow-hidden z-50 border border-gray-100 dark:border-slate-800 transform transition-all duration-200 origin-top-left">
-            <div
-              class="p-4 border-b border-gray-100 dark:border-slate-800 flex justify-between items-center bg-gray-50/50 dark:bg-slate-800/50">
-              <h3 class="font-bold text-gray-800 dark:text-white">الإشعارات</h3>
-            </div>
-
-            <div class="max-h-[70vh] overflow-y-auto">
-              <div *ngIf="notifications.length === 0" class="p-8 text-center text-gray-500 dark:text-gray-400">
-                <fa-icon [icon]="faBell" class="text-4xl mb-3 text-gray-300 dark:text-slate-700 block"></fa-icon>
-                <p>لا توجد إشعارات حالياً</p>
-              </div>
-
-              <div *ngFor="let notification of notifications"
-                class="relative border-b border-gray-50 dark:border-slate-800 last:border-0 group"
-                [class.bg-blue-50]="!notification.read" [class.dark:bg-blue-900_10]="!notification.read"
-                (click)="markNotificationAsRead(notification)">
-
-                <!-- Notification Content -->
-                <div class="p-4 hover:bg-gray-50 dark:hover:bg-slate-800 transition-colors flex gap-3 items-center bg-white dark:bg-slate-900">
-
-                  <div class="flex-shrink-0 mt-1">
-                    <div class="w-10 h-10 rounded-full flex items-center justify-center" [ngClass]="{
-                         'bg-blue-100 text-blue-600 dark:bg-blue-900/30 dark:text-blue-400': notification.type === 'order',
-                         'bg-purple-100 text-purple-600 dark:bg-purple-900/30 dark:text-purple-400': notification.type === 'print_order' || notification.type === 'printOrder',
-                         'bg-green-100 text-green-600 dark:bg-green-900/30 dark:text-green-400': notification.type === 'system',
-                         'bg-yellow-100 text-yellow-600 dark:bg-yellow-900/30 dark:text-yellow-400': notification.type === 'offer'
-                       }">
-                      <fa-icon [icon]="getNotificationIcon(notification.type)"></fa-icon>
-                    </div>
-                  </div>
-
-                  <div class="flex-grow min-w-0">
-                    <p class="text-sm text-gray-800 dark:text-gray-200 leading-relaxed mb-1">
-                      {{notification.message}}
-                    </p>
-                    <span class="text-xs text-gray-400 block">{{notification.createdAt | date:'short'}}</span>
-                  </div>
-
-                  <!-- Delete Button (Always Visible) -->
-                  <button (click)="$event.stopPropagation(); deleteNotification(notification)"
-                    class="flex-shrink-0 w-8 h-8 rounded-full bg-red-100 hover:bg-red-200 dark:bg-red-900/30 dark:hover:bg-red-900/50 text-red-600 dark:text-red-400 flex items-center justify-center transition-colors duration-200">
-                    <fa-icon [icon]="faTrash" class="text-sm"></fa-icon>
-                  </button>
-
-                </div>
-
-              </div>
-            </div>
+        <!-- Store Categories (Compact 2-Column Chip Grid) -->
+        <div class="border-t border-slate-100 dark:border-slate-800/80 pt-4">
+          <p class="px-2 mb-2.5 text-[11px] font-semibold text-slate-400">أقسام المتجر</p>
+          <div class="grid grid-cols-2 gap-1.5">
+            <a *ngFor="let cat of productSections" (click)="exitBars()" [routerLink]="['/category', cat]"
+              routerLinkActive="bg-brand-50 dark:bg-slate-800 text-brand-700 dark:text-accent-300 border-brand-200 dark:border-slate-700 font-semibold"
+              class="px-2.5 py-2 rounded-xl text-xs text-center text-slate-700 dark:text-slate-200 bg-slate-50 dark:bg-slate-900 border border-slate-200/70 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700 transition-colors truncate">
+              {{ cat }}
+            </a>
           </div>
+        </div>
 
+        <!-- Book Categories (Collapsible Accordion) -->
+        <div class="border-t border-slate-100 dark:border-slate-800/80 pt-3">
+          <button type="button" (click)="mobileBooksOpen = !mobileBooksOpen"
+            [attr.aria-expanded]="mobileBooksOpen"
+            class="w-full flex items-center justify-between px-2 py-2 rounded-xl text-sm font-semibold text-slate-800 dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-slate-900 transition-colors">
+            <span class="flex items-center gap-2.5">
+              <fa-icon [icon]="faBook" class="w-4 text-center text-slate-400" aria-hidden="true"></fa-icon>
+              أقسام الكتب
+            </span>
+            <fa-icon [icon]="mobileBooksOpen ? faChevronUp : faChevronDown" class="text-[11px] text-slate-400" aria-hidden="true"></fa-icon>
+          </button>
 
-          <!-- Divider -->
-          <div class="border-t border-gray-200 dark:border-gray-700 my-6"></div>
-
-          <!-- Product Categories Section -->
-          <div>
-            <div class="flex items-center mb-4">
-              <fa-icon [icon]="faShoppingCart" class="text-blue-600 dark:text-blue-400 ml-2"></fa-icon>
-              <h3 class="text-lg font-bold text-gray-900 dark:text-white">أقسام المنتجات</h3>
-            </div>
-            <div class="space-y-1">
-              <!-- Stationery -->
-              <div (click)="exitBars()" routerLink="/office-supplies"
-                routerLinkActive="bg-blue-50 dark:bg-blue-900/30"
-                class="flex items-center p-3 rounded-lg cursor-pointer hover:bg-blue-50 dark:hover:bg-blue-900/30 transition-colors duration-200 group">
-                <fa-icon [icon]="faTools"
-                  class="text-blue-600 dark:text-blue-400 ml-3 text-sm group-hover:scale-110 transition-transform duration-200"></fa-icon>
-                <span class="font-medium text-gray-700 dark:text-gray-300">أدوات مكتبية</span>
-              </div>
-            </div>
-
-
-            <!-- Footer -->
-            <div class="border-t border-gray-200 dark:border-gray-700 pt-4 mt-6">
-              <p class="text-sm text-gray-500 dark:text-gray-400 text-center">
-                استكشف مجموعتنا المتنوعة من الكتب والمنتجات والخدمات
-              </p>
-            </div>
+          <div *ngIf="mobileBooksOpen" class="mt-1 space-y-0.5 pr-2">
+            <a *ngFor="let cat of bookCategories" (click)="exitBars()" [routerLink]="['/category', cat]"
+              routerLinkActive="bg-brand-50 dark:bg-slate-900 text-brand-700 dark:text-accent-300 font-semibold"
+              class="flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-900 transition-colors">
+              <fa-icon [icon]="getCategoryIcon(cat)" class="w-3.5 text-center text-slate-400" aria-hidden="true"></fa-icon>
+              {{ cat }}
+            </a>
+            <a *ngFor="let cat of otherCategories" (click)="exitBars()" [routerLink]="['/category', cat]"
+              routerLinkActive="bg-brand-50 dark:bg-slate-900 text-brand-700 dark:text-accent-300 font-semibold"
+              class="flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-900 transition-colors">
+              <fa-icon [icon]="getCategoryIcon(cat)" class="w-3.5 text-center text-slate-400" aria-hidden="true"></fa-icon>
+              {{ cat }}
+            </a>
+            <a *ngIf="bookCategories.length === 0 && otherCategories.length === 0" (click)="exitBars()" routerLink="/Islamic"
+              class="flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-900 transition-colors">
+              <fa-icon [icon]="faMosque" class="w-3.5 text-center text-slate-400" aria-hidden="true"></fa-icon>
+              كتب دينية
+            </a>
           </div>
         </div>
       </div>
-    </div><app-account-modal #accountModal></app-account-modal>
+
+      <!-- Drawer Footer -->
+      <div *ngIf="!isMerchant" class="p-4 border-t border-slate-100 dark:border-slate-800/80 shrink-0 bg-slate-50/60 dark:bg-slate-900/40"
+        style="padding-bottom: max(env(safe-area-inset-bottom, 0px), 16px);">
+        <a routerLink="/register" (click)="exitBars()"
+          class="w-full h-10 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-800 dark:text-slate-100 flex items-center justify-center gap-2 hover:border-brand-500 transition-colors">
+          <fa-icon [icon]="faStore" class="text-accent-600 dark:text-accent-300 text-xs" aria-hidden="true"></fa-icon>
+          بع منتجاتك على كرماوي
+        </a>
+      </div>
+    </aside>
+  </div>
+</header>
+<app-account-modal #accountModal></app-account-modal>

@@ -43,11 +43,7 @@
   <ng-template #contentTemplate>
     <div *ngIf="error" class="text-center text-red-600 dark:text-red-500 font-bold py-8">{{ error }}</div>
     <div *ngIf="book"
-      class="bg-white dark:bg-gray-800 rounded-xl shadow-lg dark:shadow-2xl p-6 sm:p-8 relative overflow-hidden border-2 border-blue-200 dark:border-blue-800">
-    <!-- Background gradient for appeal -->
-    <div
-      class="absolute inset-0 bg-gradient-to-br from-blue-50 via-indigo-50 to-purple-100 dark:from-gray-900 dark:via-gray-800 dark:to-gray-700 opacity-60">
-    </div>
+      class="bg-white dark:bg-gray-900 rounded-2xl shadow-card p-6 sm:p-8 relative overflow-hidden border border-slate-200/80 dark:border-gray-800">
     <div class="relative z-10">
       <h2 class="text-2xl sm:text-3xl font-bold mb-4 mt-1 text-gray-900 dark:text-gray-100 leading-tight">{{
         book.product_name }}</h2>
@@ -102,18 +98,20 @@
 
             <!-- شريط الخصم -->
             <div *ngIf="!imagesLoading && (book.product_discount_percent || 0) > 0"
-              class="absolute -top-4 -left-4 bg-gradient-to-r from-red-500 to-red-600 dark:from-red-600 dark:to-red-700 text-white text-sm font-bold px-4 py-3 rounded-full shadow-lg z-20 animate-pulse transform">
-              {{ book.product_discount_percent }}% خصم
+              class="absolute top-3 left-3 bg-red-600 text-white text-xs font-semibold px-2.5 py-1 rounded-lg shadow-sm z-20">
+              خصم {{ book.product_discount_percent }}%
             </div>
-            <button *ngIf="!imagesLoading" (click)="copyBookLink()" title="نسخ رابط الكتاب"
-              class="absolute bottom-3 left-3 bg-white dark:bg-gray-700 hover:bg-gray-100 dark:hover:bg-gray-600 rounded-full p-3 shadow-lg transform hover:scale-110 transition-transform">
-              <fa-icon [icon]="faShareAlt" class="text-gray-700 dark:text-gray-300 h-6 w-6"></fa-icon>
+            <button *ngIf="!imagesLoading" type="button" (click)="copyBookLink()" title="نسخ رابط المنتج" aria-label="نسخ رابط المنتج"
+              class="absolute bottom-3 left-3 w-10 h-10 flex items-center justify-center bg-white/95 dark:bg-gray-800/95 hover:bg-slate-100 dark:hover:bg-gray-700 border border-slate-200 dark:border-gray-700 rounded-full shadow-sm transition-colors">
+              <fa-icon [icon]="faShareAlt" class="text-slate-700 dark:text-gray-200 text-sm"></fa-icon>
             </button>
 
             <!-- Favorite Button -->
-            <button *ngIf="!imagesLoading" (click)="toggleFavorite()" title="أضف إلى المفضلة"
-              class="absolute top-3 right-3 bg-white dark:bg-gray-700 hover:bg-gray-100 dark:hover:bg-gray-600 rounded-full p-3 shadow-lg transform hover:scale-110 transition-colors z-20"
-              [ngClass]="isFavorite() ? 'text-red-500' : 'text-gray-400 dark:text-gray-500 hover:text-red-500'">
+            <button *ngIf="!imagesLoading" type="button" (click)="toggleFavorite()" title="أضف إلى المفضلة"
+              [attr.aria-label]="isFavorite() ? 'إزالة من المفضلة' : 'إضافة إلى المفضلة'"
+              [attr.aria-pressed]="isFavorite()"
+              class="absolute top-3 right-3 w-10 h-10 flex items-center justify-center bg-white/95 dark:bg-gray-800/95 hover:bg-slate-100 dark:hover:bg-gray-700 border border-slate-200 dark:border-gray-700 rounded-full shadow-sm transition-colors z-20"
+              [ngClass]="isFavorite() ? 'text-red-500' : 'text-slate-400 dark:text-gray-400 hover:text-red-500'">
               <fa-icon [icon]="['fas', 'heart']" class="h-6 w-6"></fa-icon>
             </button>
           </div>
@@ -239,7 +237,7 @@
               }}</p>
 
             <!-- نوع النسخة -->
-            <div *ngIf="book.copyType" class="flex items-center gap-2">
+            <div *ngIf="book.copyType && isBookCategory(book.product_category)" class="flex items-center gap-2">
               <strong class="text-gray-700 dark:text-gray-300">نوع النسخة:</strong>
               <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-bold" [ngClass]="{
                   'bg-blue-100 text-blue-800 dark:bg-blue-900/40 dark:text-blue-300 border border-blue-200 dark:border-blue-800': book.copyType === 'أصلي',
@@ -249,9 +247,9 @@
               </span>
             </div>
 
-            <!-- حالة الكتاب -->
+            <!-- حالة المنتج -->
             <div *ngIf="book.condition" class="flex items-center gap-2">
-              <strong class="text-gray-700 dark:text-gray-300">حالة الكتاب:</strong>
+              <strong class="text-gray-700 dark:text-gray-300">حالة المنتج:</strong>
               <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-bold" [ngClass]="{
                   'bg-green-100 text-green-800 dark:bg-green-900/40 dark:text-green-300 border border-green-200 dark:border-green-800': book.condition === 'جديد',
                   'bg-orange-100 text-orange-800 dark:bg-orange-900/40 dark:text-orange-300 border border-orange-200 dark:border-orange-800': book.condition === 'مستعمل بحالة جيدة'
@@ -290,9 +288,7 @@
             <div
               class="absolute top-0 left-0 w-16 h-16 bg-gradient-to-br from-blue-200 to-indigo-300 dark:from-blue-800 dark:to-indigo-900 rounded-full opacity-20 transform -translate-x-8 -translate-y-8">
             </div>
-            <h3 class="text-2xl font-bold mb-4 text-gray-900 dark:text-gray-100 relative z-10">وصف {{ ['كتب', 'روايات
-              وقصص', 'تطوير الذات وعلم النفس', 'كتب دينية', 'أعمال وتسويق ومالية', 'صحة وطب وعلوم', 'تاريخ وسير ذاتية',
-              'تربية وأطفال', 'فنون وحرف', 'قواميس ومراجع'].includes(book.product_category) ? 'الكتاب' : 'المنتج' }}
+            <h3 class="text-2xl font-bold mb-4 text-gray-900 dark:text-gray-100 relative z-10">وصف {{ isBookCategory(book.product_category) ? 'الكتاب' : 'المنتج' }}
             </h3>
             <div class="relative z-10">
               <p
@@ -302,97 +298,33 @@
           </div>
 
           <!-- Additional Details Based on Category -->
-          <div [ngSwitch]="book.product_category" class="mb-8" *ngIf="showAdditionalDetails">
-            <!-- 📚 كتب (موحد لجميع تصنيفات الكتب) -->
-            <ng-container *ngSwitchCase="'كتب'">
-              <ng-container *ngSwitchCase="'روايات وقصص'">
-                <ng-container *ngSwitchCase="'تطوير الذات وعلم النفس'">
-                  <ng-container *ngSwitchCase="'كتب دينية'">
-                    <ng-container *ngSwitchCase="'أعمال وتسويق ومالية'">
-                      <ng-container *ngSwitchCase="'صحة وطب وعلوم'">
-                        <ng-container *ngSwitchCase="'تاريخ وسير ذاتية'">
-                          <ng-container *ngSwitchCase="'تربية وأطفال'">
-                            <ng-container *ngSwitchCase="'فنون وحرف'">
-                              <ng-container *ngSwitchCase="'قواميس ومراجع'">
-                                <div
-                                  class="bg-gradient-to-br from-gray-50 to-blue-100 dark:from-gray-700 dark:to-blue-900 p-6 rounded-xl shadow-md border border-gray-200 dark:border-gray-700">
-                                  <h4
-                                    class="text-xl font-bold text-gray-900 dark:text-gray-100 mb-4 flex items-center gap-2">
-                                    <i class="fas fa-book-open text-blue-500"></i> تفاصيل المنتج - كتب
-                                  </h4>
-                                  <ul class="space-y-3 text-gray-700 dark:text-gray-300">
-                                    <li *ngIf="book.author" class="flex items-center gap-2"><i
-                                        class="fas fa-user-edit w-4 text-center text-gray-500"></i><strong>المؤلف:</strong>
-                                      {{ book.author }}</li>
-                                    <li *ngIf="book.publisher" class="flex items-center gap-2"><i
-                                        class="fas fa-building w-4 text-center text-gray-500"></i><strong>دار
-                                        النشر:</strong> {{ book.publisher }}</li>
-                                    <li *ngIf="book.pages" class="flex items-center gap-2"><i
-                                        class="fas fa-file-alt w-4 text-center text-gray-500"></i><strong>عدد
-                                        الصفحات:</strong> {{ book.pages }}</li>
-                                    <li *ngIf="book.coverType" class="flex items-center gap-2"><i
-                                        class="fas fa-book w-4 text-center text-gray-500"></i><strong>نوع
-                                        الغلاف:</strong> {{ book.coverType }}</li>
-                                    <li *ngIf="book.language" class="flex items-center gap-2"><i
-                                        class="fas fa-language w-4 text-center text-gray-500"></i><strong>اللغة:</strong>
-                                      {{ book.language }}</li>
-                                    <li *ngIf="book.publishYear" class="flex items-center gap-2"><i
-                                        class="fas fa-calendar-alt w-4 text-center text-gray-500"></i><strong>سنة
-                                        النشر:</strong> {{ book.publishYear }}</li>
-                                  </ul>
-                                  <div class="mt-6 pt-4 border-t border-gray-300 dark:border-gray-600">
-                                    <h5 class="font-bold text-gray-800 dark:text-gray-200 mb-2">لماذا تقرأ هذا الكتاب؟
-                                    </h5>
-                                    <p class="text-sm text-gray-600 dark:text-gray-400">انغمس في عالم من المعرفة
-                                      والمتعة. هذا الكتاب ليس مجرد صفحات، بل هو رحلة فكرية تثري عقلك وروحك.</p>
-                                  </div>
-                                </div>
-                              </ng-container>
-                            </ng-container>
-                          </ng-container>
-                        </ng-container>
-                      </ng-container>
-                    </ng-container>
-                  </ng-container>
-                </ng-container>
-              </ng-container>
-            </ng-container>
+          <div class="mb-8" *ngIf="showAdditionalDetails">
+            <!-- تفاصيل الكتب -->
+            <div *ngIf="isBookCategory(book.product_category) && (book.author || book.publisher || book.pages || book.coverType || book.language || book.publishYear)"
+              class="bg-gradient-to-br from-gray-50 to-blue-100 dark:from-gray-700 dark:to-blue-900 p-6 rounded-xl shadow-md border border-gray-200 dark:border-gray-700">
+              <h4 class="text-xl font-bold text-gray-900 dark:text-gray-100 mb-4">تفاصيل الكتاب</h4>
+              <ul class="space-y-3 text-gray-700 dark:text-gray-300">
+                <li *ngIf="book.author"><strong>المؤلف:</strong> {{ book.author }}</li>
+                <li *ngIf="book.publisher"><strong>دار النشر:</strong> {{ book.publisher }}</li>
+                <li *ngIf="book.pages"><strong>عدد الصفحات:</strong> {{ book.pages }}</li>
+                <li *ngIf="book.coverType"><strong>نوع الغلاف:</strong> {{ book.coverType }}</li>
+                <li *ngIf="book.language"><strong>اللغة:</strong> {{ book.language }}</li>
+                <li *ngIf="book.publishYear"><strong>سنة النشر:</strong> {{ book.publishYear }}</li>
+              </ul>
+            </div>
 
-            <!-- ✏️ أدوات مكتبية -->
-            <ng-container *ngSwitchCase="'أدوات مكتبية'">
-              <div *ngIf="book.stationeryType || book.material || book.color || book.size || book.brand"
-                class="bg-gradient-to-br from-gray-50 to-green-100 dark:from-gray-700 dark:to-green-900 p-6 rounded-xl shadow-md border border-gray-200 dark:border-gray-700">
-                <h4 *ngIf="book.stationeryType || book.material || book.color || book.size || book.brand"
-                  class="text-xl font-bold text-gray-900 dark:text-gray-100 mb-4 flex items-center gap-2">
-                  <i class="fas fa-pencil-ruler text-green-500"></i> تفاصيل المنتج
-                </h4>
-                <ul class="space-y-3 text-gray-700 dark:text-gray-300">
-                  <li *ngIf="book.stationeryType" class="flex items-center gap-2"><i
-                      class="fas fa-tag w-4 text-center text-gray-500"></i><strong>النوع:</strong> {{
-                    book.stationeryType }}</li>
-                  <li *ngIf="book.material" class="flex items-center gap-2"><i
-                      class="fas fa-gem w-4 text-center text-gray-500"></i><strong>الخامة:</strong> {{ book.material }}
-                  </li>
-                  <li *ngIf="book.color" class="flex items-center gap-2"><i
-                      class="fas fa-palette w-4 text-center text-gray-500"></i><strong>اللون:</strong> {{ book.color }}
-                  </li>
-                  <li *ngIf="book.size" class="flex items-center gap-2"><i
-                      class="fas fa-ruler-combined w-4 text-center text-gray-500"></i><strong>المقاس/السعة:</strong> {{
-                    book.size }}</li>
-                  <li *ngIf="book.brand" class="flex items-center gap-2"><i
-                      class="fas fa-copyright w-4 text-center text-gray-500"></i><strong>الماركة:</strong> {{ book.brand
-                    }}</li>
-                </ul>
-                <div class="mt-6 pt-4 border-t border-gray-300 dark:border-gray-600">
-                  <h5 class="font-bold text-gray-800 dark:text-gray-200 mb-2">لماذا تشتري هذا المنتج؟</h5>
-                  <p class="text-sm text-gray-600 dark:text-gray-400">أضف لمسة من الجودة والتنظيم لمكتبك. تصميم أنيق
-                    ومواد متينة تضمن لك أفضل أداء.</p>
-                </div>
-              </div>
-            </ng-container>
-            <!-- ⚡ إلكترونيات -->
-            <div *ngSwitchDefault></div>
-
+            <!-- تفاصيل المنتجات الأخرى -->
+            <div *ngIf="!isBookCategory(book.product_category) && (book.stationeryType || book.material || book.color || book.size || book.brand)"
+              class="bg-gradient-to-br from-gray-50 to-green-100 dark:from-gray-700 dark:to-green-900 p-6 rounded-xl shadow-md border border-gray-200 dark:border-gray-700">
+              <h4 class="text-xl font-bold text-gray-900 dark:text-gray-100 mb-4">تفاصيل المنتج</h4>
+              <ul class="space-y-3 text-gray-700 dark:text-gray-300">
+                <li *ngIf="book.stationeryType"><strong>النوع:</strong> {{ book.stationeryType }}</li>
+                <li *ngIf="book.material"><strong>الخامة:</strong> {{ book.material }}</li>
+                <li *ngIf="book.color"><strong>اللون:</strong> {{ book.color }}</li>
+                <li *ngIf="book.size"><strong>المقاس/السعة:</strong> {{ book.size }}</li>
+                <li *ngIf="book.brand"><strong>الماركة:</strong> {{ book.brand }}</li>
+              </ul>
+            </div>
           </div>
 
           <!-- Average Rating Display -->
@@ -466,7 +398,7 @@
               <!-- Button Content -->
               <div class="relative flex items-center justify-center gap-3">
                 <fa-icon [icon]="['fas', 'shopping-cart']" class="text-2xl group-hover:scale-110 transition-transform duration-300"></fa-icon>
-                <span>احصل على نسختك الآن</span>
+                <span>اطلب المنتج الآن</span>
                 <fa-icon [icon]="['fas', 'arrow-left']" class="text-xl group-hover:translate-x-1 transition-transform duration-300"></fa-icon>
               </div>
 
@@ -478,7 +410,7 @@
             <button *ngIf="!isAffiliateProduct(book) && book.product_quantity > 0 && isBookCategory(book.product_category) && !isPhysicalBook(book)" (click)="createChallenge(book)"
               class="w-full bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-600 hover:to-orange-600 text-white px-6 py-4 rounded-2xl font-bold text-lg shadow-lg shadow-orange-500/25 transition-all duration-300 transform hover:scale-[1.02] active:scale-[0.98] flex items-center justify-center gap-2 mt-4">
               <fa-icon [icon]="['fas', 'trophy']" class="text-yellow-200 text-xl"></fa-icon>
-              <span>اقرأ مع أصدقائك 🏆</span>
+              <span>اقرأ مع أصدقائك</span>
             </button>
 
             <!-- Secondary Info -->
@@ -498,141 +430,43 @@
 
 <!-- Related Products Section -->
 <div *ngIf="relatedProducts.length > 0"
-  class="mt-20 mb-16 bg-gradient-to-b from-transparent via-blue-50 to-transparent dark:via-gray-900/30">
+  class="mt-16 mb-12 border-t border-slate-200/70 dark:border-gray-800">
   <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
-    <!-- Section Header with Psychological Messaging -->
-    <div class="mb-12 text-center">
-      <div class="inline-block mb-4">
-        <span class="text-5xl animate-bounce">🎁</span>
-      </div>
-      <h2
-        class="text-4xl sm:text-5xl font-black bg-gradient-to-r from-blue-600 via-indigo-600 to-purple-600 dark:from-blue-400 dark:via-indigo-400 dark:to-purple-400 bg-clip-text text-transparent mb-3">
+    <div class="mb-8 text-center">
+      <h2 class="text-2xl sm:text-3xl font-bold text-slate-900 dark:text-white mb-2">
         منتجات قد تعجبك أيضاً
       </h2>
-      <p class="text-lg text-gray-600 dark:text-gray-400 font-medium mb-2">
-        اكتشف اختيارات شبيهة اختارها آلاف العملاء
+      <p class="text-sm sm:text-base text-slate-600 dark:text-gray-400">
+        اختيارات شبيهة قد تناسب احتياجاتك
       </p>
-      <div class="flex justify-center gap-4 flex-wrap mt-4">
-        <span
-          class="inline-flex items-center gap-1 bg-green-100 dark:bg-green-900/30 text-green-800 dark:text-green-300 px-3 py-1 rounded-full text-xs font-semibold">
-          <span>✓</span> أسعار منافسة
-        </span>
-        <span
-          class="inline-flex items-center gap-1 bg-blue-100 dark:bg-blue-900/30 text-blue-800 dark:text-blue-300 px-3 py-1 rounded-full text-xs font-semibold">
-          <span>★</span> عالية التقييم
-        </span>
-        <span
-          class="inline-flex items-center gap-1 bg-purple-100 dark:bg-purple-900/30 text-purple-800 dark:text-purple-300 px-3 py-1 rounded-full text-xs font-semibold">
-          <span>⚡</span> سريع التوصيل
-        </span>
-      </div>
     </div>
 
-    <!-- Related Products Grid -->
-    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6 lg:gap-5">
-      <div *ngFor="let product of relatedProducts; let i = index"
-        [style.animation]="'fadeInUp 0.6s ease-out ' + (i * 0.1) + 's both'">
-        <!-- 3D Book Card (for book categories) -->
-        <div *ngIf="isBookCategory(product.product_category); else defaultProductCard" class="book-container"
-          (click)="navigateToProduct(product)">
-          <div class="book" [class.book-rtl]="isArabicText(product.product_name)">
-            <img [src]="getBookImageUrl(product)" [alt]="product.product_name" loading="lazy" />
-            <!-- Badges -->
-            <div class="absolute top-2 left-2 z-20">
-              <div *ngIf="(product.product_discount_percent || 0) > 0"
-                class="bg-gradient-to-br from-red-500 to-red-600 text-white px-2 py-1 rounded-full text-xs font-bold shadow-lg mb-2">
-                {{ product.product_discount_percent }}%
-              </div>
-            </div>
-            <div class="absolute top-2 right-2 z-20">
-              <div *ngIf="(product.product_quantity || 0) > 0 && (product.product_quantity || 0) <= 3"
-                class="bg-gradient-to-r from-orange-500 to-red-500 text-white px-2 py-1 rounded-full text-xs font-bold shadow-lg animate-pulse mb-2">
-                ⚠️ متبقي {{ product.product_quantity }}
-              </div>
-              <div *ngIf="(product.product_quantity || 0) === 0"
-                class="bg-gray-500 text-white px-2 py-1 rounded-full text-xs font-semibold shadow-lg mb-2">
-                نفد المخزون
-              </div>
-            </div>
-          </div>
-          <!-- Book Info Overlay -->
-          <div class="book-info">
-            <h3 class="font-bold text-white text-sm line-clamp-2 mb-2">{{ product.product_name }}</h3>
-            <!-- Rating -->
-            <div class="flex items-center gap-1 text-xs text-yellow-300 mb-2">
-              <ng-container *ngFor="let star of [1,2,3,4,5]">
-                <fa-icon [icon]="star <= (product.averageRating || 0) ? faStar : faStarRegular"></fa-icon>
-              </ng-container>
-              <span class="text-gray-200">({{ product.ratingCount || 0 }})</span>
-            </div>
-            <!-- Price -->
-            <div class="text-lg font-black text-green-400 mb-1">{{ product.product_price }} EGP</div>
-            <div
-              *ngIf="product.product_price_before_discount && product.product_price_before_discount > product.product_price"
-              class="text-xs text-gray-300 line-through">
-              {{ product.product_price_before_discount | number:'1.0-0' }} EGP
-            </div>
-          </div>
-        </div>
-
-        <!-- Default Product Card (for other categories) -->
-        <ng-template #defaultProductCard>
-          <div (click)="navigateToProduct(product)"
-            class="group relative bg-white dark:bg-gray-800 rounded-3xl shadow-xl dark:shadow-2xl hover:shadow-2xl dark:hover:shadow-3xl transition-all duration-500 transform hover:-translate-y-3 overflow-hidden border-2 border-gray-100 dark:border-gray-700 hover:border-blue-300 dark:hover:border-blue-600">
-            <div
-              class="relative h-56 bg-gradient-to-br from-gray-100 to-gray-200 dark:from-gray-700 dark:to-gray-800 overflow-hidden">
-              <img [src]="getBookImageUrl(product)" [alt]="product.product_name" loading="lazy"
-                class="w-full h-full object-cover group-hover:scale-125 transition-transform duration-500 ease-out">
-              <div *ngIf="(product.product_discount_percent || 0) > 0"
-                class="absolute top-3 left-3 bg-gradient-to-br from-red-500 to-red-600 text-white px-3 py-1.5 rounded-full text-sm font-black shadow-lg transform group-hover:scale-125 transition-transform duration-300">
-                {{ product.product_discount_percent }}%
-              </div>
-              <div
-                class="absolute inset-0 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity duration-300">
-                <span class="text-white font-bold text-lg">عرض سريع</span>
-              </div>
-            </div>
-            <div class="p-5">
-              <h3
-                class="font-bold text-gray-900 dark:text-gray-100 line-clamp-2 mb-3 group-hover:text-blue-600 dark:group-hover:text-blue-400 transition-colors text-sm leading-tight">
-                {{ product.product_name }}
-              </h3>
-              <div
-                class="mb-3 bg-gradient-to-r from-green-50 to-emerald-50 dark:from-green-900/20 dark:to-emerald-900/20 p-3 rounded-xl border border-green-200 dark:border-green-700/30">
-                <p class="text-lg font-black text-green-600 dark:text-green-400">
-                  {{ product.product_price }} EGP
-                </p>
-                <p *ngIf="product.product_price_before_discount && product.product_price_before_discount > product.product_price"
-                  class="text-xs text-gray-500 dark:text-gray-400 line-through">
-                  {{ product.product_price_before_discount | number:'1.0-0' }} EGP
-                </p>
-              </div>
-            </div>
-          </div>
-        </ng-template>
-      </div>
+    <!-- Unified Related Products Grid -->
+    <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4 sm:gap-5">
+      <app-product-card *ngFor="let product of relatedProducts"
+        [product]="product"
+        [imageUrl]="getBookImageUrl(product)"
+        [route]="getProductRoute(product)"
+        [averageRating]="product.averageRating || 0"
+        [ratingCount]="product.ratingCount || 0"
+        [showCoins]="false"
+        [isFavorite]="isProductFavorite(product.products_id)"
+        [isInCart]="isProductInCart(product.products_id)"
+        [isAffiliate]="isAffiliateProduct(product)"
+        (favoriteClick)="toggleProductFavorite($event)"
+        (cartClick)="toggleProductCart($event)"
+        (affiliateClick)="openAmazonAffiliateLink($event.product)">
+      </app-product-card>
     </div>
 
     <!-- Trust/Confidence Badges at Bottom -->
     <div class="mt-12 text-center">
-      <p class="text-gray-600 dark:text-gray-400 mb-4 font-medium">ثق في اختيارك ✨</p>
-      <div class="flex justify-center gap-8 flex-wrap">
-        <div class="text-center">
-          <div class="text-3xl mb-1">🛡️</div>
-          <p class="text-xs text-gray-600 dark:text-gray-400">ضمان 100%</p>
-        </div>
-        <div class="text-center">
-          <div class="text-3xl mb-1">🚚</div>
-          <p class="text-xs text-gray-600 dark:text-gray-400">توصيل سريع</p>
-        </div>
-        <div class="text-center">
-          <div class="text-3xl mb-1">💰</div>
-          <p class="text-xs text-gray-600 dark:text-gray-400">أفضل الأسعار</p>
-        </div>
-        <div class="text-center">
-          <div class="text-3xl mb-1">⭐</div>
-          <p class="text-xs text-gray-600 dark:text-gray-400">آلاف الآراء</p>
-        </div>
+      <p class="text-gray-600 dark:text-gray-400 mb-4 font-medium">ثق في اختيارك</p>
+      <div class="flex justify-center gap-4 flex-wrap text-sm font-semibold text-gray-700 dark:text-gray-300">
+        <span class="px-4 py-2 rounded-full bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700">ضمان 100%</span>
+        <span class="px-4 py-2 rounded-full bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700">توصيل سريع</span>
+        <span class="px-4 py-2 rounded-full bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700">أفضل الأسعار</span>
+        <span class="px-4 py-2 rounded-full bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700">تقييمات موثوقة</span>
       </div>
     </div>
   </div>
@@ -732,7 +566,7 @@
     </div>
     <div class="relative z-10">
       <h3 class="text-xl font-bold mb-4 text-gray-900 dark:text-gray-100">يرجى تسجيل الدخول أولاً</h3>
-      <p class="mb-6 text-gray-700 dark:text-gray-300 leading-relaxed">لإضافة الكتب إلى السلة أو المفضلة، يجب عليك تسجيل
+      <p class="mb-6 text-gray-700 dark:text-gray-300 leading-relaxed">لإضافة المنتجات إلى السلة أو المفضلة، يجب عليك تسجيل
         الدخول أو إنشاء حساب جديد.</p>
       <div class="flex flex-col sm:flex-row justify-center gap-4">
         <button (click)="closeLoginPrompt()"
@@ -757,8 +591,8 @@
   (click)="onModalBackdropClick($event)">
   
   <!-- Close Button -->
-  <button class="absolute top-4 right-4 sm:top-6 sm:right-6 text-white hover:text-gray-300 transition-colors bg-black/50 hover:bg-black/80 rounded-full w-12 h-12 flex items-center justify-center text-3xl z-10 cursor-pointer"
-    (click)="closeImageModal()" title="إغلاق">
+  <button type="button" class="absolute top-4 right-4 sm:top-6 sm:right-6 text-white hover:text-gray-300 transition-colors bg-black/50 hover:bg-black/80 rounded-full w-12 h-12 flex items-center justify-center text-3xl z-10 cursor-pointer"
+    (click)="closeImageModal()" title="إغلاق" aria-label="إغلاق الصورة">
     &times;
   </button>
   

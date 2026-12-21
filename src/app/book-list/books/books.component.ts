@@ -18,13 +18,14 @@ import { forkJoin } from 'rxjs';
 import { take } from 'rxjs/operators';
 import { Meta } from '@angular/platform-browser';
 import { AnalyticsTrackingService } from '../../services/analytics-tracking.service';
+import { ProductCardComponent } from '../../shared/components/product-card/product-card.component';
 
 @Component({
     selector: 'app-books',
     templateUrl: './books.component.html',
     styleUrls: ['./books.component.css'],
     standalone: true,
-    imports: [CommonModule, RouterModule, FormsModule, FontAwesomeModule, AccountModalComponent]
+    imports: [CommonModule, RouterModule, FormsModule, FontAwesomeModule, AccountModalComponent, ProductCardComponent]
 })
 export class BooksComponent implements OnInit, OnDestroy {
     uploadsBaseUrl = environment.uploadsBaseUrl;
@@ -42,7 +43,10 @@ export class BooksComponent implements OnInit, OnDestroy {
     currentPage = 1;
     booksPerPage = 12;
     totalPages = 1;
+    totalCount = 0;
     showLoginPrompt = false;
+    private randomSeed: number = Math.floor(Date.now() / (10 * 60 * 1000));
+    private priceFilterTouched = false;
 
     ratings: { [bookId: string]: any } = {};
     private countdownInterval: any;
@@ -61,11 +65,13 @@ export class BooksComponent implements OnInit, OnDestroy {
     siteMaxPrice: number = 5000;
     sortOrder: string = 'random'; // Default to random
 
-    // Book categories to filter by
+    // Categories to filter by (fallback if dynamic categories fail to load)
     bookCategories: string[] = [
         'كتب', 'روايات وقصص', 'تطوير الذات وعلم النفس', 'كتب دينية',
         'قواميس ومراجع', 'صحة وطب وعلوم', 'أعمال وتسويق ومالية',
-        'فنون وحرف', 'تاريخ وسير ذاتية', 'تربية وأطفال', 'أدوات مكتبية'
+        'فنون وحرف', 'تاريخ وسير ذاتية', 'تربية وأطفال', 'أدوات مكتبية',
+        'إلكترونيات', 'ملابس', 'التجميل والعناية الشخصية', 'أحذية',
+        'أثاث وديكور المنزل', 'هدية وألعاب', 'أقمشة', 'أخرى'
     ];
 
     allBooks: Book[] = []; // Store all fetched books
@@ -122,11 +128,12 @@ export class BooksComponent implements OnInit, OnDestroy {
             this.loadBooks();
         });
 
-        // Also subscribe to changes for subsequent navigations
+        // Also subscribe to changes for subsequent navigations (avoid duplicate initial fetch)
         this.route.params.subscribe(params => {
-            if (params['name']) {
+            if (params['name'] && params['name'] !== this.selectedCategory) {
                 this.selectedCategory = params['name'];
-                this.applyFiltersAndSort();
+                this.currentPage = 1;
+                this.fetchCatalogPage();
             }
         });
 
@@ -139,7 +146,7 @@ export class BooksComponent implements OnInit, OnDestroy {
         this.dataService.getAdminCategories().subscribe({
             next: (res: any) => {
                 if (res && res.success) {
-                    const activeCategories = res.categories.filter((c: any) => c.isActive !== false && c.type === 'book');
+                    const activeCategories = res.categories.filter((c: any) => c.isActive !== false);
                     if (activeCategories.length > 0) {
                         this.bookCategories = activeCategories.map((c: any) => c.name);
                         this.cdr.markForCheck();
@@ -153,34 +160,104 @@ export class BooksComponent implements OnInit, OnDestroy {
     }
 
     loadBooks(): void {
-        this.isLoading = true;
-
-        // SSR optimization: set SEO tags immediately and skip fetching 13MB file
+        // SSR optimization: set SEO tags immediately and skip fetching on server
         if (!isPlatformBrowser(this.platformId)) {
             this.updateSeoForCategory();
             this.isLoading = false;
             return;
         }
 
-        this.dataService.getData().subscribe(data => {
-            this.allBooks = data.map((b: any) => ({
-                ...b,
-                products_id: b.products_id || b.product_id || b._id
-            }));
-            
-            // Calculate site-wide max price
-            if (this.allBooks.length > 0) {
-              const prices = this.allBooks.map(b => Number(b.product_price) || 0);
-              this.siteMaxPrice = Math.max(...prices);
-              this.maxPrice = this.siteMaxPrice; // Initialize filter to max
+        this.fetchCatalogPage();
+    }
+
+    private fetchCatalogPage(): void {
+        if (!isPlatformBrowser(this.platformId)) {
+            return;
+        }
+
+        this.isLoading = true;
+        const sortByMap: { [key: string]: string } = {
+            'random': 'random',
+            'price_asc': 'priceAsc',
+            'price_desc': 'priceDesc',
+            'priceAsc': 'priceAsc',
+            'priceDesc': 'priceDesc',
+            'newest': 'newest'
+        };
+
+        const params: any = {
+            q: '',
+            page: this.currentPage,
+            limit: this.booksPerPage,
+            category: this.selectedCategory === 'الكل' ? '' : this.selectedCategory,
+            sortBy: sortByMap[this.sortOrder] || 'random',
+            seed: this.randomSeed
+        };
+
+        if (this.priceFilterTouched && this.maxPrice < this.siteMaxPrice) {
+            params.maxPrice = this.maxPrice;
+        }
+        if (this.minPrice > 0) {
+            params.minPrice = this.minPrice;
+        }
+
+        this.dataService.search(params).subscribe({
+            next: (res: any) => {
+                if (res && res.success) {
+                    const items = (res.items || []).map((b: any) => ({
+                        ...b,
+                        products_id: b.products_id || b.product_id || b._id
+                    }));
+
+                    if (res.siteMaxPrice && res.siteMaxPrice > 0) {
+                        const prevMax = this.siteMaxPrice;
+                        this.siteMaxPrice = Math.ceil(res.siteMaxPrice / 10) * 10;
+                        if (!this.priceFilterTouched || this.maxPrice === prevMax || this.maxPrice > this.siteMaxPrice) {
+                            this.maxPrice = this.siteMaxPrice;
+                        }
+                    }
+
+                    const now = new Date().getTime();
+                    this.books = items.map((book: Book) => {
+                        if (book.promotionEndDate) {
+                            const promoEnd = new Date(book.promotionEndDate).getTime();
+                            book.rival = book.rival || promoEnd > now;
+                        } else if (book.rival === undefined) {
+                            book.rival = false;
+                        }
+                        book.product_discount_percent = Number(book.product_discount_percent) || 0;
+                        return book;
+                    });
+
+                    this.paginatedBooks = this.books;
+                    this.totalCount = res.totalCount || 0;
+                    this.totalPages = res.totalPages || 1;
+                    this.currentPage = res.page || 1;
+
+                    this.updateSeoForCategory();
+                    this.startCountdown();
+                    this.fetchRatingsForBooks();
+                    this.isLoading = false;
+                    this.cdr.markForCheck();
+                    this.setupIntersectionObserver();
+                } else {
+                    this.books = [];
+                    this.paginatedBooks = [];
+                    this.totalCount = 0;
+                    this.totalPages = 1;
+                    this.isLoading = false;
+                    this.cdr.markForCheck();
+                }
+            },
+            error: (err) => {
+                console.error('Error loading catalog page:', err);
+                this.books = [];
+                this.paginatedBooks = [];
+                this.totalCount = 0;
+                this.totalPages = 1;
+                this.isLoading = false;
+                this.cdr.markForCheck();
             }
-
-            this.applyFiltersAndSort();
-            this.updateSeoForCategory();
-            this.isLoading = false;
-
-            // Setup intersection observer for impression tracking
-            this.setupIntersectionObserver();
         });
     }
 
@@ -195,8 +272,8 @@ export class BooksComponent implements OnInit, OnDestroy {
 
         // Canonical always points to page 1 (no ?page= param)
         const canonicalUrl = isAllBooks
-            ? 'https://knoozbook.com/books'
-            : `https://knoozbook.com/category/${encodeURIComponent(category)}`;
+            ? 'https://karamawy.com/books'
+            : `https://karamawy.com/category/${encodeURIComponent(category)}`;
 
         // For paginated pages beyond page 1: noindex, follow to save Crawl Budget
         if (page > 1) {
@@ -216,34 +293,52 @@ export class BooksComponent implements OnInit, OnDestroy {
             'صحة وطب وعلوم':         'كتب الصحة والطب والعلوم. ثقّف نفسك بأحدث المعرفة الطبية والعلمية بأسعار مناسبة.',
             'فنون وحرف':              'كتب الفنون والحرف اليدوية. تعلّم مهارات جديدة واستكشف عالم الإبداع مع مجموعتنا المتميزة.',
             'قواميس ومراجع':          'قواميس ومعاجم ومراجع علمية وأدبية. مجموعة شاملة من المراجع العربية والثنائية اللغة.',
+            'أدوات مكتبية':           'أدوات مكتبية وقرطاسية عالية الجودة للدراسة والعمل بأسعار مناسبة مع توصيل لجميع المحافظات.',
+            'إلكترونيات':             'تصفح أحدث الإلكترونيات والإكسسوارات بأسعار منافسة مع توصيل سريع لجميع المحافظات.',
+            'ملابس':                  'تشكيلة متنوعة من الملابس العصرية للرجال والنساء والأطفال بأفضل الأسعار.',
+            'التجميل والعناية الشخصية': 'منتجات التجميل والعناية الشخصية الأصلية بأسعار مميزة وتوصيل سريع.',
+            'أحذية':                  'أحذية مريحة وعصرية لمختلف الأذواق والمقاسات بأسعار منافسة.',
+            'أثاث وديكور المنزل':     'أثاث وديكور المنزل لإضفاء لمسة جمالية وعملية على مساحتك.',
+            'هدية وألعاب':            'هدايا وألعاب مميزة ومناسبة لجميع الأعمار والمناسبات.',
+            'أقمشة':                  'أقمشة ومفروشات متنوعة بجودة عالية وأسعار مناسبة.',
+            'أخرى':                   'منتجات متنوعة مختارة بعناية من مختلف المتاجر والتجار على كرماوي.',
         };
 
         const categoryKeywords: { [key: string]: string } = {
-            'روايات وقصص':             'روايات عربية, روايات مترجمة, قصص قصيرة, شراء روايات أونلاين, knoozbook',
-            'تطوير الذات وعلم النفس':  'كتب تطوير ذات, تنمية بشرية, علم النفس, كتب نفسية, knoozbook',
-            'كتب دينية':               'كتب إسلامية, كتب دينية, تفسير قرآن, سيرة نبوية, كتب فقه, knoozbook',
-            'أعمال وتسويق ومالية':    'كتب أعمال, تسويق, مالية شخصية, ريادة أعمال, knoozbook',
-            'تاريخ وسير ذاتية':       'كتب تاريخ, سير ذاتية, تراجم, حضارة إسلامية, knoozbook',
-            'تربية وأطفال':           'قصص أطفال, كتب تربية, تعليم الأطفال, كتب للأطفال, knoozbook',
-            'صحة وطب وعلوم':         'كتب طبية, صحة وتغذية, كتب علوم, طب بشري, knoozbook',
-            'فنون وحرف':              'كتب فنون, حرف يدوية, رسم, تصوير فوتوغرافي, knoozbook',
-            'قواميس ومراجع':          'قواميس عربية, معاجم, قاموس عربي إنجليزي, مراجع علمية, knoozbook',
+            'روايات وقصص':             'روايات عربية, روايات مترجمة, قصص قصيرة, شراء روايات أونلاين, karamawy',
+            'تطوير الذات وعلم النفس':  'كتب تطوير ذات, تنمية بشرية, علم النفس, كتب نفسية, karamawy',
+            'كتب دينية':               'كتب إسلامية, كتب دينية, تفسير قرآن, سيرة نبوية, كتب فقه, karamawy',
+            'أعمال وتسويق ومالية':    'كتب أعمال, تسويق, مالية شخصية, ريادة أعمال, karamawy',
+            'تاريخ وسير ذاتية':       'كتب تاريخ, سير ذاتية, تراجم, حضارة إسلامية, karamawy',
+            'تربية وأطفال':           'قصص أطفال, كتب تربية, تعليم الأطفال, كتب للأطفال, karamawy',
+            'صحة وطب وعلوم':         'كتب طبية, صحة وتغذية, كتب علوم, طب بشري, karamawy',
+            'فنون وحرف':              'كتب فنون, حرف يدوية, رسم, تصوير فوتوغرافي, karamawy',
+            'قواميس ومراجع':          'قواميس عربية, معاجم, قاموس عربي إنجليزي, مراجع علمية, karamawy',
+            'أدوات مكتبية':           'أدوات مكتبية, قرطاسية, مستلزمات دراسة, karamawy',
+            'إلكترونيات':             'إلكترونيات, إكسسوارات, أجهزة ذكية, تسوق أونلاين, karamawy',
+            'ملابس':                  'ملابس, أزياء, تسوق ملابس أونلاين, karamawy',
+            'التجميل والعناية الشخصية': 'تجميل, عناية شخصية, مستحضرات تجميل, karamawy',
+            'أحذية':                  'أحذية, شراء أحذية أونلاين, karamawy',
+            'أثاث وديكور المنزل':     'أثاث, ديكور منزل, مستلزمات منزلية, karamawy',
+            'هدية وألعاب':            'هدايا, ألعاب, ألعاب أطفال, karamawy',
+            'أقمشة':                  'أقمشة, منسوجات, مفروشات, karamawy',
+            'أخرى':                   'منتجات متنوعة, تسوق أونلاين, كرماوي, karamawy',
         };
 
         const title = isAllBooks
-            ? 'كل الكتب | knoozbook'
-            : `${category} | knoozbook`;
+            ? 'كل المنتجات | karamawy'
+            : `${category} | karamawy`;
 
         const description = isAllBooks
-            ? 'تصفح مجموعة knoozbook الكاملة من الكتب العربية والمترجمة بأسعار مميزة وتوصيل لجميع المحافظات.'
-            : (categoryDescriptions[category] || `تصفح أفضل ${category} في knoozbook. مجموعة متنوعة من الكتب بأسعار مميزة مع توصيل لجميع المحافظات.`);
+            ? 'تصفح مجموعة karamawy الكاملة من الكتب، الإلكترونيات، الملابس، الأدوات المكتبية والمنتجات المتنوعة بأسعار مميزة وتوصيل لجميع المحافظات.'
+            : (categoryDescriptions[category] || `تصفح أفضل ${category} في karamawy. مجموعة متنوعة من المنتجات بأسعار مميزة مع توصيل لجميع المحافظات.`);
 
         const keywords = isAllBooks
-            ? 'knoozbook, شراء كتب أونلاين, كتب عربية, مكتبة إلكترونية'
-            : (categoryKeywords[category] || `${category}, كتب عربية, knoozbook, شراء كتب`);
+            ? 'karamawy, كرماوي, تسوق أونلاين, منتجات متنوعة, كتب, إلكترونيات, ملابس, متجر إلكتروني'
+            : (categoryKeywords[category] || `${category}, karamawy, كرماوي, تسوق أونلاين`);
 
         this.seoService.updateMetaTags({
-            title: isAllBooks ? 'كل الكتب' : category,
+            title: isAllBooks ? 'كل المنتجات' : category,
             description,
             keywords,
             url: canonicalUrl,
@@ -252,47 +347,7 @@ export class BooksComponent implements OnInit, OnDestroy {
     }
 
     applyFiltersAndSort(): void {
-        let filtered = this.allBooks.filter((book: Book) => {
-            const categoryMatch = this.selectedCategory === 'الكل' || 
-                                 (book.product_category && book.product_category.includes(this.selectedCategory)) ||
-                                 (this.selectedCategory === 'كتب' && (!book.product_category || book.product_category.includes('كتب')));
-            
-            const price = Number(book.product_price) || 0;
-            const priceMatch = price >= this.minPrice && price <= this.maxPrice;
-
-            // In dynamic mode, we trust the category match primarily
-            return categoryMatch && priceMatch;
-        });
-
-        // Process books (rival flag, discount, etc.)
-        const now = new Date().getTime();
-        filtered = filtered.map((book: Book) => {
-            if (book.promotionEndDate) {
-                const promoEnd = new Date(book.promotionEndDate).getTime();
-                book.rival = book.rival || promoEnd > now;
-            } else if (book.rival === undefined) {
-                book.rival = false;
-            }
-            book.product_discount_percent = Number(book.product_discount_percent) || 0;
-            return book;
-        });
-
-        // Sorting / Randomization
-        if (this.sortOrder === 'random') {
-            filtered = this.shuffleArray(filtered);
-        } else if (this.sortOrder === 'price_asc') {
-            filtered.sort((a, b) => (Number(a.product_price) || 0) - (Number(b.product_price) || 0));
-        } else if (this.sortOrder === 'price_desc') {
-            filtered.sort((a, b) => (Number(b.product_price) || 0) - (Number(a.product_price) || 0));
-        }
-
-        this.books = filtered;
-        this.totalPages = Math.ceil(this.books.length / this.booksPerPage);
-        this.currentPage = Math.min(this.currentPage, this.totalPages) || 1;
-
-        this.updatePage();
-        this.startCountdown();
-        this.fetchRatingsForBooks();
+        this.fetchCatalogPage();
     }
 
     shuffleArray(array: any[]): any[] {
@@ -309,35 +364,39 @@ export class BooksComponent implements OnInit, OnDestroy {
     }
 
     onFilterChange(): void {
+        this.priceFilterTouched = this.maxPrice < this.siteMaxPrice;
         this.currentPage = 1;
-        this.applyFiltersAndSort();
         this.updateURL();
+        this.fetchCatalogPage();
     }
 
     updatePage(): void {
-        const startIndex = (this.currentPage - 1) * this.booksPerPage;
-        const endIndex = startIndex + this.booksPerPage;
-        this.paginatedBooks = this.books.slice(startIndex, endIndex);
+        this.paginatedBooks = this.books;
     }
 
     onPageClick(page: number | string): void {
-        if (typeof page === 'number') {
+        if (typeof page === 'number' && page !== this.currentPage) {
             this.currentPage = page;
-            this.updatePage();
             this.scrollToTop();
             this.updateURL();
+            this.fetchCatalogPage();
         }
     }
 
     changePage(direction: string): void {
+        let changed = false;
         if (direction === 'previous' && this.currentPage > 1) {
             this.currentPage--;
+            changed = true;
         } else if (direction === 'next' && this.currentPage < this.totalPages) {
             this.currentPage++;
+            changed = true;
         }
-        this.updatePage();
-        this.scrollToTop();
-        this.updateURL();
+        if (changed) {
+            this.scrollToTop();
+            this.updateURL();
+            this.fetchCatalogPage();
+        }
     }
 
     updateURL(): void {
@@ -356,11 +415,48 @@ export class BooksComponent implements OnInit, OnDestroy {
         window.scrollTo({ top: 0, behavior: 'smooth' });
     }
 
+    getProductRouteSegment(category?: string): string {
+        const map: { [key: string]: string } = {
+            'أدوات مكتبية': 'office-supplies',
+            'إلكترونيات': 'electronics',
+            'الكترونيات': 'electronics',
+            'ملابس': 'clothing',
+            'التجميل والعناية الشخصية': 'cosmetics',
+            'تجميل': 'cosmetics',
+            'أحذية': 'shoes',
+            'احذية': 'shoes',
+            'أثاث وديكور المنزل': 'furniture',
+            'أثاث': 'furniture',
+            'اثاث': 'furniture',
+            'هدية وألعاب': 'games',
+            'ألعاب': 'games',
+            'العاب': 'games',
+            'أقمشة': 'fabrics',
+            'اقمشة': 'fabrics',
+            'أخرى': 'others',
+            'اخرى': 'others',
+            'غير مصنف': 'others'
+        };
+        if (category && map[category]) {
+            return map[category];
+        }
+        return 'book';
+    }
+
+    getProductRoute(book: any): string[] {
+        const slug = this.getBookSlug(book.product_name || '');
+        const segment = this.getProductRouteSegment(book.product_category);
+        return [`/${segment}`, book.products_id, slug];
+    }
+
+    trackProductClick(book: any): void {
+        this.analyticsTrackingService.trackClick(book.products_id, 'books_page');
+    }
+
     navigateToProduct(book: any): void {
-        const slug = this.getBookSlug(book.product_name);
         // Track click event
         this.analyticsTrackingService.trackClick(book.products_id, 'books_page');
-        this.router.navigate(['/book', book.products_id, slug]);
+        this.router.navigate(this.getProductRoute(book));
     }
 
     // Helper methods
@@ -409,7 +505,8 @@ export class BooksComponent implements OnInit, OnDestroy {
 
     copyBookLink(book: Book): void {
         if (!book) return;
-        const url = window.location.origin + '/book/' + book.products_id + '/' + this.getBookSlug(book.product_name);
+        const segment = this.getProductRouteSegment(book.product_category);
+        const url = `${window.location.origin}/${segment}/${book.products_id}/${this.getBookSlug(book.product_name)}`;
         navigator.clipboard.writeText(url).then(() => {
             this.showCopySuccess = true;
             this.copiedBookId = book.products_id;
@@ -460,6 +557,9 @@ export class BooksComponent implements OnInit, OnDestroy {
     }
 
     startCountdown() {
+        if (this.countdownInterval) {
+            clearInterval(this.countdownInterval);
+        }
         if (this.books.length === 0) return;
         this.countdownInterval = setInterval(() => {
             const now = new Date().getTime();

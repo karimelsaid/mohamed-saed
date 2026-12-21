@@ -1985,10 +1985,10 @@ export class AdminDashboardComponent implements OnInit, OnDestroy {
         this.mobileVersionConfig = config;
         if (!this.mobileVersionConfig.liveUpdate) {
           const zipUrl = this.selectedAppForVersion === 'mushaf'
-            ? 'https://knoozbook.com/mushaf-bundle.zip'
+            ? 'https://karamawy.com/mushaf-bundle.zip'
             : this.selectedAppForVersion === 'watin'
-            ? 'https://knoozbook.com/watin-bundle.zip'
-            : 'https://knoozbook.com/bundle.zip';
+            ? 'https://karamawy.com/watin-bundle.zip'
+            : 'https://karamawy.com/bundle.zip';
           this.mobileVersionConfig.liveUpdate = {
             version: '1.0.0',
             enabled: false,

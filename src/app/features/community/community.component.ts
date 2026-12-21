@@ -146,7 +146,7 @@ export class CommunityComponent implements OnInit {
             await Share.share({
                 title: 'انضم لحلقتي في تطبيق كـنـوز',
                 text: `كود الانضمام للحلقة: ${code}`,
-                url: 'https://knoozbook.com',
+                url: 'https://karamawy.com',
                 dialogTitle: 'مشاركة كود الانضمام',
             });
         } catch (err) {

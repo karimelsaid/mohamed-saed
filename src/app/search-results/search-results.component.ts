@@ -17,13 +17,14 @@ import { GamificationService } from '../services/gamification.service';
 import { PromotionService } from '../services/promotion.service';
 import { AnalyticsService } from '../services/analytics.service';
 import { AnalyticsTrackingService } from '../services/analytics-tracking.service';
+import { ProductCardComponent } from '../shared/components/product-card/product-card.component';
 
 @Component({
   selector: 'app-search-results',
   templateUrl: './search-results.component.html',
   styleUrls: ['./search-results.component.css'],
   standalone: true,
-  imports: [CommonModule, RouterModule, FormsModule, FontAwesomeModule, AccountModalComponent]
+  imports: [CommonModule, RouterModule, FormsModule, FontAwesomeModule, AccountModalComponent, ProductCardComponent]
 })
 export class SearchResultsComponent implements OnInit, OnDestroy {
   uploadsBaseUrl = environment.uploadsBaseUrl;
@@ -167,7 +168,7 @@ export class SearchResultsComponent implements OnInit, OnDestroy {
           const items = Array.isArray(response.items) ? response.items : [];
           this.books = items.map((book: any) => {
             const rawMerchantName = book.merchantName || '';
-            const isKenouz = !rawMerchantName || rawMerchantName === 'كنوز' || rawMerchantName === 'تاجر كنوز' || rawMerchantName === 'Kenouz' || book.merchantRole === 'admin';
+            const isKenouz = !rawMerchantName || rawMerchantName === 'كرماوي' || rawMerchantName === 'تاجر كرماوي' || rawMerchantName === 'Karamawy' || rawMerchantName === 'كنوز' || rawMerchantName === 'تاجر كنوز' || rawMerchantName === 'Kenouz' || book.merchantRole === 'admin';
             return {
               ...book,
               merchantRole: isKenouz ? 'admin' : (book.merchantRole || 'merchant'),
@@ -430,9 +431,34 @@ export class SearchResultsComponent implements OnInit, OnDestroy {
     });
   }
 
+  getProductRouteSegment(category?: string): string {
+    const map: { [key: string]: string } = {
+      'أدوات مكتبية': 'office-supplies',
+      'إلكترونيات': 'electronics',
+      'الكترونيات': 'electronics',
+      'ملابس': 'clothing',
+      'التجميل والعناية الشخصية': 'cosmetics',
+      'تجميل': 'cosmetics',
+      'أحذية': 'shoes',
+      'احذية': 'shoes',
+      'أثاث وديكور المنزل': 'furniture',
+      'أثاث': 'furniture',
+      'اثاث': 'furniture',
+      'هدية وألعاب': 'games',
+      'ألعاب': 'games',
+      'العاب': 'games',
+      'أقمشة': 'fabrics',
+      'اقمشة': 'fabrics',
+      'أخرى': 'others',
+      'اخرى': 'others',
+      'غير مصنف': 'others'
+    };
+    return (category && map[category]) ? map[category] : 'book';
+  }
+
   getProductRoute(book: Book): any[] {
     const slug = (book.product_name || '').trim().replace(/\s+/g, '-');
-    return ['/book', book.products_id, slug];
+    return [`/${this.getProductRouteSegment(book.product_category)}`, book.products_id, slug];
   }
 
   getMerchantLogoUrl(book: Book): string {
@@ -488,12 +514,13 @@ export class SearchResultsComponent implements OnInit, OnDestroy {
   copyBookLink(book: Book): void {
     if (!book) return;
     const slug = (book.product_name || '').trim().replace(/\s+/g, '-');
-    const url = `https://knoozbook.com/book/${book.products_id}/${slug}`;
+    const segment = this.getProductRouteSegment(book.product_category);
+    const url = `https://karamawy.com/${segment}/${book.products_id}/${slug}`;
 
     if (navigator.share) {
       navigator.share({
         title: book.product_name,
-        text: `تحقق من كتاب "${book.product_name}" على كنوز بوك`,
+        text: `تحقق من "${book.product_name}" على كرماوي`,
         url: url
       }).catch(err => console.log('Share failed:', err));
     } else {
@@ -545,12 +572,12 @@ export class SearchResultsComponent implements OnInit, OnDestroy {
     const userName = userData.name || 'مستخدم';
     const userPhone = userData.phone || this.requestedPhoneNumber || 'غير محدد';
     
-    const message = `📚 طلب كتاب جديد\n\n` +
-      `👤 اسم المستخدم: ${userName}\n` +
-      `📱 رقم الهاتف: ${userPhone}\n` +
-      `📖 اسم الكتاب: ${this.requestedBookName}\n` +
-      `✍️ اسم المؤلف: ${this.requestedAuthorName || 'غير محدد'}\n\n` +
-      `يرجى مراجعة هذا الطلب وإضافته للمكتبة.`;
+    const message = `طلب منتج جديد\n\n` +
+      `اسم المستخدم: ${userName}\n` +
+      `رقم الهاتف: ${userPhone}\n` +
+      `اسم المنتج: ${this.requestedBookName}\n` +
+      `الماركة / المؤلف: ${this.requestedAuthorName || 'غير محدد'}\n\n` +
+      `يرجى مراجعة هذا الطلب وتوفيره على كرماوي.`;
     
     const whatsappNumber = '201094612729'; // Replace with actual WhatsApp number
     const whatsappUrl = `https://wa.me/${whatsappNumber}?text=${encodeURIComponent(message)}`;
@@ -591,11 +618,24 @@ export class SearchResultsComponent implements OnInit, OnDestroy {
     if (this.intersectionObserver) this.intersectionObserver.disconnect();
   }
 
+  trackProductClick(book: Book): void {
+    this.analyticsTrackingService.trackClick(book.products_id, 'search_results');
+  }
+
+  getCardOriginalPrice(book: Book, discount: { discountedPrice: number, discountedQty: number }): number | undefined {
+    if (book.product_price_before_discount && book.product_price_before_discount > book.product_price) {
+      return book.product_price_before_discount;
+    }
+    if (discount.discountedQty > 0 && discount.discountedPrice < book.product_price) {
+      return book.product_price;
+    }
+    return undefined;
+  }
+
   navigateToProduct(book: Book): void {
-    const slug = (book.product_name || '').trim().replace(/\s+/g, '-');
     // Track click event
     this.analyticsTrackingService.trackClick(book.products_id, 'search_results');
-    this.router.navigate(['/book', book.products_id, slug]);
+    this.router.navigate(this.getProductRoute(book));
   }
 
   // Analytics: Setup intersection observer for impression tracking

@@ -61,7 +61,7 @@ exports.getTopSelling = async (req, res) => {
       category: book.product_category,
       description: book.product_description,
       quantity: book.product_quantity,
-      buyUrl: `https://knoozbook.com/book/${book.products_id}`
+      buyUrl: `https://karamawy.com/book/${book.products_id}`
     }));
 
     return res.status(200).json({
@@ -103,7 +103,7 @@ exports.getNewestBooks = async (req, res) => {
       category: book.product_category,
       description: book.product_description,
       quantity: book.product_quantity,
-      buyUrl: `https://knoozbook.com/book/${book.products_id}`
+      buyUrl: `https://karamawy.com/book/${book.products_id}`
     }));
 
     return res.status(200).json({
@@ -153,7 +153,7 @@ exports.searchByCategory = async (req, res) => {
       category: book.product_category,
       description: book.product_description,
       quantity: book.product_quantity,
-      buyUrl: `https://knoozbook.com/book/${book.products_id}`
+      buyUrl: `https://karamawy.com/book/${book.products_id}`
     }));
 
     return res.status(200).json({
@@ -209,7 +209,7 @@ exports.smartSearch = async (req, res) => {
       category: book.product_category,
       description: book.product_description,
       quantity: book.product_quantity,
-      buyUrl: `https://knoozbook.com/book/${book.products_id}`
+      buyUrl: `https://karamawy.com/book/${book.products_id}`
     }));
 
     return res.status(200).json({

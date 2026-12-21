@@ -16,8 +16,8 @@ export class UniversalInterceptor implements HttpInterceptor {
             let targetUrl = req.url;
             
             // If it starts with the production API URL, convert to relative /api
-            if (targetUrl.startsWith('https://knoozbook.com/api')) {
-                targetUrl = targetUrl.replace('https://knoozbook.com/api', '/api');
+            if (targetUrl.startsWith('https://karamawy.com/api')) {
+                targetUrl = targetUrl.replace('https://karamawy.com/api', '/api');
             }
             
             // If the request is relative (starts with /api), prepend the server base URL

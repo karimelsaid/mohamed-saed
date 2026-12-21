@@ -10,9 +10,9 @@
   max-width: 1100px;
   margin: 0 auto;
   padding: clamp(1.5rem, 4vw, 3rem);
-  border: 1px solid rgba(197, 160, 89, 0.35);
+  border: 1px solid rgba(248, 109, 11, 0.35);
   border-radius: 2rem;
-  background: linear-gradient(135deg, rgba(255, 255, 255, 0.08), rgba(197, 160, 89, 0.12));
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.08), rgba(248, 109, 11, 0.12));
   box-shadow: 0 24px 70px rgba(0, 0, 0, 0.2);
 }
 
@@ -23,7 +23,7 @@
 .zoho-lead-kicker {
   display: inline-block;
   margin-bottom: 0.75rem;
-  color: var(--knooz-gold, #c5a059);
+  color: var(--knooz-gold, #F86D0B);
   font-size: 0.8rem;
   font-weight: 800;
 }
@@ -76,7 +76,7 @@
 }
 
 .zoho-field input:focus {
-  border-color: var(--knooz-gold, #c5a059);
+  border-color: var(--knooz-gold, #F86D0B);
   background: rgba(255, 255, 255, 0.16);
 }
 
@@ -91,7 +91,7 @@
   width: 1rem;
   height: 1rem;
   margin-top: 0.25rem;
-  accent-color: var(--knooz-gold, #c5a059);
+  accent-color: var(--knooz-gold, #F86D0B);
 }
 
 .zoho-submit {
@@ -99,7 +99,7 @@
   padding: 0.95rem 1.25rem;
   border: 0;
   border-radius: 0.9rem;
-  background: var(--knooz-gold, #c5a059);
+  background: var(--knooz-gold, #F86D0B);
   color: #121d33;
   cursor: pointer;
   font-weight: 900;

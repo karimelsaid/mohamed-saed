@@ -11,7 +11,7 @@
     <!-- Animated Logo with Ring -->
     <div class="relative mb-8 group">
       <div class="absolute -inset-1 bg-gradient-to-r from-blue-500 to-indigo-500 rounded-full blur opacity-40 group-hover:opacity-75 transition duration-1000 group-hover:duration-200 animate-pulse"></div>
-      <img src="logoname2.jpg" alt="Logo" class="relative w-24 h-24 rounded-full shadow-2xl border-2 border-white/10">
+      <img src="icons/icon-192x192.png" alt="Karamawy Logo" class="relative w-24 h-24 rounded-full bg-white object-contain p-1 shadow-2xl border-2 border-white/10">
     </div>
 
     <!-- Title and Status Message -->
@@ -220,7 +220,8 @@
 
 <app-navbar *ngIf="!isMushafPage"></app-navbar>
 
-<div class="w-full m-20 md:m-10" *ngIf="!isMushafPage"></div>
+<div class="w-full mt-20 md:mt-10" *ngIf="!isMushafPage"
+  style="padding-top: env(safe-area-inset-top);"></div>
 
 <div class="flex flex-col min-h-screen">
   <div class="flex-grow">
@@ -237,9 +238,8 @@
         <!-- Column 1 -->
         <div class="col-span-2 lg:col-span-1 space-y-6">
           <div class="flex flex-col items-center">
-            <h2 class="text-2xl font-bold text-white mb-2">knoozbook</h2>
-            <p class="text-sm text-gray-400 leading-relaxed max-w-xs mx-auto">بوابتك إلى عالم المعرفة. اكتشف آلاف الكتب
-              المتنوعة واستمتع بتجربة قراءة فريدة.</p>
+            <h2 class="text-2xl font-bold text-white mb-2">karamawy</h2>
+            <p class="text-sm text-gray-400 leading-relaxed max-w-xs mx-auto">منصتك الشاملة للتسوق الإلكتروني. اكتشف الكتب، الإلكترونيات، الملابس، الأدوات المكتبية والمزيد من أفضل التجار والمتاجر.</p>
           </div>
           <div class="pt-2">
             <p class="text-xs font-medium text-gray-500 uppercase tracking-wider mb-3">حمل التطبيق الآن</p>
@@ -264,7 +264,7 @@
           <ul class="space-y-3 text-sm inline-block text-right">
             <li><a [routerLink]="'/عن-الموقع'"
                 class="hover:text-blue-400 transition-colors duration-200 flex items-center gap-2 justify-center lg:justify-start"><span
-                  class="w-1.5 h-1.5 rounded-full bg-blue-500/50"></span>عن المكتبة</a></li>
+                  class="w-1.5 h-1.5 rounded-full bg-blue-500/50"></span>عن كرماوي</a></li>
             <li><a [routerLink]="'/amazon-integration'"
                 class="hover:text-blue-400 transition-colors duration-200 flex items-center gap-2 justify-center lg:justify-start"><span
                   class="w-1.5 h-1.5 rounded-full bg-blue-500/50"></span>Amazon Seller Integration</a></li>
@@ -282,11 +282,7 @@
           <h3 class="text-white font-semibold mb-6">تواصل معنا</h3>
           <div class="space-y-4 flex flex-col items-center">
             <a href="tel:01094612729"
-              class="flex items-center gap-3 text-gray-400 hover:text-white transition-colors group">
-              <div
-                class="w-8 h-8 rounded-full bg-white/5 flex items-center justify-center group-hover:bg-blue-600/20 transition-colors">
-                <span>📞</span>
-              </div>
+              class="flex items-center gap-2 text-gray-400 hover:text-white transition-colors group">
               <span class="text-sm dir-ltr">01094612729</span>
             </a>
             <div class="pt-4">
@@ -316,7 +312,7 @@
       </div>
 
       <div class="mt-8 pt-6 border-t border-white/5 text-center">
-        <p class="text-xs text-gray-500 mb-2 max-w-2xl mx-auto font-medium">جميع الكتب المعروضة أصلية ويتم توفيرها مباشرة من دور النشر المتعاقد معها، لضمان أعلى جودة وحماية كاملة لحقوق الملكية الفكرية.</p>        
+        <p class="text-xs text-gray-500 mb-2 max-w-2xl mx-auto font-medium">جميع المنتجات المعروضة أصلية وموثوقة ويتم توفيرها مباشرة من التجار والمتاجر ودور النشر المعتمدة لضمان أفضل جودة وخدمة.</p>        
         <!-- Payment Methods -->
         <div class="flex flex-col items-center justify-center mb-6 gap-3">
           <span class="text-xs text-gray-500 uppercase tracking-widest">طرق الدفع المتاحة</span>
@@ -333,15 +329,15 @@
           </div>
         </div>
 
-        <p class="text-sm text-gray-400">© {{ currentYear }} knoozbook. جميع الحقوق محفوظة.</p>
+        <p class="text-sm text-gray-400">© {{ currentYear }} karamawy. جميع الحقوق محفوظة.</p>
       </div>
     </div>
   </footer>
 </div>
 
 <app-navbar-icons (accountClick)="openAccountModal()" [isBottomNav]="true" *ngIf="!isMushafPage && !isAdminPage"
-  class="fixed bottom-0 left-0 right-0 block md:hidden bg-white/95 dark:bg-gray-900/95 backdrop-blur-md border-t border-gray-100 dark:border-gray-800 pt-2 pb-[env(safe-area-inset-bottom,10px)] shadow-lg z-50"
-  style="padding-bottom: max(env(safe-area-inset-bottom, 10px), 10px);"></app-navbar-icons>
+  class="fixed bottom-0 left-0 right-0 block md:hidden bg-white/95 dark:bg-slate-950/95 backdrop-blur-md border-t border-slate-200/80 dark:border-slate-800/80 z-50"
+  style="padding-bottom: max(env(safe-area-inset-bottom, 0px), 6px);"></app-navbar-icons>
 <app-account-modal #accountModal></app-account-modal>
 <app-modal-dialog *ngIf="modalConfig" [isOpen]="!!modalConfig" [title]="modalConfig.title || ''"
   [message]="modalConfig.message || ''" [confirmText]="modalConfig.confirmText || 'موافق'"

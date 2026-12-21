@@ -1,6 +1,6 @@
 {
   "/api/transcription": {
-    "target": "https://knoozbook.com",
+    "target": "https://karamawy.com",
     "secure": true,
     "changeOrigin": true,
     "ws": true,
@@ -8,7 +8,7 @@
     "proxyTimeout": 900000
   },
   "/api": {
-    "target": "https://knoozbook.com",
+    "target": "https://karamawy.com",
     "secure": true,
     "changeOrigin": true,
     "ws": true,
@@ -16,7 +16,7 @@
     "proxyTimeout": 900000
   },
   "/uploads": {
-    "target": "https://knoozbook.com",
+    "target": "https://karamawy.com",
     "secure": true,
     "changeOrigin": true,
     "ws": true,
@@ -24,7 +24,7 @@
     "proxyTimeout": 900000
   },
   "/socket.io": {
-    "target": "https://knoozbook.com",
+    "target": "https://karamawy.com",
     "secure": true,
     "changeOrigin": true,
     "ws": true,
@@ -32,7 +32,7 @@
     "proxyTimeout": 900000
   },
   "/admin": {
-    "target": "https://knoozbook.com",
+    "target": "https://karamawy.com",
     "secure": true,
     "changeOrigin": true,
     "ws": true,

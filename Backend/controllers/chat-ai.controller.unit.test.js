@@ -38,12 +38,12 @@ describe('isKenouzLibraryQuery', () => {
       expect(isKenouzLibraryQuery('عنوان المكتبه')).toBe(true);
     });
 
-    it('should recognize knoozbook keywords with related words', () => {
-      expect(isKenouzLibraryQuery('معلومات knoozbook')).toBe(true);
-      expect(isKenouzLibraryQuery('عنوان knoozbook')).toBe(true);
-      expect(isKenouzLibraryQuery('رقم هاتف knoozbook')).toBe(true);
-      expect(isKenouzLibraryQuery('أوقات عمل knoozbook')).toBe(true);
-      expect(isKenouzLibraryQuery('مواعيد عمل knoozbook')).toBe(true);
+    it('should recognize karamawy keywords with related words', () => {
+      expect(isKenouzLibraryQuery('معلومات karamawy')).toBe(true);
+      expect(isKenouzLibraryQuery('عنوان karamawy')).toBe(true);
+      expect(isKenouzLibraryQuery('رقم هاتف karamawy')).toBe(true);
+      expect(isKenouzLibraryQuery('أوقات عمل karamawy')).toBe(true);
+      expect(isKenouzLibraryQuery('مواعيد عمل karamawy')).toBe(true);
       expect(isKenouzLibraryQuery('كنوز')).toBe(true);
       expect(isKenouzLibraryQuery('kenouz')).toBe(true);
     });
@@ -59,8 +59,8 @@ describe('isKenouzLibraryQuery', () => {
       expect(isKenouzLibraryQuery('المكتبه')).toBe(false);
     });
 
-    it('should return false for knoozbook without related words', () => {
-      expect(isKenouzLibraryQuery('knoozbook')).toBe(false);
+    it('should return false for karamawy without related words', () => {
+      expect(isKenouzLibraryQuery('karamawy')).toBe(false);
       expect(isKenouzLibraryQuery('kenouz')).toBe(false);
     });
 
@@ -74,8 +74,8 @@ describe('isKenouzLibraryQuery', () => {
     it('should be case insensitive', () => {
       expect(isKenouzLibraryQuery('LIBRARY INFORMATION')).toBe(true);
       expect(isKenouzLibraryQuery('Library Address')).toBe(true);
-      expect(isKenouzLibraryQuery('KNOOZBOOK')).toBe(false); // بدون كلمة مرتبطة
-      expect(isKenouzLibraryQuery('معلومات KNOOZBOOK')).toBe(true);
+      expect(isKenouzLibraryQuery('KARAMAWY')).toBe(false); // بدون كلمة مرتبطة
+      expect(isKenouzLibraryQuery('معلومات KARAMAWY')).toBe(true);
     });
   });
 
@@ -90,10 +90,10 @@ describe('isKenouzLibraryQuery', () => {
       expect(isKenouzLibraryQuery(undefined)).toBe(false);
     });
 
-    it('should require at least 2 related words for knoozbook queries', () => {
-      expect(isKenouzLibraryQuery('knoozbook مكتبة')).toBe(true);
-      expect(isKenouzLibraryQuery('knoozbook عنوان')).toBe(true);
-      expect(isKenouzLibraryQuery('knoozbook فقط')).toBe(false);
+    it('should require at least 2 related words for karamawy queries', () => {
+      expect(isKenouzLibraryQuery('karamawy مكتبة')).toBe(true);
+      expect(isKenouzLibraryQuery('karamawy عنوان')).toBe(true);
+      expect(isKenouzLibraryQuery('karamawy فقط')).toBe(false);
     });
 
     it('should require at least 1 related word for library word queries', () => {

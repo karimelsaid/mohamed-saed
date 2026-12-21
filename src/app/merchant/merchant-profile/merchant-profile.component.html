@@ -4,7 +4,7 @@
     <div class="absolute inset-0 border-4 border-[var(--knooz-indigo)]/20 rounded-full"></div>
     <div class="absolute inset-0 border-4 border-t-[var(--knooz-gold)] rounded-full animate-spin"></div>
   </div>
-  <span class="mt-4 font-bold text-[var(--knooz-indigo)] animate-pulse">يتم إعداد دار النشر/المكتبة...</span>
+  <span class="mt-4 font-bold text-[var(--knooz-indigo)] animate-pulse">جاري تحميل المتجر...</span>
 </div>
 
 <!-- Error State -->
@@ -104,8 +104,7 @@
         <div
           class="bg-white dark:bg-gray-800 rounded-3xl p-8 shadow-sm border border-gray-100 dark:border-gray-800 leading-relaxed text-gray-700 dark:text-gray-300 text-lg">
           <h3 class="text-xl font-bold text-gray-900 dark:text-white mb-4">حول المتجر</h3>
-          {{ merchant.bio || 'نحن نقدم نخبة مختارة من أفضل الكتب والمنتجات الثقافية التي ترتقي بذائقتكم. التميز والجودة
-          هما شعارنا دائماً.' }}
+          {{ merchant.bio || 'نقدم مجموعة مختارة من المنتجات عالية الجودة بأسعار مناسبة وخدمة توصيل سريعة لجميع المحافظات.' }}
         </div>
       </div>
 
@@ -114,7 +113,7 @@
         <div class="stat-card p-6 text-center">
           <span class="block text-3xl font-black text-[var(--knooz-indigo)] dark:text-[var(--knooz-gold-light)]">{{
             products.length }}</span>
-          <span class="text-xs font-bold text-gray-500 uppercase tracking-widest mt-1 block">إجمالي الكتب</span>
+          <span class="text-xs font-bold text-gray-500 uppercase tracking-widest mt-1 block">إجمالي المنتجات</span>
         </div>
         <div class="stat-card p-6 text-center">
           <span
@@ -140,7 +139,7 @@
       <div class="mb-8">
         <div class="flex items-center justify-between mb-6">
           <div>
-            <h2 class="text-2xl font-black text-gray-900 dark:text-white">إبداعاتنا المعروضة</h2>
+            <h2 class="text-2xl font-black text-gray-900 dark:text-white">المنتجات المعروضة</h2>
             <div class="w-12 h-1 bg-[var(--knooz-gold)] rounded-full mt-2"></div>
           </div>
           <span class="text-sm text-gray-500 dark:text-gray-400 font-medium">
@@ -217,15 +216,15 @@
           class="w-24 h-24 bg-gray-50 dark:bg-gray-900/50 rounded-full flex items-center justify-center mx-auto mb-6">
           <svg class="w-12 h-12 text-gray-300" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-              d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.746 0 3.332.477 4.5 1.253v13C19.832 18.477 18.246 18 16.5 18c-1.746 0-3.332-0.477-4.5-1.253">
+              d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4">
             </path>
           </svg>
         </div>
         <h3 class="text-xl font-bold text-gray-900 dark:text-white mb-2">
-          {{ (searchQuery || selectedCategory) ? 'لا توجد نتائج مطابقة' : 'في انتظار الجديد...' }}
+          {{ (searchQuery || selectedCategory) ? 'لا توجد نتائج مطابقة' : 'لا توجد منتجات معروضة حالياً' }}
         </h3>
         <p class="text-gray-500 mb-4">
-          {{ (searchQuery || selectedCategory) ? 'جرب تغيير كلمة البحث أو التصنيف' : 'جاري تجميع نخبة جديدة من الأعمال الفنية والأدبية' }}
+          {{ (searchQuery || selectedCategory) ? 'جرب تغيير كلمة البحث أو التصنيف' : 'تابع المتجر للاطلاع على أحدث المنتجات فور إضافتها.' }}
         </p>
         <button *ngIf="searchQuery || selectedCategory" (click)="clearFilters()"
           class="px-6 py-2 bg-[var(--knooz-indigo)] text-white rounded-xl text-sm font-bold hover:opacity-90 transition">
@@ -318,7 +317,7 @@
       <fa-icon [icon]="faSignInAlt"
         class="text-4xl text-[var(--knooz-indigo)] dark:text-[var(--knooz-gold-light)]"></fa-icon>
     </div>
-    <h3 class="text-2xl font-black text-gray-900 dark:text-white mb-4">انضم لعائلة كنوز</h3>
+    <h3 class="text-2xl font-black text-gray-900 dark:text-white mb-4">انضم لعائلة كرماوي</h3>
     <p class="text-gray-600 dark:text-gray-400 mb-8 leading-relaxed">يرجى تسجيل الدخول لتتمكن من إضافة المنتجات إلى سلتك
       أو قائمتك المفضلة.</p>
 

@@ -3,53 +3,103 @@
 @tailwind utilities;
 
 :root {
-    --knooz-gold: #C5A059;
-    --knooz-gold-dark: #A67C37;
-    --knooz-gold-light: #DFBF8E;
-    --knooz-indigo: #1A237E;
-    --knooz-indigo-light: #283593;
-    --knooz-bg: #FAFAFA;
-    --knooz-dark-bg: #121212;
-    --knooz-text: #2C3E50;
-    --promo-font: 'Almarai', 'Outfit', sans-serif;
+    /* Karamawy Brand Palette — extracted directly from public/karamawy-logo.png */
+    --brand-primary: #1B2E4B;
+    --brand-primary-hover: #253855;
+    --brand-primary-dark: #132238;
+    --brand-primary-soft: #EEF2F7;
+    --brand-accent: #F86D0B;
+    --brand-accent-hover: #DC5B00;
+    --brand-accent-soft: #FFF4EB;
+    --brand-accent-light: #FFA05C;
+
+    /* Legacy variable names remapped to Karamawy Logo Palette for site-wide consistency */
+    --knooz-gold: #F86D0B;
+    --knooz-gold-dark: #DC5B00;
+    --knooz-gold-light: #FFA05C;
+    --knooz-indigo: #1B2E4B;
+    --knooz-indigo-light: #253855;
+    --knooz-bg: #F6F8FB;
+    --knooz-dark-bg: #0A1220;
+    --knooz-text: #0F172A;
+    --promo-font: "IBM Plex Sans Arabic", "Inter", sans-serif;
+
+    /* Neutral Surfaces & Text Tokens */
+    --surface-bg: #F6F8FB;
+    --surface-card: #FFFFFF;
+    --surface-border: #E2E8F0;
+    --text-primary: #0F172A;
+    --text-secondary: #475569;
+    --text-muted: #64748B;
+    --radius-card: 1rem;
+    --radius-control: 0.75rem;
 }
 
+.dark {
+    --surface-bg: #0A1220;
+    --surface-card: #111B2E;
+    --surface-border: #1E2D45;
+    --text-primary: #F8FAFC;
+    --text-secondary: #CBD5E1;
+    --text-muted: #94A3B8;
+}
 
-@layer components {
-    h1 {
-        @apply p-3 text-center text-lg m-2 font-bold text-blue-600 bg-blue-50 rounded-lg transition duration-300 ease-in-out w-[90%] mx-auto;
-    }
-
-    .dark h1 {
-        @apply bg-gray-800 text-blue-400 border border-white/5;
-    }
-
-    .active {
-        @apply bg-blue-600 text-white;
+@layer base {
+    html {
+        scroll-behavior: smooth;
+        font-feature-settings: "kern" 1, "liga" 1;
+        overflow-x: clip;
     }
 
     body {
-        @apply font-sans bg-gray-50 text-gray-900;
+        @apply font-sans bg-[#F6F8FB] text-slate-900 antialiased;
         min-height: 100vh;
         overflow-x: hidden;
         padding-top: env(safe-area-inset-top);
         padding-top: constant(safe-area-inset-top);
-        /* for older iOS */
-        -webkit-text-size-adjust: none !important;
-        -moz-text-size-adjust: none !important;
-        -ms-text-size-adjust: none !important;
-        text-size-adjust: none !important;
+    }
+
+    .dark body {
+        @apply bg-[#0A1220] text-slate-100;
+    }
+
+    h1, h2, h3, h4 {
+        letter-spacing: -0.01em;
+    }
+
+    button:focus-visible,
+    a:focus-visible,
+    input:focus-visible,
+    select:focus-visible,
+    textarea:focus-visible {
+        @apply outline-none ring-2 ring-accent-500/60 ring-offset-2 ring-offset-white dark:ring-offset-brand-950;
     }
 }
 
-/* Custom utility classes */
-.mt-40 {
-    margin-top: 10rem;
+@layer components {
+    .active {
+        @apply bg-brand-700 text-white;
+    }
+
+    .ui-card {
+        @apply bg-white dark:bg-gray-900 border border-slate-200/80 dark:border-gray-800 rounded-2xl shadow-card transition-all duration-200;
+    }
+
+    .ui-btn-primary {
+        @apply inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-brand-700 hover:bg-brand-600 text-white font-semibold text-sm transition-colors disabled:opacity-50 disabled:cursor-not-allowed;
+    }
+
+    .ui-btn-secondary {
+        @apply inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-gray-800 dark:hover:bg-gray-700 text-slate-800 dark:text-gray-100 font-semibold text-sm transition-colors;
+    }
+
+    .ui-input {
+        @apply w-full bg-white dark:bg-gray-900 border border-slate-200 dark:border-gray-700 rounded-xl px-4 py-2.5 text-sm text-slate-900 dark:text-white placeholder:text-slate-400 focus:border-brand-500 transition-colors;
+    }
 }
 
-/* Dark mode global styles */
-.dark body {
-    @apply bg-gray-900 text-gray-100;
+.mt-40 {
+    margin-top: 10rem;
 }
 
 .rtl {
@@ -57,15 +107,14 @@
 }
 
 .fade-in {
-    animation: fadeIn 0.5s ease-out forwards;
+    animation: fadeIn 0.25s ease-out forwards;
 }
 
 @keyframes fadeIn {
     from {
         opacity: 0;
-        transform: translateY(10px);
+        transform: translateY(6px);
     }
-
     to {
         opacity: 1;
         transform: translateY(0);
@@ -73,29 +122,14 @@
 }
 
 @keyframes spin {
-    0% {
-        transform: rotate(0deg);
-    }
-
-    100% {
-        transform: rotate(360deg);
-    }
+    0% { transform: rotate(0deg); }
+    100% { transform: rotate(360deg); }
 }
 
-html {
-    scroll-behavior: smooth;
-    -webkit-text-size-adjust: none !important;
-    -moz-text-size-adjust: none !important;
-    -ms-text-size-adjust: none !important;
-    text-size-adjust: none !important;
-}
-
-/* Clean Card Styles */
 .glass-panel {
-    @apply bg-white dark:bg-gray-800 border border-gray-100 dark:border-gray-700 shadow-sm rounded-2xl;
+    @apply bg-white dark:bg-gray-900 border border-slate-200/80 dark:border-gray-800 shadow-card rounded-2xl;
 }
 
-/* Scrollbar Styling */
 ::-webkit-scrollbar {
     width: 8px;
     height: 8px;
@@ -106,14 +140,13 @@ html {
 }
 
 ::-webkit-scrollbar-thumb {
-    @apply bg-gray-300 dark:bg-gray-600 rounded-full;
+    @apply bg-slate-300 dark:bg-gray-700 rounded-full;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-    @apply bg-gray-400 dark:bg-gray-500;
+    @apply bg-slate-400 dark:bg-gray-600;
 }
 
-/* Global Print Styles */
 @media print {
     app-navbar,
     app-navbar-icons,
@@ -127,7 +160,6 @@ html {
         background: white !important;
     }
 
-    /* Hide admin sidebar and header during print */
     app-admin-dashboard aside,
     app-admin-dashboard header,
     app-admin-dashboard .fixed.inset-0 {
@@ -140,6 +172,7 @@ html {
         overflow: visible !important;
     }
 }
+
 /* =========================================
    Watin App Design System (Phase A)
    ========================================= */

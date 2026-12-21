@@ -1,0 +1,155 @@
+<article
+  [attr.data-product-id]="product.products_id"
+  class="group relative flex flex-col h-full bg-white dark:bg-gray-900 rounded-2xl border border-slate-200/80 dark:border-gray-800 shadow-card hover:shadow-card-hover hover:border-slate-300 dark:hover:border-gray-700 transition-all duration-200 overflow-hidden"
+  dir="rtl">
+
+  <!-- Image Container -->
+  <div class="relative aspect-[4/5] bg-slate-50 dark:bg-gray-800/60 overflow-hidden">
+    <a [routerLink]="route"
+       (click)="onCardClick()"
+       [attr.aria-label]="'عرض تفاصيل ' + product.product_name"
+       class="flex items-center justify-center w-full h-full p-3">
+      <img [src]="imageUrl"
+           [alt]="product.product_name"
+           loading="lazy"
+           decoding="async"
+           (error)="onImageError($event)"
+           class="max-w-full max-h-full object-contain rounded-lg transition-transform duration-300 group-hover:scale-[1.03]" />
+    </a>
+
+    <!-- Minimal Status Badges (Top Start / End) -->
+    <div class="absolute top-2.5 right-2.5 flex flex-col gap-1.5 pointer-events-none">
+      <span *ngIf="product.product_discount_percent"
+            class="inline-flex items-center px-2 py-0.5 rounded-md bg-red-600 text-white text-[11px] font-semibold tracking-tight">
+        -{{ product.product_discount_percent }}%
+      </span>
+      <span *ngIf="isAffiliate"
+            class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-500 text-slate-950 text-[11px] font-semibold">
+        <i class="fab fa-amazon" aria-hidden="true"></i>
+        أمازون
+      </span>
+      <span *ngIf="badgeLabel"
+            class="inline-flex items-center px-2 py-0.5 rounded-md bg-slate-900/90 dark:bg-accent-500 text-white dark:text-slate-950 text-[11px] font-semibold">
+        {{ badgeLabel }}
+      </span>
+    </div>
+
+    <!-- Accessible Quick Actions (Always reachable on mobile) -->
+    <div class="absolute top-2.5 left-2.5 flex flex-col gap-1.5">
+      <button type="button"
+              (click)="onFavoriteClick($event)"
+              [attr.aria-label]="isFavorite ? 'إزالة من المفضلة' : 'إضافة إلى المفضلة'"
+              [attr.aria-pressed]="isFavorite"
+              class="w-8 h-8 rounded-full bg-white/95 dark:bg-gray-900/95 border border-slate-200/80 dark:border-gray-700 flex items-center justify-center text-slate-500 dark:text-gray-400 hover:text-red-500 transition-colors shadow-sm">
+        <fa-icon [icon]="isFavorite ? faHeart : faHeartRegular"
+                 [class.text-red-500]="isFavorite"
+                 class="text-xs"></fa-icon>
+      </button>
+
+      <button *ngIf="showShare"
+              type="button"
+              (click)="onShareClick($event)"
+              aria-label="مشاركة رابط المنتج"
+              class="w-8 h-8 rounded-full bg-white/95 dark:bg-gray-900/95 border border-slate-200/80 dark:border-gray-700 flex items-center justify-center text-slate-500 dark:text-gray-400 hover:text-brand-600 dark:hover:text-brand-200 transition-colors shadow-sm">
+        <fa-icon [icon]="faShareAlt" class="text-xs"></fa-icon>
+      </button>
+    </div>
+  </div>
+
+  <!-- Body -->
+  <div class="p-3.5 sm:p-4 flex flex-col flex-1 gap-2">
+    <!-- Category -->
+    <div class="flex items-center justify-between gap-2 min-w-0">
+      <span *ngIf="product.product_category"
+            class="text-[11px] font-medium text-slate-500 dark:text-gray-400 truncate">
+        {{ product.product_category }}
+      </span>
+      <a *ngIf="showMerchant && product.merchantName && product['merchantRole'] !== 'admin'"
+         [routerLink]="merchantRoute"
+         (click)="$event.stopPropagation()"
+         class="inline-flex items-center gap-1 text-[11px] font-medium text-slate-500 dark:text-gray-400 hover:text-brand-600 dark:hover:text-accent-300 truncate shrink-0 max-w-[55%]">
+        <img *ngIf="merchantLogoUrl"
+             [src]="merchantLogoUrl"
+             [alt]="product.merchantName"
+             loading="lazy"
+             class="w-3.5 h-3.5 rounded-full object-cover shrink-0" />
+        <span class="truncate">{{ product.merchantName }}</span>
+      </a>
+    </div>
+
+    <!-- Title -->
+    <a [routerLink]="route"
+       (click)="onCardClick()"
+       class="block">
+      <h3 class="text-sm sm:text-[15px] font-semibold text-slate-900 dark:text-slate-100 leading-snug line-clamp-2 min-h-[2.6em] group-hover:text-brand-600 dark:group-hover:text-accent-300 transition-colors">
+        {{ product.product_name }}
+      </h3>
+    </a>
+
+    <!-- Optional Publisher -->
+    <p *ngIf="showPublisher && product.publisher"
+       class="text-[11px] text-slate-500 dark:text-gray-400 truncate">
+      {{ product.publisher }}
+    </p>
+
+    <!-- Rating -->
+    <div *ngIf="showRating && ratingCount > 0"
+         class="flex items-center gap-1.5"
+         [attr.aria-label]="'التقييم ' + averageRating + ' من 5 من ' + ratingCount + ' تقييم'">
+      <div class="flex items-center text-amber-400 text-[11px]" aria-hidden="true">
+        <fa-icon *ngFor="let s of stars" [icon]="s <= averageRating ? faStar : faStarRegular"></fa-icon>
+      </div>
+      <span class="text-[11px] text-slate-500 dark:text-gray-400">({{ ratingCount }})</span>
+    </div>
+
+    <!-- Price & Primary Action -->
+    <div class="mt-auto pt-3 border-t border-slate-100 dark:border-gray-800 space-y-2.5">
+      <div class="flex items-center justify-between gap-2">
+        <div class="flex flex-col min-w-0">
+          <div class="flex items-baseline gap-1">
+            <span class="text-base sm:text-lg font-bold text-slate-900 dark:text-white tabular-nums">
+              {{ effectivePrice | number:'1.0-0' }}
+            </span>
+            <span class="text-[11px] font-medium text-slate-500 dark:text-gray-400">ج.م</span>
+          </div>
+          <span *ngIf="hasDiscountPrice"
+                class="text-[11px] text-slate-400 line-through tabular-nums">
+            {{ effectiveOriginalPrice | number:'1.0-0' }} ج.م
+          </span>
+        </div>
+
+        <button *ngIf="!isAffiliate"
+                type="button"
+                (click)="onCartClick($event)"
+                [attr.aria-label]="isInCart ? 'إزالة من السلة' : 'إضافة إلى السلة'"
+                [attr.aria-pressed]="isInCart"
+                class="h-9 px-3 rounded-xl text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors shrink-0"
+                [ngClass]="isInCart
+                  ? 'bg-emerald-600 hover:bg-emerald-700 text-white'
+                  : 'bg-brand-700 hover:bg-brand-600 dark:bg-white dark:hover:bg-slate-100 text-white dark:text-slate-900'">
+          <fa-icon [icon]="isInCart ? faCheck : faCartPlus" class="text-[11px]"></fa-icon>
+          <span class="hidden sm:inline">{{ isInCart ? 'بالسلة' : 'أضف' }}</span>
+        </button>
+
+        <button *ngIf="isAffiliate"
+                type="button"
+                (click)="onAffiliateClick($event)"
+                aria-label="الشراء من أمازون"
+                class="h-9 px-3 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors shrink-0">
+          <i class="fab fa-amazon" aria-hidden="true"></i>
+          <span class="hidden sm:inline">أمازون</span>
+        </button>
+      </div>
+
+      <!-- Subtle Points Line -->
+      <div *ngIf="showCoins && coins"
+           class="flex items-center justify-between text-[11px] text-slate-500 dark:text-gray-400 bg-slate-50 dark:bg-gray-800/60 px-2.5 py-1.5 rounded-lg">
+        <span class="inline-flex items-center gap-1">
+          <fa-icon [icon]="faCoins" class="text-amber-500 text-[10px]" aria-hidden="true"></fa-icon>
+          نقاط كرماوي
+        </span>
+        <span class="font-semibold text-slate-700 dark:text-slate-200 tabular-nums">{{ coins | number:'1.0-0' }}</span>
+      </div>
+    </div>
+  </div>
+</article>

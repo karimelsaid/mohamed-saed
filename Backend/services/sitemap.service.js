@@ -130,15 +130,12 @@ class SitemapService extends EventEmitter {
           throw new Error('Content is not a JSON array');
         }
 
-        const baseUrl = 'https://knoozbook.com';
+        const baseUrl = 'https://karamawy.com';
         const stableDate = this.getStableWeeklyDate();
         const todayDate = new Date().toISOString().split('T')[0];
 
-        // Exclude non-book, non-indexable categories
-        const excludedCategories = [
-          'أثاث وديكور المنزل', 'إلكترونيات', 'هدية وألعاب',
-          'التجميل والعناية الشخصية', 'ملابس', 'أدوات مكتبية'
-        ];
+        // Include all valid product categories (books and non-books)
+        const excludedCategories = [];
 
         // Deduplicate and filter books
         const seen = new Set();
@@ -186,8 +183,11 @@ class SitemapService extends EventEmitter {
           const slug = slugify(book.product_name || '');
           const productId = book.product_id || book.products_id;
           const categoryRoute = getCategoryRoute(book.product_category);
-          // Only use 'book' or 'office-supplies' routes — skip old redirected routes
-          const safeRoute = ['book', 'office-supplies'].includes(categoryRoute) ? categoryRoute : 'book';
+          const safeRoutes = [
+            'book', 'office-supplies', 'electronics', 'clothing',
+            'cosmetics', 'shoes', 'furniture', 'games', 'fabrics', 'others', 'product'
+          ];
+          const safeRoute = safeRoutes.includes(categoryRoute) ? categoryRoute : 'product';
           const loc = slug
             ? `${baseUrl}/${safeRoute}/${productId}/${slug}`
             : `${baseUrl}/${safeRoute}/${productId}`;

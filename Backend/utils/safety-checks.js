@@ -53,7 +53,7 @@ function removeEmptyBoldMarkers(text) {
  */
 const SAFE_FALLBACK_RESPONSE = `للأسف الكتاب المطلوب غير متوفر حالياً في مكتبتنا.
 تقدر تتواصل معنا مباشرة على 01094612729 للاستفسار عن إمكانية توفيره،
-أو تصفح موقعنا www.knoozbook.com لمشاهدة الكتب المتاحة حالياً.`;
+أو تصفح موقعنا www.karamawy.com لمشاهدة الكتب المتاحة حالياً.`;
 
 module.exports = {
   containsFabricatedServicePromise,

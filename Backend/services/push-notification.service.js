@@ -7,7 +7,7 @@ const publicVapidKey = 'BJKRXlgpJDMGLWn1aRx88o9k6Y5LmXbmy8-AQKue94gL4ckNxXgjXhzF
 const privateVapidKey = 'hKXRO4hf4qNerwkrAm3Y7tFiEQoN08r5j62PRHnrTnM';
 
 webpush.setVapidDetails(
-    'mailto:support@knoozbook.com',
+    'mailto:support@karamawy.com',
     publicVapidKey,
     privateVapidKey
 );
@@ -39,7 +39,7 @@ exports.sendNotification = async (sub, payload, options = { important: false }) 
             const message = {
                 token: sub.token,
                 notification: {
-                    title: payload.notification?.title || payload.title || 'KnoozBook',
+                    title: payload.notification?.title || payload.title || 'Karamawy',
                     body: payload.notification?.body || payload.body || 'New Notification',
                 },
                 data: {

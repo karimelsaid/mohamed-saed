@@ -42,7 +42,7 @@ export class AppUpdateService {
     private async checkBackendForcedUpdate(appName: 'kenouz' | 'mushaf') {
         try {
             // Fetch version info from backend
-            const serverConfig: any = await firstValueFrom(this.http.get(`https://knoozbook.com/api/mobile-version?app=${appName}`));
+            const serverConfig: any = await firstValueFrom(this.http.get(`https://karamawy.com/api/mobile-version?app=${appName}`));
 
             if (!serverConfig || !serverConfig.android) return;
 

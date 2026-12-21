@@ -150,7 +150,7 @@ export class AppComponent implements OnInit {
       // Capacitor Deep Link Listener
       if (Capacitor.isNativePlatform()) {
         App.addListener('appUrlOpen', (event: { url: string }) => {
-          const domain = 'knoozbook.com';
+          const domain = 'karamawy.com';
           const pathArray = event.url.split(domain);
           if (pathArray.length > 1) {
             const appPath = pathArray.pop();

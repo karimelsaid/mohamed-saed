@@ -299,7 +299,7 @@ exports.submitOrder = async (req, res) => {
       // Get the first bookId from the order
       const firstBookId = validatedProducts[0]?.bookId;
       if (firstBookId) {
-        await axios.post('https://n8n.knoozbook.com/webhook/book-recommendation', {
+        await axios.post('https://n8n.karamawy.com/webhook/book-recommendation', {
           userId: userId.toString(),
           eventType: 'purchase',
           bookId: firstBookId.toString()
@@ -1074,7 +1074,7 @@ exports.updateOrderStatus = async (req, res) => {
           : null;
         
         if (firstBookId) {
-          await axios.post('https://n8n.knoozbook.com/webhook/book-recommendation', {
+          await axios.post('https://n8n.karamawy.com/webhook/book-recommendation', {
             userId: user._id.toString(),
             eventType: 'purchase',
             bookId: firstBookId.toString()

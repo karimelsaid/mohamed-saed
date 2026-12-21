@@ -7800,13 +7800,13 @@ export class MushafPageComponent implements OnInit, OnChanges, OnDestroy, AfterV
     sharePosition(): void {
         const pageLink = `https://play.google.com/store/apps/details?id=com.kenouz.mushafwird&pcampaignid=web_share`;
         const appLink = `https://play.google.com/store/apps/details?id=com.kenouz.mushafwird&pcampaignid=web_share`;
-        const text = `شاركوني تلاوة وحفظ ومراجعة القرآن الكريم عبر تطبيق وموقع كنوز. \nالرابط: ${pageLink} \nتحميل التطبيق: ${appLink}`;
+        const text = `شاركوني تلاوة وحفظ ومراجعة القرآن الكريم عبر تطبيق وموقع كرماوي. \nالرابط: ${pageLink} \nتحميل التطبيق: ${appLink}`;
 
         if (this.isAndroid && (window as any).Android && (window as any).Android.share) {
             (window as any).Android.share(text);
         } else if (navigator.share) {
             navigator.share({
-                title: 'knoozbook - المصحف الشريف',
+                title: 'karamawy - المصحف الشريف',
                 text: text,
                 url: pageLink
             }).catch(err => { });

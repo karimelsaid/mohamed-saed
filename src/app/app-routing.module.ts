@@ -6,30 +6,16 @@ import { MerchantAuthGuard } from './guards/merchant-auth.guard';
 import { AdminAuthGuard } from './guards/admin-auth.guard';
 import { MarketerAuthGuard } from './guards/marketer-auth.guard';
 
-// Static components
+// Static components (lightweight shell / auth / SSR-critical)
 import { LoginComponent } from './auth/login/login.component';
 import { RegisterComponent } from './auth/register/register.component';
-import { UserProfileComponent } from './auth/user-profile/user-profile.component';
-import { UserOrdersComponent } from './user-orders/user-orders.component';
-import { PrintComponent } from './print/print.component';
-import { ReferralsComponent } from './referrals/referrals.component';
 import { AboutComponent } from './about/about.component';
 import { PrivacyPolicyComponent } from './privacy-policy/privacy-policy.component';
 import { TermsConditionsComponent } from './terms-conditions/terms-conditions.component';
 import { ForgotPasswordComponent } from './auth/forgot-password/forgot-password.component';
 import { ResetPasswordComponent } from './auth/reset-password/reset-password.component';
-import { MerchantDashboardComponent } from './merchant/dashboard/dashboard.component';
-import { AddProductComponent } from './merchant/add-product/add-product.component';
-import { EditProductComponent } from './merchant/edit-product/edit-product.component';
 import { MerchantProfileComponent } from './merchant/merchant-profile/merchant-profile.component';
-import { LibraryComponent } from './library/library.component';
-import { EpubReaderComponent } from './epub-reader/epub-reader.component';
-import { SubscriptionComponent } from './subscription/subscription.component';
-import { DownloadsComponent } from './downloads/downloads.component';
-import { GamificationDashboardComponent } from './gamification/dashboard/dashboard.component';
-import { MarketerHubComponent } from './marketer-hub/marketer-hub.component';
 import { NotFoundComponent } from './not-found/not-found.component';
-import { RecommendationsComponent } from './recommendations/recommendations.component';
 
 // ✅ Standalone components imported for SSR compatibility
 import { HomePageComponent } from './home-page/home-page.component';
@@ -40,10 +26,10 @@ const routes: Routes = [
   {
     path: 'merchant',
     children: [
-      { path: 'dashboard', component: MerchantDashboardComponent, canActivate: [MerchantAuthGuard] },
+      { path: 'dashboard', loadComponent: () => import('./merchant/dashboard/dashboard.component').then(m => m.MerchantDashboardComponent), canActivate: [MerchantAuthGuard] },
       {
         path: 'add-product',
-        component: AddProductComponent,
+        loadComponent: () => import('./merchant/add-product/add-product.component').then(m => m.AddProductComponent),
         canActivate: [MerchantAuthGuard],
         data: {
           requiresApproval: true,
@@ -53,7 +39,7 @@ const routes: Routes = [
       },
       {
         path: 'edit-product/:id',
-        component: EditProductComponent,
+        loadComponent: () => import('./merchant/edit-product/edit-product.component').then(m => m.EditProductComponent),
         canActivate: [MerchantAuthGuard],
         data: {
           requiresApproval: true,
@@ -122,39 +108,38 @@ const routes: Routes = [
   { path: 'register', component: RegisterComponent },
   { path: 'forgot-password', component: ForgotPasswordComponent },
   { path: 'account', redirectTo: '/profile', pathMatch: 'full' },
-  { path: 'profile', component: UserProfileComponent },
-  { path: 'profile/:id', component: UserProfileComponent },
+  { path: 'profile', loadComponent: () => import('./auth/user-profile/user-profile.component').then(m => m.UserProfileComponent) },
+  { path: 'profile/:id', loadComponent: () => import('./auth/user-profile/user-profile.component').then(m => m.UserProfileComponent) },
   { path: 'reset-password', component: ResetPasswordComponent },
-  { path: 'requests', component: UserOrdersComponent },
-  { path: 'referrals', component: ReferralsComponent },
-  { path: 'print', component: PrintComponent },
-  { path: 'library/:bookId', component: LibraryComponent },
-  { path: 'library', component: LibraryComponent },
-  { path: 'reader/:ebookId', component: EpubReaderComponent },
-  { path: 'subscription', component: SubscriptionComponent },
-  { path: 'downloads', component: DownloadsComponent },
+  { path: 'requests', loadComponent: () => import('./user-orders/user-orders.component').then(m => m.UserOrdersComponent) },
+  { path: 'referrals', loadComponent: () => import('./referrals/referrals.component').then(m => m.ReferralsComponent) },
+  { path: 'print', loadComponent: () => import('./print/print.component').then(m => m.PrintComponent) },
+  { path: 'library/:bookId', loadComponent: () => import('./library/library.component').then(m => m.LibraryComponent) },
+  { path: 'library', loadComponent: () => import('./library/library.component').then(m => m.LibraryComponent) },
+  { path: 'reader/:ebookId', loadComponent: () => import('./epub-reader/epub-reader.component').then(m => m.EpubReaderComponent) },
+  { path: 'subscription', loadComponent: () => import('./subscription/subscription.component').then(m => m.SubscriptionComponent) },
+  { path: 'downloads', loadComponent: () => import('./downloads/downloads.component').then(m => m.DownloadsComponent) },
   { path: 'subscription/callback', loadComponent: () => import('./subscription/subscription-callback/subscription-callback.component').then(m => m.SubscriptionCallbackComponent) },
   { path: 'order/callback', loadComponent: () => import('./checkout-modal/order-callback/order-callback.component').then(m => m.OrderCallbackComponent) },
-  { path: 'office-supplies/:id/:name?', loadComponent: () => import('./book-details/book-details.component').then(m => m.BookDetailsComponent) },
-  { path: 'electronics', redirectTo: '/Home', pathMatch: 'full' },
-  { path: 'clothing', redirectTo: '/Home', pathMatch: 'full' },
-  { path: 'cosmetics', redirectTo: '/Home', pathMatch: 'full' },
-  { path: 'shoes', redirectTo: '/Home', pathMatch: 'full' },
-  { path: 'furniture', redirectTo: '/Home', pathMatch: 'full' },
-  { path: 'games', redirectTo: '/Home', pathMatch: 'full' },
-  { path: 'fabrics', redirectTo: '/Home', pathMatch: 'full' },
-  { path: 'others', redirectTo: '/Home', pathMatch: 'full' },
+  { path: 'electronics', redirectTo: '/category/إلكترونيات', pathMatch: 'full' },
+  { path: 'clothing', redirectTo: '/category/ملابس', pathMatch: 'full' },
+  { path: 'cosmetics', redirectTo: '/category/التجميل والعناية الشخصية', pathMatch: 'full' },
+  { path: 'shoes', redirectTo: '/category/أحذية', pathMatch: 'full' },
+  { path: 'furniture', redirectTo: '/category/أثاث وديكور المنزل', pathMatch: 'full' },
+  { path: 'games', redirectTo: '/category/هدية وألعاب', pathMatch: 'full' },
+  { path: 'fabrics', redirectTo: '/category/أقمشة', pathMatch: 'full' },
+  { path: 'others', redirectTo: '/category/أخرى', pathMatch: 'full' },
   { path: 'عن-الموقع', component: AboutComponent },
   { path: 'سياسة-الخصوصية', component: PrivacyPolicyComponent },
   { path: 'privacy-policy', component: PrivacyPolicyComponent },
   { path: 'الشروط-والاحكام', component: TermsConditionsComponent },
   { path: 'terms-and-conditions', component: TermsConditionsComponent },
-  { path: 'achievements', component: GamificationDashboardComponent },
+  { path: 'achievements', loadComponent: () => import('./gamification/dashboard/dashboard.component').then(m => m.GamificationDashboardComponent) },
   { path: 'earn', loadComponent: () => import('./pages/how-to-earn/how-to-earn.component').then(m => m.HowToEarnComponent) },
   { path: 'partnership', loadComponent: () => import('./partnership/landing/landing.component').then(m => m.LandingComponent) },
   { path: 'partner-dashboard', loadComponent: () => import('./partnership/partner-dashboard/partner-dashboard.component').then(m => m.PartnerDashboardComponent) },
-  { path: 'marketer-hub', component: MarketerHubComponent, canActivate: [MarketerAuthGuard] },
-  { path: 'recommendations', component: RecommendationsComponent },
+  { path: 'marketer-hub', loadComponent: () => import('./marketer-hub/marketer-hub.component').then(m => m.MarketerHubComponent), canActivate: [MarketerAuthGuard] },
+  { path: 'recommendations', loadComponent: () => import('./recommendations/recommendations.component').then(m => m.RecommendationsComponent) },
   { path: 'amazon-integration', loadComponent: () => import('./pages/amazon-seller-services/amazon-seller-services.component').then(m => m.AmazonSellerServicesComponent) },
   {
     path: 'community',

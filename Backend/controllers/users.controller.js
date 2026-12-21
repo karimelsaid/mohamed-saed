@@ -1047,7 +1047,7 @@ async function generateReferralLink(req, res) {
       await user.save();
     }
 
-    const baseUrl = process.env.NODE_ENV === 'production' ? 'https://knoozbook.com' : 'http://localhost:4200';
+    const baseUrl = process.env.NODE_ENV === 'production' ? 'https://karamawy.com' : 'http://localhost:4200';
     const productSlug = getBookSlug(pName);
     const routePrefix = getRoutePrefix(productCategory);
 

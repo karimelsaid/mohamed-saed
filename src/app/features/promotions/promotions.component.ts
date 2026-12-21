@@ -222,8 +222,8 @@ export class PromotionsComponent implements OnInit, OnDestroy, AfterViewInit {
 
     async sharePackage(pkg: any) {
         if (!isPlatformBrowser(this.platformId)) return;
-        const shareUrl = `https://knoozbook.com/promotions?packageId=${pkg._id}`;
-        const shareTitle = `باقة ${pkg.name} من كنوز`;
+        const shareUrl = `https://karamawy.com/promotions?packageId=${pkg._id}`;
+        const shareTitle = `باقة ${pkg.name} من كرماوي`;
         
         let booksList = '';
         if (pkg.products && pkg.products.length > 0) {
@@ -506,7 +506,7 @@ export class PromotionsComponent implements OnInit, OnDestroy, AfterViewInit {
         if (imageId.startsWith('http')) return imageId;
 
         // If it's a relative server path (e.g. /uploads/books/...)
-        if (imageId.startsWith('/uploads/')) return `https://knoozbook.com${imageId}`;
+        if (imageId.startsWith('/uploads/')) return `https://karamawy.com${imageId}`;
 
         const merchant = book.merchantId;
         // Logic to determine if it's an admin product

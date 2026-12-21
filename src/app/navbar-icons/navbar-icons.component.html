@@ -1,246 +1,148 @@
-<div class="relative w-full" [ngClass]="{'bottom-nav-wrapper overflow-hidden': isBottomNav}">
-  <!-- Right Shadow Gradient (Indicating scroll available to the right) -->
-  <div *ngIf="isBottomNav && showRightFade" 
-    class="absolute right-0 inset-y-0 w-7 z-20 pointer-events-none bg-gradient-to-l from-black/20 to-transparent transition-opacity duration-300">
-  </div>
+<!-- Mode 1: Native-App 5-Tab Mobile Bottom Bar -->
+<nav *ngIf="isBottomNav && !showOnlyNotification"
+  aria-label="التنقل السفلي"
+  dir="rtl"
+  class="grid grid-cols-5 items-stretch w-full h-14 px-1">
 
-  <!-- Left Shadow Gradient (Indicating scroll available to the left) -->
-  <div *ngIf="isBottomNav && showLeftFade" 
-    class="absolute left-0 inset-y-0 w-7 z-20 pointer-events-none bg-gradient-to-r from-black/20 to-transparent transition-opacity duration-300">
-  </div>
+  <a routerLink="/Home" routerLinkActive="bottom-tab-active" [routerLinkActiveOptions]="{exact:true}"
+    class="bottom-tab" aria-label="الرئيسية">
+    <span class="bottom-tab-indicator" aria-hidden="true"></span>
+    <fa-icon [icon]="faHome" class="text-[18px]" aria-hidden="true"></fa-icon>
+    <span class="text-[10px] font-medium leading-none mt-1">الرئيسية</span>
+  </a>
 
-  <div #scrollContainer (scroll)="onScroll($event)"
-    [ngClass]="showOnlyNotification ? 'flex items-center' : (isBottomNav ? 'flex items-center justify-start overflow-x-auto scrollbar-hide w-full flex-nowrap gap-1 px-1 pt-2 pb-5 transition-all duration-300 bottom-nav-mode' : 'flex items-center justify-around w-full max-w-md mx-auto top-nav-mode')">
+  <a routerLink="/books" routerLinkActive="bottom-tab-active" [routerLinkActiveOptions]="{exact:true}"
+    class="bottom-tab" aria-label="المنتجات">
+    <span class="bottom-tab-indicator" aria-hidden="true"></span>
+    <fa-icon [icon]="faThLarge" class="text-[18px]" aria-hidden="true"></fa-icon>
+    <span class="text-[10px] font-medium leading-none mt-1">المنتجات</span>
+  </a>
 
-  <!-- Favorites -->
-  <div class="relative flex items-center justify-center flex-shrink-0">
-    <div *ngIf="!showOnlyNotification" routerLink="/favorites" routerLinkActive="active-pill"
-      [routerLinkActiveOptions]="{exact:true}" class="nav-item-pill group" #favLink="routerLinkActive">
-      <fa-icon [icon]="faHeart" class="transition-colors"></fa-icon>
-      <span class="nav-label">المفضلة</span>
-    </div>
-    <span *ngIf="favoritesCount > 0 && !showOnlyNotification"
-      class="badge-count absolute -top-1 -right-1 bg-red-500 text-white text-[10px] font-bold rounded-full w-5 h-5 flex items-center justify-center shadow-lg border-2 border-white dark:border-gray-900 z-50 pointer-events-none">
-      {{ favoritesCount }}
+  <a routerLink="/basket" routerLinkActive="bottom-tab-active" [routerLinkActiveOptions]="{exact:true}"
+    class="bottom-tab" aria-label="سلة المشتريات">
+    <span class="bottom-tab-indicator" aria-hidden="true"></span>
+    <span class="relative inline-flex">
+      <fa-icon [icon]="faShoppingCart" class="text-[18px]" aria-hidden="true"></fa-icon>
+      <span *ngIf="cartCount > 0"
+        class="absolute -top-1.5 -left-2.5 min-w-[16px] h-[16px] px-1 rounded-full bg-brand-700 dark:bg-accent-500 text-white dark:text-slate-950 text-[9px] font-bold flex items-center justify-center leading-none border border-white dark:border-slate-950">
+        {{ cartCount > 99 ? '99+' : cartCount }}
+      </span>
     </span>
-  </div>
+    <span class="text-[10px] font-medium leading-none mt-1">السلة</span>
+  </a>
 
-  <!-- Cart -->
-  <div class="relative flex items-center justify-center flex-shrink-0">
-    <div *ngIf="!showOnlyNotification" routerLink="/basket" routerLinkActive="active-pill"
-      [routerLinkActiveOptions]="{exact:true}" class="nav-item-pill group" #cartLink="routerLinkActive">
-      <fa-icon [icon]="faCartPlus" class="transition-colors"></fa-icon>
-      <span class="nav-label">السلة</span>
-    </div>
-    <span *ngIf="cartCount > 0 && !showOnlyNotification"
-      class="badge-count absolute -top-1 -right-1 bg-blue-600 text-white text-[10px] font-bold rounded-full w-5 h-5 flex items-center justify-center shadow-lg border-2 border-white dark:border-gray-900 z-50 pointer-events-none">
-      {{ cartCount }}
+  <a routerLink="/favorites" routerLinkActive="bottom-tab-active" [routerLinkActiveOptions]="{exact:true}"
+    class="bottom-tab" aria-label="المفضلة">
+    <span class="bottom-tab-indicator" aria-hidden="true"></span>
+    <span class="relative inline-flex">
+      <fa-icon [icon]="faHeart" class="text-[18px]" aria-hidden="true"></fa-icon>
+      <span *ngIf="favoritesCount > 0"
+        class="absolute -top-1.5 -left-2.5 min-w-[16px] h-[16px] px-1 rounded-full bg-red-600 text-white text-[9px] font-bold flex items-center justify-center leading-none border border-white dark:border-slate-950">
+        {{ favoritesCount > 99 ? '99+' : favoritesCount }}
+      </span>
     </span>
-  </div>
+    <span class="text-[10px] font-medium leading-none mt-1">المفضلة</span>
+  </a>
 
-  <!-- Print Service -->
-  <div *ngIf="!showOnlyNotification" routerLink="/print" routerLinkActive="active-pill"
-    [routerLinkActiveOptions]="{exact:true}" class="nav-item-pill group flex-shrink-0" #printLink="routerLinkActive">
-    <fa-icon [icon]="faFilePdf" class="transition-colors"></fa-icon>
-    <span class="nav-label">إطبعلي</span>
-  </div>
+  <a routerLink="/profile" routerLinkActive="bottom-tab-active" [routerLinkActiveOptions]="{exact:true}"
+    class="bottom-tab" aria-label="حسابي">
+    <span class="bottom-tab-indicator" aria-hidden="true"></span>
+    <span class="relative inline-flex">
+      <fa-icon [icon]="faUser" class="text-[18px]" aria-hidden="true"></fa-icon>
+      <span *ngIf="orderCount > 0"
+        class="absolute -top-0.5 -left-1 w-2 h-2 rounded-full bg-emerald-500 border border-white dark:border-slate-950"
+        aria-hidden="true"></span>
+    </span>
+    <span class="text-[10px] font-medium leading-none mt-1">حسابي</span>
+  </a>
+</nav>
 
-  <!-- Library -->
-  <div class="relative flex items-center justify-center flex-shrink-0">
-    <div *ngIf="!showOnlyNotification" routerLink="/library" routerLinkActive="active-pill"
-      [routerLinkActiveOptions]="{exact:true}" class="nav-item-pill group" #libraryLink="routerLinkActive">
-      <fa-icon [icon]="faBookReader"></fa-icon>
-      <span class="nav-label">المكتبة</span>
-    </div>
-  </div>
-
-
-  <!-- Earn From Reading (New) -->
-  <div class="relative flex items-center justify-center flex-shrink-0">
-    <div *ngIf="!showOnlyNotification" routerLink="/earn" routerLinkActive="active-pill"
-      [routerLinkActiveOptions]="{exact:true}" class="nav-item-pill group" #earnLink="routerLinkActive">
-      <fa-icon [icon]="faCoins" class="text-yellow-500"></fa-icon>
-      <span class="nav-label text-yellow-600 dark:text-yellow-400 font-bold">اكسب</span>
-    </div>
-  </div>
-
-  <!-- Bourse (Mobile only) -->
-  <div class="relative flex items-center justify-center md:hidden flex-shrink-0">
-    <div *ngIf="!showOnlyNotification" routerLink="/bourse" routerLinkActive="active-pill"
-      [routerLinkActiveOptions]="{exact:true}" class="nav-item-pill group" #bourseLink="routerLinkActive">
-      <div class="relative">
-        <span class="bourse-icon-emoji">📈</span>
-        <span class="absolute -top-1 -right-1 w-2 h-2 bg-red-500 rounded-full animate-pulse"></span>
-      </div>
-      <span class="nav-label text-red-600 dark:text-red-400 font-bold">البورصة</span>
-    </div>
-  </div>
-
-
-  <!-- Readers Community -->
-  <div class="relative flex items-center justify-center flex-shrink-0">
-    <div *ngIf="!showOnlyNotification" routerLink="/reader-community" routerLinkActive="active-pill"
-      [routerLinkActiveOptions]="{exact:true}" class="nav-item-pill group" #communityLink="routerLinkActive">
-      <fa-icon [icon]="faUsers" class="text-blue-500"></fa-icon>
-      <span class="nav-label text-blue-600 dark:text-blue-400 font-bold">المجتمع</span>
-    </div>
-  </div>
-
-
-  <!-- Notifications -->
-  <div class="relative notifications-wrapper flex-shrink-0">
-    <div (click)="toggleNotificationsDropdown()" class="nav-item-pill group"
-      [ngClass]="{'active-pill': showNotificationsDropdown}">
-      <fa-icon [icon]="faBell" class="transition-colors"></fa-icon>
-      <span class="nav-label">الإشعارات</span>
-    </div>
+<!-- Mode 2: Notification Bell + Dropdown (used in both Desktop & Mobile Top Header) -->
+<div *ngIf="showOnlyNotification" class="relative notifications-wrapper flex items-center">
+  <button type="button" (click)="toggleNotificationsDropdown()"
+    aria-label="الإشعارات"
+    title="الإشعارات"
+    [attr.aria-expanded]="showNotificationsDropdown"
+    class="relative w-9 h-9 md:w-10 md:h-10 rounded-full flex items-center justify-center text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-white transition-colors"
+    [ngClass]="{'bg-slate-100 dark:bg-slate-800 text-brand-700 dark:text-accent-300': showNotificationsDropdown}">
+    <fa-icon [icon]="faBell" class="text-[16px] md:text-[17px]" aria-hidden="true"></fa-icon>
     <span *ngIf="unreadCount > 0"
-      class="badge-count absolute -top-1 -right-1 bg-red-500 text-white text-[10px] font-bold rounded-full w-5 h-5 flex items-center justify-center shadow-lg border-2 border-white dark:border-gray-900 z-50 pointer-events-none">
-      {{ unreadCount }}
+      class="absolute top-0.5 right-0.5 min-w-[17px] h-[17px] px-1 rounded-full bg-red-600 text-white text-[9px] font-bold flex items-center justify-center leading-none border-2 border-white dark:border-slate-950 pointer-events-none">
+      {{ unreadCount > 99 ? '99+' : unreadCount }}
     </span>
+  </button>
 
-    <!-- Notifications Dropdown (Sibling) -->
-    <div *ngIf="showNotificationsDropdown"
-      class="bg-white dark:bg-gray-800 border border-gray-100 dark:border-gray-700 shadow-2xl z-[99999] ring-1 ring-black ring-opacity-5 cursor-default transition-all duration-200"
-      [ngClass]="isBottomNav 
-        ? 'fixed bottom-24 left-4 right-4 w-auto rounded-2xl mx-auto max-w-sm z-[99999]' 
-        : showOnlyNotification 
-          ? 'fixed top-16 left-4 right-4 w-auto rounded-2xl mx-auto max-w-sm z-[99999] md:absolute md:top-full md:mt-4 md:left-1/2 md:-translate-x-1/2 md:w-80 md:max-h-96 md:rounded-xl md:right-auto' 
-          : 'absolute top-12 left-1/2 -translate-x-1/2 w-80 rounded-xl max-h-96 z-[99999]'"
-      (click)="$event.stopPropagation()">
+  <!-- Notifications Dropdown -->
+  <div *ngIf="showNotificationsDropdown"
+    class="fixed top-14 left-3 right-3 w-auto mx-auto max-w-sm md:mx-0 md:max-w-none md:absolute md:top-full md:mt-3 md:left-0 md:right-auto md:w-80 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-card-hover z-[99999] overflow-hidden cursor-default"
+    (click)="$event.stopPropagation()">
 
-      <!-- Arrow for Desktop only -->
-      <div *ngIf="!isBottomNav && !showOnlyNotification"
-        class="absolute -top-2 left-1/2 transform -translate-x-1/2 w-4 h-4 bg-white dark:bg-gray-800 rotate-45 border-l border-t border-gray-100 dark:border-gray-700">
+    <div class="bg-slate-50 dark:bg-slate-800/60 px-4 py-3 border-b border-slate-100 dark:border-slate-800 flex justify-between items-center">
+      <h3 class="text-sm font-semibold text-slate-900 dark:text-white">الإشعارات</h3>
+      <span class="text-xs font-medium text-slate-500 dark:text-slate-300 bg-white dark:bg-slate-700 px-2 py-0.5 rounded-full border border-slate-200/70 dark:border-slate-600">
+        {{ notifications.length }}
+      </span>
+    </div>
+
+    <div *ngIf="notifications.length === 0" class="p-8 text-center">
+      <div class="bg-slate-100 dark:bg-slate-800 w-12 h-12 rounded-full flex items-center justify-center mx-auto mb-3">
+        <fa-icon [icon]="faBell" class="text-slate-400 text-lg" aria-hidden="true"></fa-icon>
       </div>
+      <p class="text-slate-500 dark:text-slate-400 text-sm">لا توجد إشعارات جديدة</p>
+    </div>
 
-      <div
-        class="bg-gray-50 dark:bg-gray-700/50 px-4 py-3 border-b border-gray-100 dark:border-gray-700 flex justify-between items-center relative z-10">
-        <h3 class="text-sm font-bold text-gray-800 dark:text-gray-200">الإشعارات</h3>
-        <span
-          class="text-xs text-gray-500 bg-white dark:bg-gray-600 px-2 py-1 rounded-full">{{notifications.length}}</span>
-      </div>
+    <div class="max-h-80 overflow-y-auto">
+      <div *ngFor="let notification of notifications"
+        class="relative border-b border-slate-100 dark:border-slate-800 last:border-0"
+        [ngClass]="{ 'bg-brand-50/40 dark:bg-slate-800/40': !notification.read }"
+        (click)="handleNotificationClick(notification)">
 
-      <div *ngIf="notifications.length === 0" class="p-8 text-center relative z-10">
-        <div class="bg-gray-50 dark:bg-gray-700 w-12 h-12 rounded-full flex items-center justify-center mx-auto mb-3">
-          <fa-icon [icon]="faBell" class="text-gray-400 text-xl"></fa-icon>
-        </div>
-        <p class="text-gray-500 dark:text-gray-400 text-sm">لا توجد إشعارات جديدة</p>
-      </div>
-
-      <div class="max-h-80 overflow-y-auto relative z-10">
-        <div *ngFor="let notification of notifications"
-          class="relative border-b border-gray-50 dark:border-gray-700 last:border-0 group"
-          [ngClass]="{ 'bg-blue-50/50 dark:bg-blue-900/10': !notification.read }"
-          (click)="handleNotificationClick(notification)">
-
-          <!-- Notification Content -->
-          <div class="p-4 hover:bg-gray-50 dark:hover:bg-gray-700/50 transition-colors flex gap-3 items-center bg-white dark:bg-gray-800">
-
-            <div class="flex-shrink-0 mt-1">
-              <div class="w-10 h-10 rounded-full flex items-center justify-center" [ngClass]="{
-                     'bg-blue-100 text-blue-600 dark:bg-blue-900/30 dark:text-blue-400': notification.type === 'order',
-                     'bg-purple-100 text-purple-600 dark:bg-purple-900/30 dark:text-purple-400': notification.type === 'print_order' || notification.type === 'printOrder',
-                     'bg-green-100 text-green-600 dark:bg-green-900/30 dark:text-green-400': notification.type === 'system',
-                     'bg-yellow-100 text-yellow-600 dark:bg-yellow-900/30 dark:text-yellow-400': notification.type === 'offer',
-                     'bg-indigo-100 text-indigo-600 dark:bg-indigo-900/30 dark:text-indigo-400': notification.type === 'recommendation'
-                   }">
-                <fa-icon [icon]="getNotificationIcon(notification.type)"></fa-icon>
-              </div>
+        <div class="p-3.5 hover:bg-slate-50 dark:hover:bg-slate-800/60 transition-colors flex gap-3 items-start cursor-pointer">
+          <div class="flex-shrink-0 mt-0.5">
+            <div class="w-9 h-9 rounded-full flex items-center justify-center" [ngClass]="{
+                   'bg-blue-50 text-blue-600 dark:bg-blue-900/30 dark:text-blue-400': notification.type === 'order',
+                   'bg-purple-50 text-purple-600 dark:bg-purple-900/30 dark:text-purple-400': notification.type === 'print_order' || notification.type === 'printOrder',
+                   'bg-emerald-50 text-emerald-600 dark:bg-emerald-900/30 dark:text-emerald-400': notification.type === 'system',
+                   'bg-amber-50 text-amber-600 dark:bg-amber-900/30 dark:text-amber-400': notification.type === 'offer',
+                   'bg-indigo-50 text-indigo-600 dark:bg-indigo-900/30 dark:text-indigo-400': notification.type === 'recommendation'
+                 }">
+              <fa-icon [icon]="getNotificationIcon(notification.type)" class="text-xs" aria-hidden="true"></fa-icon>
             </div>
-            
-            <div class="flex-grow min-w-0">
-              <p class="text-sm text-gray-800 dark:text-gray-200 leading-relaxed mb-1">{{
-                notification.message }}</p>
-              <span class="text-xs text-gray-400 block">{{ notification.createdAt ? (notification.createdAt
-                |
-                date:'short') : 'الآن' }}</span>
-              
-              <!-- Recommendations List -->
-              <div *ngIf="notification.type === 'recommendation'" class="mt-3 space-y-2">
-                <div *ngFor="let rec of getRecommendations(notification)" 
-                     class="bg-gray-50 dark:bg-gray-700/50 rounded-lg p-2 flex items-center gap-2 cursor-pointer hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors"
-                     (click)="goToBook(rec.bookId || rec.id)">
-                  <div class="flex-shrink-0 w-12 h-16 bg-gray-200 dark:bg-gray-600 rounded flex items-center justify-center overflow-hidden">
-                    <img *ngIf="rec.coverImage" [src]="rec.coverImage" [alt]="rec.title" class="w-full h-full object-cover">
-                    <fa-icon *ngIf="!rec.coverImage" [icon]="faBook" class="text-gray-400"></fa-icon>
-                  </div>
-                  <div class="flex-grow min-w-0">
-                    <p class="text-xs font-medium text-gray-800 dark:text-gray-200 truncate">{{ rec.title || rec.bookTitle }}</p>
-                    <p class="text-xs text-gray-500 dark:text-gray-400 truncate">{{ rec.author }}</p>
-                    <p class="text-xs font-bold text-blue-600 dark:text-blue-400 mt-1">{{ rec.price }} ج.م</p>
-                  </div>
-                  <button (click)="addToCart(rec.bookId || rec.id); $event.stopPropagation();" 
-                          class="flex-shrink-0 bg-blue-600 hover:bg-blue-700 text-white text-xs px-2 py-1 rounded-lg transition-colors">
-                    شراء
-                  </button>
-                </div>
-              </div>
-            </div>
-
-            <!-- Delete Button (Always Visible) -->
-            <button (click)="$event.stopPropagation(); deleteNotification(notification)"
-              class="flex-shrink-0 w-8 h-8 rounded-full bg-red-100 hover:bg-red-200 dark:bg-red-900/30 dark:hover:bg-red-900/50 text-red-600 dark:text-red-400 flex items-center justify-center transition-colors duration-200">
-              <fa-icon [icon]="faTrash" class="text-sm"></fa-icon>
-            </button>
-
           </div>
 
+          <div class="flex-grow min-w-0">
+            <p class="text-xs sm:text-sm text-slate-800 dark:text-slate-200 leading-relaxed mb-1">{{ notification.message }}</p>
+            <span class="text-[11px] text-slate-400 block">{{ notification.createdAt ? (notification.createdAt | date:'short') : 'الآن' }}</span>
+
+            <!-- Recommendations List -->
+            <div *ngIf="notification.type === 'recommendation'" class="mt-2.5 space-y-2">
+              <div *ngFor="let rec of getRecommendations(notification)"
+                   class="bg-slate-50 dark:bg-slate-800 rounded-xl p-2 flex items-center gap-2 cursor-pointer hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors"
+                   (click)="goToBook(rec.bookId || rec.id)">
+                <div class="flex-shrink-0 w-10 h-14 bg-slate-200 dark:bg-slate-700 rounded-lg flex items-center justify-center overflow-hidden">
+                  <img *ngIf="rec.coverImage" [src]="rec.coverImage" [alt]="rec.title" class="w-full h-full object-cover" loading="lazy">
+                  <fa-icon *ngIf="!rec.coverImage" [icon]="faBook" class="text-slate-400 text-xs" aria-hidden="true"></fa-icon>
+                </div>
+                <div class="flex-grow min-w-0">
+                  <p class="text-xs font-medium text-slate-800 dark:text-slate-100 truncate">{{ rec.title || rec.bookTitle }}</p>
+                  <p class="text-[11px] text-slate-500 dark:text-slate-400 truncate">{{ rec.author }}</p>
+                  <p class="text-xs font-semibold text-brand-700 dark:text-accent-300 mt-0.5">{{ rec.price }} ج.م</p>
+                </div>
+                <button type="button" (click)="addToCart(rec.bookId || rec.id); $event.stopPropagation();"
+                        class="flex-shrink-0 bg-brand-700 hover:bg-brand-600 text-white text-[11px] font-semibold px-2.5 py-1 rounded-lg transition-colors">
+                  شراء
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <button type="button" (click)="$event.stopPropagation(); deleteNotification(notification)"
+            aria-label="حذف الإشعار"
+            class="flex-shrink-0 w-7 h-7 rounded-full text-slate-400 hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-900/30 dark:hover:text-red-400 flex items-center justify-center transition-colors">
+            <fa-icon [icon]="faTrash" class="text-xs" aria-hidden="true"></fa-icon>
+          </button>
         </div>
       </div>
     </div>
   </div>
-
-  <!-- Orders -->
-  <div class="relative flex items-center justify-center flex-shrink-0">
-    <div *ngIf="!showOnlyNotification" routerLink="/requests" routerLinkActive="active-pill" class="nav-item-pill group"
-      [ngClass]="{'active-pill': isOrdersActive}">
-      <fa-icon [icon]="faClipboardList" class="transition-colors"></fa-icon>
-      <span class="nav-label">طلباتي</span>
-    </div>
-    <span *ngIf="orderCount > 0 && !showOnlyNotification"
-      class="badge-count absolute -top-1 -right-1 bg-blue-600 text-white text-[10px] font-bold rounded-full w-5 h-5 flex items-center justify-center shadow-lg border-2 border-white dark:border-gray-900 z-50 pointer-events-none">
-      {{ orderCount }}
-    </span>
-  </div>
-
-  <!-- Account -->
-  <div *ngIf="!showOnlyNotification" routerLink="/profile" class="nav-item-pill group flex-shrink-0"
-    [ngClass]="{'active-pill': isAccountActive}" routerLinkActive="active-pill"
-    [routerLinkActiveOptions]="{exact:true}">
-    <fa-icon [icon]="faUser" class="transition-colors"></fa-icon>
-    <span class="nav-label">حسابي</span>
-  </div>
-
-  <!-- Admin Panel (Shown to admin/staff) -->
-  <div *ngIf="isAdmin && !showOnlyNotification" routerLink="/ControlPanel" routerLinkActive="active-pill"
-    [routerLinkActiveOptions]="{exact:true}" class="nav-item-pill group flex flex-shrink-0" #adminLink="routerLinkActive">
-    <fa-icon [icon]="faTachometerAlt" class="text-lg transition-colors"></fa-icon>
-    <span class="nav-label">لوحة التحكم</span>
-  </div>
-
-  <!-- Marketer Hub -->
-  <div *ngIf="isMarketer && !showOnlyNotification" routerLink="/marketer-hub" routerLinkActive="active-pill"
-    [routerLinkActiveOptions]="{exact:true}" class="nav-item-pill group flex-shrink-0" #marketerLink="routerLinkActive">
-    <fa-icon [icon]="faChartLine" class="text-green-500 transition-colors"></fa-icon>
-    <span class="nav-label text-green-600 dark:text-green-400 font-bold">
-      {{ user?.role === 'marketer' || isAdmin ? 'المسوق' : 'اربح' }}
-    </span>
-  </div>
-
-  <!-- Partner Dashboard -->
-  <div *ngIf="isLoggedIn && !showOnlyNotification" routerLink="/partner-dashboard" routerLinkActive="active-pill"
-    [routerLinkActiveOptions]="{exact:true}" class="nav-item-pill group flex-shrink-0" #partnerLink="routerLinkActive">
-    <fa-icon [icon]="faHandshake" class="text-[var(--knooz-gold)] transition-colors"></fa-icon>
-    <span class="nav-label text-[var(--knooz-gold)] font-bold">شريك</span>
-  </div>
-
-  <!-- Merchant Panel (Hidden on mobile bottom nav, shown only on desktop) -->
-  <div *ngIf="isMerchant && !showOnlyNotification" routerLink="/merchant/dashboard" routerLinkActive="active-pill"
-    [routerLinkActiveOptions]="{exact:true}" class="nav-item-pill group hidden md:flex"
-    #merchantLink="routerLinkActive">
-    <fa-icon [icon]="faTachometerAlt" class="text-lg transition-colors"></fa-icon>
-    <span class="nav-label">لوحة دار النشر</span>
-  </div>
-
 </div>

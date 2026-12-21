@@ -3,8 +3,7 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { HttpClient } from '@angular/common/http';
 import { environment } from '../../../environments/environment';
-import { FaIconLibrary, FontAwesomeModule } from '@fortawesome/angular-fontawesome';
-import { fas } from '@fortawesome/free-solid-svg-icons';
+import { FontAwesomeModule } from '@fortawesome/angular-fontawesome';
 import { Router } from '@angular/router';
 
 @Component({
@@ -30,9 +29,7 @@ export class LandingComponent implements OnInit {
     requestedShares: 0
   };
 
-  constructor(private http: HttpClient, library: FaIconLibrary, private router: Router) {
-    library.addIconPacks(fas);
-  }
+  constructor(private http: HttpClient, private router: Router) { }
 
   ngOnInit(): void {
     this.fetchSettings();

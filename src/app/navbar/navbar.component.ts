@@ -5,7 +5,7 @@ import { CommonModule } from '@angular/common';
 import { RouterLink, RouterLinkActive } from '@angular/router';
 import { FormsModule } from '@angular/forms';
 import { FontAwesomeModule } from '@fortawesome/angular-fontawesome';
-import { faSearch, faUser, faShoppingCart, faBars, faClose, faHome, faBook, faBookReader, faChevronDown, faChevronUp, faMosque, faBrain, faScroll, faChartLine, faHeartbeat, faBookOpen, faChild, faHistory, faPalette, faBolt, faTshirt, faMagic, faShoePrints, faChair, faGamepad, faCut, faEllipsisH, faMoon, faExpand, faTrophy, faFilePdf, faHeart, faCartPlus, faClipboardList, faTachometerAlt, faBell, faTrash, faSun, faCoins, faUsers, faTools, faPenNib, faHandshake } from '@fortawesome/free-solid-svg-icons';
+import { faSearch, faUser, faShoppingCart, faBars, faClose, faHome, faBook, faBookReader, faChevronDown, faChevronUp, faChevronLeft, faMosque, faBrain, faScroll, faChartLine, faHeartbeat, faBookOpen, faChild, faHistory, faPalette, faBolt, faTshirt, faMagic, faShoePrints, faChair, faGamepad, faCut, faEllipsisH, faMoon, faExpand, faTrophy, faFilePdf, faHeart, faCartPlus, faClipboardList, faTachometerAlt, faBell, faTrash, faSun, faCoins, faUsers, faTools, faPenNib, faHandshake, faThLarge, faTag, faStore, faPrint } from '@fortawesome/free-solid-svg-icons';
 import { DataService } from '../services/data.service';
 import { AccountModalComponent } from '../auth/account-modal/account-modal.component';
 import { AuthService } from '../auth/auth.service';
@@ -71,10 +71,17 @@ export class NavbarComponent implements OnInit {
   faUsers = faUsers;
   faTools = faPenNib;
   faHandshake = faHandshake;
+  faThLarge = faThLarge;
+  faTag = faTag;
+  faStore = faStore;
+  faPrint = faPrint;
+  faChevronLeft = faChevronLeft;
 
   openBars = false;
   scrollBook = true;
   scrollProducts = true;
+  accountMenuOpen = false;
+  mobileBooksOpen = false;
   y: number = 0;
   allBooks: any[] = []; // جميع الكتب في الموقع
   isLoggedIn: boolean = false;
@@ -105,6 +112,17 @@ export class NavbarComponent implements OnInit {
   bookCategories: string[] = [];
   officeCategories: string[] = [];
   otherCategories: string[] = [];
+  productSections: string[] = [
+    'أدوات مكتبية',
+    'إلكترونيات',
+    'ملابس',
+    'التجميل والعناية الشخصية',
+    'أحذية',
+    'أثاث وديكور المنزل',
+    'هدية وألعاب',
+    'أقمشة',
+    'أخرى'
+  ];
 
   // Search related
   searchQuery: string = '';
@@ -114,9 +132,34 @@ export class NavbarComponent implements OnInit {
   onDocumentClick(event: MouseEvent) {
     const target = event.target as HTMLElement;
     const clickedInsideMenu = target.closest('.mobile-menu-panel');
-    const clickedOnBarsIcon = target.closest('.fa-bars');
+    const clickedOnBarsIcon = target.closest('.fa-bars') || target.closest('[data-menu-toggle]');
     if (!clickedInsideMenu && !clickedOnBarsIcon) {
       this.openBars = false;
+    }
+    if (!target.closest('[data-account-menu]')) {
+      this.accountMenuOpen = false;
+    }
+  }
+
+  @HostListener('document:keydown.escape')
+  onEscapePress() {
+    this.scrollBook = true;
+    this.scrollProducts = true;
+    this.accountMenuOpen = false;
+    this.openBars = false;
+  }
+
+  toggleAccountMenu(): void {
+    this.accountMenuOpen = !this.accountMenuOpen;
+    if (this.accountMenuOpen) {
+      this.scrollBook = true;
+    }
+  }
+
+  toggleCategoriesMenu(): void {
+    this.scrollBook = !this.scrollBook;
+    if (!this.scrollBook) {
+      this.accountMenuOpen = false;
     }
   }
 
@@ -285,6 +328,8 @@ export class NavbarComponent implements OnInit {
       if (event instanceof NavigationEnd) {
         this.isOrdersActive = this.router.isActive('/requests', true);
         this.isAccountActive = this.showAccountModal;
+        this.scrollBook = true;
+        this.accountMenuOpen = false;
         this.cdr.markForCheck();
       }
     });
@@ -375,9 +420,7 @@ export class NavbarComponent implements OnInit {
   onResize(event: any): void {
     if (isPlatformBrowser(this.platformId)) {
       this.y = window.innerWidth;
-      if (this.y >= 768) {  // md breakpoint and above
-        this.openBars = true;
-      } else {
+      if (this.y >= 768) {
         this.openBars = false;
       }
     }
@@ -538,7 +581,9 @@ export class NavbarComponent implements OnInit {
             } else if (c.type === 'stationery') {
               this.officeCategories.push(c.name);
             } else {
-              this.otherCategories.push(c.name);
+              if (!this.productSections.includes(c.name)) {
+                this.otherCategories.push(c.name);
+              }
             }
           });
           this.cdr.markForCheck();

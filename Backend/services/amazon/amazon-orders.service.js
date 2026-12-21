@@ -640,12 +640,12 @@ class AmazonOrdersService {
     const order = await this.getOrderById(orderId);
 
     const storeInfo = {
-      name: 'دار كنوز للنشر والتوزيع (Knooz Book)',
+      name: 'دار كرماوي للنشر والتوزيع (Karamawy)',
       platform: 'Amazon Egypt (أمازون مصر)',
       address: 'القاهرة، جمهورية مصر العربية',
       phone: '+20 100 000 0000',
-      email: 'support@knoozbook.com',
-      website: 'www.knoozbook.com'
+      email: 'support@karamawy.com',
+      website: 'www.karamawy.com'
     };
 
     return {

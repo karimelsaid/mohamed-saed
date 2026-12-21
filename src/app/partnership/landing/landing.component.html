@@ -7,10 +7,10 @@
     <div class="container mx-auto px-4 relative z-10 text-center">
       <div class="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-[var(--knooz-gold)]/10 text-[var(--knooz-gold)] text-sm font-bold uppercase tracking-widest mb-6 border border-[var(--knooz-gold)]/30">
         <fa-icon [icon]="['fas', 'handshake']"></fa-icon>
-        نظام الشراكة من كنوز
+        نظام الشراكة من كرماوي
       </div>
       <h1 class="text-4xl md:text-6xl font-black text-white mb-6 leading-tight">
-        كن شريكاً في قصة نجاح <br /> <span class="text-[var(--knooz-gold)]">knoozbook</span>
+        كن شريكاً في قصة نجاح <br /> <span class="text-[var(--knooz-gold)]">karamawy</span>
       </h1>
       <p class="text-indigo-200 text-lg md:text-xl max-w-2xl mx-auto leading-relaxed">
         شاركنا النمو واكتسب أسهم حقيقية في الشركة. عائدات وأرباح شفافة، لوحة تحكم ذكية، وإدارة استثمارية موثوقة.
@@ -63,7 +63,7 @@
         </div>
 
         <!-- Trust Features -->
-        <div class="bg-gradient-to-br from-[#c5a059] to-[#a68648] rounded-[2rem] p-8 shadow-xl text-white">
+        <div class="bg-brand-700 rounded-[2rem] p-8 shadow-xl text-white border border-accent-500/30">
           <h3 class="text-xl font-black mb-6">لماذا تستثمر معنا؟</h3>
           <ul class="space-y-4">
             <li class="flex items-start gap-3">
@@ -148,7 +148,7 @@
 
             <div class="mt-8">
               <button type="submit" [disabled]="!appForm.form.valid || isSubmitting || settings.status !== 'OPEN'"
-                class="w-full py-5 bg-[var(--knooz-gold)] hover:bg-[#a68648] text-indigo-950 font-black text-xl rounded-xl transition-all duration-300 hover:shadow-lg disabled:opacity-50 flex items-center justify-center gap-3">
+                class="w-full py-5 bg-accent-500 hover:bg-accent-400 text-brand-950 font-bold text-xl rounded-xl transition-all duration-300 hover:shadow-lg disabled:opacity-50 flex items-center justify-center gap-3">
                 <fa-icon *ngIf="isSubmitting" [icon]="['fas', 'circle-notch']" animation="spin"></fa-icon>
                 <span>{{ isSubmitting ? 'جاري الإرسال...' : 'تقديم طلب الشراكة' }}</span>
               </button>

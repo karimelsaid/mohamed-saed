@@ -3,7 +3,7 @@
 */
 
 :host {
-  --gold-gradient: linear-gradient(135deg, #c5a059 0%, #8e6d3b 100%);
+  --gold-gradient: linear-gradient(135deg, #F86D0B 0%, #DC5B00 100%);
   --indigo-gradient: linear-gradient(135deg, #1e1b4b 0%, #312e81 100%);
 }
 
@@ -78,7 +78,7 @@
 
 /* Tab Active State Glow */
 .tab-active-glow {
-  box-shadow: 0 0 20px rgba(197, 160, 89, 0.3);
+  box-shadow: 0 0 20px rgba(248, 109, 11, 0.3);
 }
 
 /* Section Header Decoration */
@@ -94,7 +94,7 @@
   right: 0;
   width: 60px;
   height: 4px;
-  background: #c5a059; /* var(--knooz-gold) fallback */
+  background: #F86D0B; /* var(--knooz-gold) fallback */
   border-radius: 2px;
 }
 /* Hide scrollbar utility */

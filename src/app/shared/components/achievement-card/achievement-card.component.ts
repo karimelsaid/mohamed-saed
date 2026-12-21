@@ -121,8 +121,8 @@ export class AchievementCardComponent {
           });
 
           await Share.share({
-            title: 'إنجازي على كنوز بوك 🏆',
-            text: `حققت ${this.coinsEarned} عملة على منصة كنوز بوك! اقرأ واكسب معي.`,
+            title: 'إنجازي على كرماوي 🏆',
+            text: `حققت ${this.coinsEarned} عملة على منصة كرماوي! اقرأ واكسب معي.`,
             url: savedFile.uri,
             dialogTitle: 'مشاركة الإنجاز'
           });

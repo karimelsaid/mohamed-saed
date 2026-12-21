@@ -11,27 +11,28 @@ const ResponseSanitizer = require('../services/response-sanitizer.service');
 const { parseBookTokens, removeBookTokens } = require('../utils/book-token-parser');
 const { containsFabricatedServicePromise, removeEmptyBoldMarkers, SAFE_FALLBACK_RESPONSE } = require('../utils/safety-checks');
 
-// معلومات knoozbook
+// معلومات karamawy
 const KENOUZ_LIBRARY_INFO = `
-knoozbook
+karamawy
 العنوان: محافظة الدقهلية - مركز منية النصر - الرياض
 رقم الهاتف: 01094612729
-رابط الويب سايت: www.knoozbook.com
+رابط الويب سايت: www.karamawy.com
 أوقات العمل: من 9 صباحاً حتى 9 مساءً
 وهي أفضل وأول مكتبة إلكترونية في مصر مختصة في تجارة الكتب وطباعة ملفات PDF.
 `;
 
 /**
- * تحقق إذا كان الاستعلام متعلق بknoozbook
+ * تحقق إذا كان الاستعلام متعلق بkaramawy
  */
 function isKenouzLibraryQuery(query) {
   const keywords = [
-    'knoozbook',
-    'معلومات knoozbook',
-    'عنوان knoozbook',
-    'رقم هاتف knoozbook',
-    'أوقات عمل knoozbook',
-    'مواعيد عمل knoozbook',
+    'karamawy',
+    'معلومات karamawy',
+    'عنوان karamawy',
+    'رقم هاتف karamawy',
+    'أوقات عمل karamawy',
+    'مواعيد عمل karamawy',
+    'كرماوي',
     'كنوز',
     'kenouz'
   ];
@@ -39,7 +40,7 @@ function isKenouzLibraryQuery(query) {
 
   for (const keyword of keywords) {
     if (lowerQuery.includes(keyword)) {
-      const relatedWords = ['مكتبة', 'عنوان', 'هاتف', 'رقم', 'معلومات', 'أوقات', 'مواعيد', 'كنوز', 'المكتبة'];
+      const relatedWords = ['مكتبة', 'عنوان', 'هاتف', 'رقم', 'معلومات', 'أوقات', 'مواعيد', 'كرماوي', 'كنوز', 'المكتبة'];
       let count = 0;
       for (const word of relatedWords) {
         if (lowerQuery.includes(word)) {
@@ -54,7 +55,7 @@ function isKenouzLibraryQuery(query) {
 
   const libraryWords = ['مكتبة', 'library', 'المكتبة', 'مكتبه', 'المكتبه'];
   if (libraryWords.some(word => lowerQuery.includes(word))) {
-    const relatedWordsForLibrary = ['معلومات', 'عنوان', 'رقم', 'كنوز', 'هاتف', 'أوقات', 'مواعيد'];
+    const relatedWordsForLibrary = ['معلومات', 'عنوان', 'رقم', 'كرماوي', 'كنوز', 'هاتف', 'أوقات', 'مواعيد'];
     let count = 0;
     for (const word of relatedWordsForLibrary) {
       if (lowerQuery.includes(word)) {
@@ -152,7 +153,7 @@ exports.sendMessage = async (req, res) => {
     // حفظ رسالة المستخدم
     await ConversationManagementService.addMessage(currentConversationId, 'user', lastUserContent);
 
-    // التحقق من استعلام knoozbook
+    // التحقق من استعلام karamawy
     if (isKenouzLibraryQuery(lastUserContent.toLowerCase())) {
       const response = `<div dir="rtl">${KENOUZ_LIBRARY_INFO}</div>`;
       await ConversationManagementService.addMessage(currentConversationId, 'assistant', response);
@@ -203,7 +204,7 @@ exports.sendMessage = async (req, res) => {
       console.log('[ChatAI] Detected purchase intent after failed search, using direct response');
       const directResponse = `للأسف لا يوجد كتاب متاح لإتمام الطلب عليه حالياً.
 تقدر تتواصل معنا مباشرة على 01094612729 للاستفسار عن إمكانية توفير الكتاب الذي تريده،
-أو تصفح موقعنا www.knoozbook.com لمشاهدة الكتب المتاحة حالياً.`;
+أو تصفح موقعنا www.karamawy.com لمشاهدة الكتب المتاحة حالياً.`;
 
       await ConversationManagementService.addMessage(currentConversationId, 'assistant', directResponse, {
         performance: {
@@ -631,7 +632,7 @@ exports.sendMessage = async (req, res) => {
       }
       
       // No books available - provide helpful contact info
-      const fallbackMessage = 'كل الأنظمة مشغولة حالياً. يمكنك:\n• التواصل معنا مباشرة على 01094612729\n• زيارة موقعنا www.knoozbook.com\n• تصفح الكتب المتاحة في المكتبة';
+      const fallbackMessage = 'كل الأنظمة مشغولة حالياً. يمكنك:\n• التواصل معنا مباشرة على 01094612729\n• زيارة موقعنا www.karamawy.com\n• تصفح الكتب المتاحة في المكتبة';
       
       await ConversationManagementService.addMessage(currentConversationId, 'assistant', fallbackMessage, {
         performance: {

@@ -37,7 +37,7 @@ export class AdminAutomationComponent implements OnInit, AfterViewInit {
       lastStatus: ''
     },
     n8nConfig: {
-      apiUrl: 'https://n8n.knoozbook.com',
+      apiUrl: 'https://n8n.karamawy.com',
       apiKey: '',
       syncEnabled: false
     },

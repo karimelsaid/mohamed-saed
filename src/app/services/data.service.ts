@@ -61,12 +61,12 @@ export class DataService {
 
     let host = environment.apiBaseUrl.replace('/api', '');
     if (!host || host.includes('localhost') || host.includes('127.0.0.1')) {
-      host = 'https://knoozbook.com';
+      host = 'https://karamawy.com';
     }
 
     let uploadsBase = this.uploadsBaseUrl;
     if (!uploadsBase || uploadsBase.includes('localhost') || uploadsBase.includes('127.0.0.1')) {
-      uploadsBase = 'https://knoozbook.com/uploads/books';
+      uploadsBase = 'https://karamawy.com/uploads/books';
     }
 
     // 2b. If image_path is already a local /uploads/ path, return it with the full host address.
@@ -86,7 +86,7 @@ export class DataService {
     // 4. Determine if it's admin or merchant
     const merchantName = book.merchantName;
     const isExplicitMerchant = book.merchantRole === 'merchant' || (book.merchantId && book.merchantRole !== 'admin');
-    const isAdmin = !isExplicitMerchant && (book.merchantRole === 'admin' || book.merchantRole === 'publisher' || !merchantName || merchantName === 'كنوز' || merchantName === 'تاجر كنوز' || merchantName === 'Kenouz');
+    const isAdmin = !isExplicitMerchant && (book.merchantRole === 'admin' || book.merchantRole === 'publisher' || !merchantName || merchantName === 'كرماوي' || merchantName === 'تاجر كرماوي' || merchantName === 'Karamawy' || merchantName === 'كنوز' || merchantName === 'تاجر كنوز' || merchantName === 'Kenouz');
 
     const folderName = book.barcode || products_id || 'unknown';
     let final_image = product_image || (folderName + '.webp');
@@ -105,6 +105,20 @@ export class DataService {
     }
   }
 
+  normalizeBook(book: any): any {
+    const id = (book.products_id || (book as any)._id || '').toString();
+    const rawMerchantName = book.merchantName || '';
+    const isKenouz = !rawMerchantName || rawMerchantName === 'كرماوي' || rawMerchantName === 'تاجر كرماوي' || rawMerchantName === 'Karamawy' || rawMerchantName === 'كنوز' || rawMerchantName === 'تاجر كنوز' || rawMerchantName === 'Kenouz' || book.merchantRole === 'admin';
+    const isPublisher = book.merchantRole === 'publisher';
+
+    return {
+      ...book,
+      products_id: id,
+      merchantRole: isPublisher ? 'publisher' : (isKenouz ? 'admin' : (book.merchantRole || 'merchant')),
+      merchantName: isKenouz && !isPublisher ? null : rawMerchantName
+    };
+  }
+
   getData(): Observable<any[]> {
     if (this.isLoaded) {
       return this.booksSubject.asObservable();
@@ -120,29 +134,9 @@ export class DataService {
         const uniqueItems = new Map<string, any>();
 
         books.forEach(book => {
-          let id = book.products_id || (book as any)._id;
-          if (id) {
-            id = id.toString();
-            
-            // Standardize merchant detection (Treat Kenouz/Empty as Admin)
-            const rawMerchantName = book.merchantName || '';
-            const isKenouz = !rawMerchantName || rawMerchantName === 'كنوز' || rawMerchantName === 'تاجر كنوز' || rawMerchantName === 'Kenouz' || book.merchantRole === 'admin';
-            // 'publisher' = virtual publisher with no DB account (e.g. دار دوّن)
-            const isPublisher = book.merchantRole === 'publisher';
-            
-            const enrichedBook = { 
-              ...book, 
-              products_id: id,
-              // Keep 'publisher' role so the frontend shows the publisher link;
-              // treat Kenouz/empty as 'admin' to hide the merchant link
-              merchantRole: isPublisher ? 'publisher' : (isKenouz ? 'admin' : (book.merchantRole || 'merchant')),
-              // Ensure merchantName is removed if it's Kenouz to hide "By Kenouz"
-              merchantName: isKenouz && !isPublisher ? null : rawMerchantName
-            };
-
-            if (!uniqueItems.has(id)) {
-              uniqueItems.set(id, enrichedBook);
-            }
+          const id = (book.products_id || (book as any)._id || '').toString();
+          if (id && !uniqueItems.has(id)) {
+            uniqueItems.set(id, this.normalizeBook(book));
           }
         });
 
@@ -192,13 +186,24 @@ export class DataService {
     if (params.page) queryParams += `&page=${params.page}`;
     if (params.limit) queryParams += `&limit=${params.limit}`;
     if (params.category) queryParams += `&category=${encodeURIComponent(params.category)}`;
-    if (params.minPrice) queryParams += `&minPrice=${params.minPrice}`;
-    if (params.maxPrice) queryParams += `&maxPrice=${params.maxPrice}`;
+    if (params.minPrice !== undefined && params.minPrice !== null && params.minPrice !== '') queryParams += `&minPrice=${params.minPrice}`;
+    if (params.maxPrice !== undefined && params.maxPrice !== null && params.maxPrice !== '') queryParams += `&maxPrice=${params.maxPrice}`;
     if (params.publisher) queryParams += `&publisher=${encodeURIComponent(params.publisher)}`;
     if (params.author) queryParams += `&author=${encodeURIComponent(params.author)}`;
     if (params.sortBy) queryParams += `&sortBy=${params.sortBy}`;
+    if (params.seed !== undefined && params.seed !== null) queryParams += `&seed=${params.seed}`;
 
-    return this.http.get<any>(this.searchApiUrl + queryParams);
+    return this.http.get<any>(this.searchApiUrl + queryParams).pipe(
+      map(res => {
+        if (res && Array.isArray(res.items)) {
+          return {
+            ...res,
+            items: res.items.map((item: any) => this.normalizeBook(item))
+          };
+        }
+        return res;
+      })
+    );
   }
 
   getProductsByCategory(category: string): Observable<any> {

@@ -1060,12 +1060,12 @@ export class LibraryComponent implements OnInit, OnDestroy {
 
             // 2. Prepare Data
             const userStr = localStorage.getItem('user');
-            let userName = 'عميل كنوز';
+            let userName = 'عميل كرماوي';
             let userEmail = '';
             if (userStr) {
                 try {
                     const user = JSON.parse(userStr);
-                    userName = user.name || user.username || 'عميل كنوز';
+                    userName = user.name || user.username || 'عميل كرماوي';
                     userEmail = user.email || '';
                 } catch (e) { }
             }
@@ -1149,7 +1149,7 @@ export class LibraryComponent implements OnInit, OnDestroy {
                     });
 
                     await Share.share({
-                        title: 'فاتورة اشتراك كنوز بوك',
+                        title: 'فاتورة اشتراك كرماوي',
                         text: `إليك فاتورة الاشتراك رقم ${invoiceId}`,
                         url: savedFile.uri,
                         dialogTitle: 'تحميل الفاتورة'
@@ -1336,15 +1336,15 @@ export class LibraryComponent implements OnInit, OnDestroy {
             event.stopPropagation();
         }
         
-        let url = 'https://knoozbook.com/library';
+        let url = 'https://karamawy.com/library';
         const bookId = book._id || book.id || book.bookId;
         
         if (book.source === 'internal' || bookId) {
-             url = `https://knoozbook.com/library/${bookId}`;
+             url = `https://karamawy.com/library/${bookId}`;
         }
         
         const cleanUrl = decodeURIComponent(url);
-        const text = `اقرأ كتاب "${book.title}" على مكتبة كنوز الرقمية\n${cleanUrl}`;
+        const text = `اقرأ كتاب "${book.title}" على مكتبة كرماوي الرقمية\n${cleanUrl}`;
         
         try {
             if (typeof window !== 'undefined' && (window as any).Android && (window as any).Android.share) {

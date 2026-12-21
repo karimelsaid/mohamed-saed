@@ -37,7 +37,7 @@ router.get('/', async (req, res) => {
                 },
                 liveUpdate: {
                     version: '1.0.0',
-                    zipUrl: appType === 'mushaf' ? 'https://knoozbook.com/mushaf-bundle.zip' : appType === 'watin' ? 'https://knoozbook.com/watin-bundle.zip' : 'https://knoozbook.com/bundle.zip',
+                    zipUrl: appType === 'mushaf' ? 'https://karamawy.com/mushaf-bundle.zip' : appType === 'watin' ? 'https://karamawy.com/watin-bundle.zip' : 'https://karamawy.com/bundle.zip',
                     enabled: false
                 }
             });

@@ -196,12 +196,12 @@ export class MerchantProfileComponent implements OnInit {
 
     if (imagePath && imagePath.startsWith('http')) {
       // Absolute URL — use as-is but fix localhost references
-      return imagePath.replace(/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?/, 'https://knoozbook.com');
+      return imagePath.replace(/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?/, 'https://karamawy.com');
     }
 
     if (imagePath && imagePath.startsWith('/uploads/')) {
       // Relative path — prepend production domain for Capacitor/Android compatibility
-      return `https://knoozbook.com${imagePath}`;
+      return `https://karamawy.com${imagePath}`;
     }
 
     const imageId = product.products_id || product.product_image;
@@ -243,27 +243,27 @@ export class MerchantProfileComponent implements OnInit {
   getCoverUrl(cover: string | null | undefined): string {
     if (!cover) return '';
     if (cover.startsWith('http://') || cover.startsWith('https://') || cover.startsWith('data:')) {
-      return cover.replace(/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?/, 'https://knoozbook.com');
+      return cover.replace(/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?/, 'https://karamawy.com');
     }
     if (cover.startsWith('/uploads/') || cover.startsWith('uploads/')) {
       const clean = cover.startsWith('/') ? cover : `/${cover}`;
-      return `https://knoozbook.com${clean}`;
+      return `https://karamawy.com${clean}`;
     }
     const cleanCover = cover.startsWith('/') ? cover.substring(1) : cover;
-    return `https://knoozbook.com/uploads/books/${cleanCover}`;
+    return `https://karamawy.com/uploads/books/${cleanCover}`;
   }
 
   getLogoUrl(logo: string | null | undefined): string {
     if (!logo) return '';
     if (logo.startsWith('http://') || logo.startsWith('https://') || logo.startsWith('data:')) {
-      return logo.replace(/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?/, 'https://knoozbook.com');
+      return logo.replace(/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?/, 'https://karamawy.com');
     }
     if (logo.startsWith('/uploads/') || logo.startsWith('uploads/')) {
       const clean = logo.startsWith('/') ? logo : `/${logo}`;
-      return `https://knoozbook.com${clean}`;
+      return `https://karamawy.com${clean}`;
     }
     const cleanLogo = logo.startsWith('/') ? logo.substring(1) : logo;
-    return `https://knoozbook.com/uploads/books/${cleanLogo}`;
+    return `https://karamawy.com/uploads/books/${cleanLogo}`;
   }
 
   getBookSlug(bookName: string): string {

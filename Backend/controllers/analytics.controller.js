@@ -6,7 +6,7 @@ const mongoose = require('mongoose');
 const axios = require('axios');
 
 // n8n webhook URL for event tracking
-const N8N_WEBHOOK_URL = process.env.N8N_WEBHOOK_URL || 'https://n8n.knoozbook.com/webhook/track-event';
+const N8N_WEBHOOK_URL = process.env.N8N_WEBHOOK_URL || 'https://n8n.karamawy.com/webhook/track-event';
 
 /**
  * Tracks any event (impression, click, comment, purchase, other)

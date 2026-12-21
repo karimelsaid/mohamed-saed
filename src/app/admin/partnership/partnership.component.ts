@@ -3,8 +3,7 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { HttpClient } from '@angular/common/http';
 import { environment } from '../../../environments/environment';
-import { FaIconLibrary, FontAwesomeModule } from '@fortawesome/angular-fontawesome';
-import { fas } from '@fortawesome/free-solid-svg-icons';
+import { FontAwesomeModule } from '@fortawesome/angular-fontawesome';
 
 @Component({
   selector: 'app-admin-partnership',
@@ -35,9 +34,7 @@ export class PartnershipComponent implements OnInit {
   successMessage = '';
   error = '';
 
-  constructor(private http: HttpClient, library: FaIconLibrary) {
-    library.addIconPacks(fas);
-  }
+  constructor(private http: HttpClient) { }
 
   ngOnInit(): void {
     this.loadData();

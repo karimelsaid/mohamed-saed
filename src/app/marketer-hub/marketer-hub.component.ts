@@ -167,10 +167,10 @@ export class MarketerHubComponent implements OnInit {
     
     // Check if it already contains uploads
     if (cleanPath.startsWith('uploads/')) {
-        return `https://knoozbook.com/${cleanPath}`;
+        return `https://karamawy.com/${cleanPath}`;
     }
     if (imagePath.startsWith('/uploads')) {
-        return `https://knoozbook.com${imagePath}`;
+        return `https://karamawy.com${imagePath}`;
     }
 
     // If it looks like a barcode (only numbers) and has no extension, add .webp
@@ -179,7 +179,7 @@ export class MarketerHubComponent implements OnInit {
         finalPath = `${cleanPath}.webp`;
     }
     
-    return `https://knoozbook.com/uploads/${finalPath}`;
+    return `https://karamawy.com/uploads/${finalPath}`;
   }
 
   onSearch(query: string) {

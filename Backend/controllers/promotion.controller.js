@@ -118,7 +118,7 @@ exports.getHeroBooks = async (req, res) => {
             
         const merchantMap = new Map();
         merchants.forEach(m => merchantMap.set(m._id.toString(), {
-            name: (m.merchantName || m.name || 'كنوز'),
+            name: (m.merchantName || m.name || 'كرماوي'),
             logo: m.logo,
             role: m.role
         }));
@@ -176,7 +176,7 @@ exports.getHeroBooks = async (req, res) => {
                     book.merchantRole = mInfo.role;
                 }
             }
-            if (!book.merchantName) book.merchantName = 'كنوز';
+            if (!book.merchantName) book.merchantName = 'كرماوي';
             book.products_id = book.products_id || book.product_image || book._id;
         });
 

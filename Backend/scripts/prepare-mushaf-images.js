@@ -28,7 +28,7 @@ const RETRY_ATTEMPTS = 4;
 const RETRY_DELAY_MS = 1500;
 
 const VPS_USER = 'root';
-const VPS_HOST = '162.35.163.242';
+const VPS_HOST = '192.64.80.27';
 const VPS_BASE_PATH = '/var/www/kenouz/uploads/mushaf_assets';
 
 const SOURCES = {

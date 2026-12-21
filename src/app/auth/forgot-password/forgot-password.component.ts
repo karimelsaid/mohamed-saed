@@ -48,7 +48,7 @@ export class ForgotPasswordComponent {
   }
 
   sendResetEmail() {
-    const resetLink = `https://knoozbook.com/reset-password?email=${encodeURIComponent(this.email)}`;
+    const resetLink = `https://karamawy.com/reset-password?email=${encodeURIComponent(this.email)}`;
     const templateParams = {
       email: this.email,
       link: resetLink

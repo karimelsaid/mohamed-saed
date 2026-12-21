@@ -93,7 +93,7 @@ exports.sendAdminNotification = async (req, res) => {
 
         let payload = {
             notification: {
-                title: title || 'Knoozbook',
+                title: title || 'Karamawy',
                 body: body || '',
                 icon: icon || '/assets/icons/icon-192x192.png',
                 vibrate: [100, 50, 100],

@@ -51,7 +51,7 @@ export class CheckoutModalComponent implements OnInit {
     const role = (item.merchantRole || item.role || '').toLowerCase();
 
     if (!merchantId) return true;
-    if (name === 'تاجر كنوز' || name === 'kenouz' || role === 'admin') return true;
+    if (name === 'تاجر كرماوي' || name === 'كرماوي' || name === 'karamawy' || name === 'تاجر كنوز' || name === 'kenouz' || role === 'admin') return true;
 
     const internalIds = ['Kenouz', 'admin', 'admin__karim_mohamed__'];
     if (typeof merchantId === 'string') {
@@ -725,7 +725,7 @@ export class CheckoutModalComponent implements OnInit {
         const mName = it.merchantName;
         const mRole = it.merchantRole;
         if (!mid) return true;
-        if (mName === 'تاجر كنوز' || mRole === 'admin') return true;
+        if (mName === 'تاجر كرماوي' || mName === 'تاجر كنوز' || mRole === 'admin') return true;
         const internalIds = ['Kenouz', 'admin', 'admin__karim_mohamed__'];
         const id = typeof mid === 'object' ? (mid._id || mid.id || '').toString() : mid.toString();
         const role = (mid && typeof mid === 'object' ? mid.role : '') || mRole || '';

@@ -89,8 +89,8 @@ exports.subscribe = async (req, res) => {
                     amount: price,
                     currency: 'EGP',
                     subscriptionId: subscription._id,
-                    customerEmail: req.user.email || 'customer@knoozbook.com',
-                    merchantRedirect: `${process.env.FRONTEND_URL || 'https://knoozbook.com'}/subscription/callback`
+                    customerEmail: req.user.email || 'customer@karamawy.com',
+                    merchantRedirect: `${process.env.FRONTEND_URL || 'https://karamawy.com'}/subscription/callback`
                 }
             };
 

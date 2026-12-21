@@ -1,138 +1,94 @@
 <div class="container mx-auto p-4 mb-32 md:mb-0">
   <!-- Header Section -->
-  <div class="text-center mb-8 md:mt-40 mt-10">
-    <h1 class="text-3xl font-bold bg-gradient-to-r from-purple-600 to-pink-600 bg-clip-text text-transparent">قائمة
-      المفضلة</h1>
-    <p class="text-gray-600 dark:text-gray-400 mt-2">استعرض كتبك المفضلة وأضفها إلى السلة بسهولة</p>
+  <div class="text-center mb-10 md:mt-36 mt-10">
+    <h1 class="text-2xl sm:text-3xl font-bold text-slate-900 dark:text-white">قائمة المفضلة</h1>
+    <p class="text-slate-600 dark:text-gray-400 mt-2 text-sm sm:text-base">استعرض منتجاتك المفضلة وأضفها إلى السلة بسهولة</p>
   </div>
 
-  <div *ngIf="isLoading" class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4 md:gap-8 items-start">
-    <div *ngFor="let skeleton of [].constructor(3); let i = index"
-      class="group bg-white dark:bg-gray-800 rounded-2xl md:rounded-3xl shadow-lg hover:shadow-2xl transition-all duration-300 transform hover:-translate-y-2 border border-gray-100 dark:border-gray-700 overflow-hidden fade-in h-full"
-      [style.animationDelay]="i * 400 + 'ms'">
-
-      <!-- Book Image Section Skeleton -->
-      <div
-        class="relative w-full h-56 bg-gradient-to-br from-purple-50 to-pink-50 dark:from-gray-700 dark:to-gray-800 flex items-center justify-center p-6">
+  <div *ngIf="isLoading" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-5">
+    <div *ngFor="let skeleton of [].constructor(4); let i = index"
+      class="bg-white dark:bg-gray-900 rounded-2xl border border-slate-200/80 dark:border-gray-800 overflow-hidden shadow-card">
+      <div class="w-full h-56 bg-slate-100 dark:bg-gray-800 flex items-center justify-center p-6">
         <ngx-skeleton-loader count="1" appearance="circle"
           [theme]="{ width: '100px', height: '140px', 'border-radius': '8px', 'background-color': 'rgba(156, 163, 175, 0.2)' }"></ngx-skeleton-loader>
       </div>
-
-      <!-- Book Details Section Skeleton -->
-      <div class="p-4 md:p-6">
-        <ngx-skeleton-loader count="1"
-          [theme]="{ height: '24px', 'margin-bottom': '12px', width: '80%' }"></ngx-skeleton-loader>
-
-        <div class="flex items-center justify-between mb-3 md:mb-4">
-          <div class="flex items-center space-x-1 md:space-x-2">
-            <ngx-skeleton-loader count="1" [theme]="{ width: '60px', height: '28px' }"></ngx-skeleton-loader>
-            <ngx-skeleton-loader count="1" [theme]="{ width: '30px', height: '20px' }"></ngx-skeleton-loader>
-          </div>
-          <ngx-skeleton-loader count="1"
-            [theme]="{ width: '50px', height: '24px', 'border-radius': '9999px' }"></ngx-skeleton-loader>
-        </div>
-
-        <!-- Action Buttons Skeleton -->
-        <div class="flex gap-1 md:gap-2">
-          <ngx-skeleton-loader count="1"
-            [theme]="{ height: '36px', 'border-radius': '8px', width: '48%' }"></ngx-skeleton-loader>
-          <ngx-skeleton-loader count="1"
-            [theme]="{ height: '36px', 'border-radius': '8px', width: '48%' }"></ngx-skeleton-loader>
-        </div>
+      <div class="p-4 space-y-3">
+        <ngx-skeleton-loader count="1" [theme]="{ height: '20px', width: '80%' }"></ngx-skeleton-loader>
+        <ngx-skeleton-loader count="1" [theme]="{ height: '24px', width: '40%' }"></ngx-skeleton-loader>
+        <ngx-skeleton-loader count="1" [theme]="{ height: '38px', 'border-radius': '12px', width: '100%' }"></ngx-skeleton-loader>
       </div>
     </div>
   </div>
 
   <!-- Empty State -->
-  <div *ngIf="!isLoading && favoriteBooks.length === 0" class="text-center py-16">
-    <div class="mb-6">
-      <svg class="w-24 h-24 mx-auto text-gray-300 dark:text-gray-600" fill="none" stroke="currentColor"
-        viewBox="0 0 24 24">
-        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1" d="M5 13l4 4L19 7"></path>
+  <div *ngIf="!isLoading && favoriteBooks.length === 0" class="max-w-lg mx-auto bg-white dark:bg-gray-900 border border-slate-200/80 dark:border-gray-800 rounded-2xl p-10 text-center shadow-card">
+    <div class="w-16 h-16 mx-auto mb-5 rounded-2xl bg-slate-100 dark:bg-gray-800 flex items-center justify-center text-slate-400 dark:text-gray-500">
+      <svg class="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M4.318 6.318a4.5 4.5 0 000 6.364L12 20.364l7.682-7.682a4.5 4.5 0 00-6.364-6.364L12 7.636l-1.318-1.318a4.5 4.5 0 00-6.364 0z"></path>
       </svg>
     </div>
-    <h2 class="text-2xl font-semibold text-gray-700 dark:text-gray-300 mb-2">لم تضف أي كتب للمفضلة بعد</h2>
-    <p class="text-gray-500 dark:text-gray-400 mb-6">ابدأ في استكشاف الكتب وأضفها إلى قائمتك المفضلة</p>
-    <a routerLink="/"
-      class="inline-flex items-center px-6 py-3 bg-gradient-to-r from-purple-600 to-pink-600 text-white font-medium rounded-lg hover:from-purple-700 hover:to-pink-700 transition-all duration-200 shadow-lg hover:shadow-xl transform hover:-translate-y-0.5">
-      <svg class="w-5 h-5 ml-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-          d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"></path>
-      </svg>
-      تصفح الكتب
+    <h2 class="text-xl font-bold text-slate-900 dark:text-white mb-2">قائمة المفضلة فارغة</h2>
+    <p class="text-slate-600 dark:text-gray-400 text-sm mb-6">تصفح المنتجات وأضف ما يعجبك إلى قائمتك للرجوع إليه لاحقًا</p>
+    <a routerLink="/books" class="ui-btn-primary">
+      تصفح المنتجات
     </a>
   </div>
 
-  <!-- Book Cards -->
+  <!-- Product Cards -->
   <div *ngIf="!isLoading && favoriteBooks.length > 0"
-    class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4 md:gap-8">
-    <div *ngFor="let book of favoriteBooks ; let i = index"
+    class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-5">
+    <article *ngFor="let book of favoriteBooks ; let i = index"
       [attr.data-product-id]="book.products_id"
-      class="group bg-white dark:bg-gray-800 rounded-2xl md:rounded-3xl shadow-lg hover:shadow-2xl transition-all duration-300 transform hover:-translate-y-2 border border-gray-100 dark:border-gray-700 overflow-hidden fade-in"
-      [style.animationDelay]="i * 400 + 'ms'">
+      class="group bg-white dark:bg-gray-900 rounded-2xl shadow-card hover:shadow-card-hover transition-all duration-200 border border-slate-200/80 dark:border-gray-800 overflow-hidden flex flex-col">
 
-      <!-- Book Image Section -->
-      <div class="relative w-full h-56 overflow-hidden bg-gray-50 dark:bg-gray-900 flex items-center justify-center p-4 cursor-pointer" (click)="navigateToProduct(book)">
-        <img [src]="getBookImageUrl(book)" [alt]="book.product_name"
-          class="h-full w-auto object-contain group-hover:scale-105 transition-transform duration-500"
+      <!-- Image Section -->
+      <div class="relative w-full aspect-[4/5] overflow-hidden bg-slate-50 dark:bg-gray-800/60 flex items-center justify-center p-4 cursor-pointer"
+        (click)="navigateToProduct(book)">
+        <img [src]="getBookImageUrl(book)" [alt]="book.product_name" loading="lazy" decoding="async"
+          class="max-w-full max-h-full object-contain rounded-lg group-hover:scale-[1.03] transition-transform duration-300"
           data-attempt="0" />
-        <div
-          class="absolute top-3 right-3 bg-pink-500 text-white text-[10px] font-black w-6 h-6 flex items-center justify-center rounded-full shadow-lg z-10">
-          {{ i + 1 }}
-        </div>
+        <button type="button"
+          (click)="removeFromFavorites(book.products_id); $event.stopPropagation()"
+          [attr.aria-label]="'إزالة ' + book.product_name + ' من المفضلة'"
+          class="absolute top-3 left-3 w-8 h-8 rounded-full bg-white/95 dark:bg-gray-900/95 border border-slate-200 dark:border-gray-700 text-slate-500 hover:text-red-600 flex items-center justify-center transition-colors shadow-sm">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path>
+          </svg>
+        </button>
       </div>
 
-      <!-- Book Details Section -->
-      <div class="p-4 md:p-6">
-        <h3
-          class="font-bold text-lg md:text-xl mb-2 md:mb-3 text-gray-800 dark:text-white line-clamp-2 group-hover:text-pink-600 dark:group-hover:text-pink-400 transition-colors">
+      <!-- Details Section -->
+      <div class="p-4 flex flex-col flex-1 gap-3">
+        <h3 (click)="navigateToProduct(book)"
+          class="font-semibold text-sm sm:text-base text-slate-900 dark:text-white line-clamp-2 min-h-[2.6em] cursor-pointer hover:text-brand-600 dark:hover:text-accent-300 transition-colors">
           {{book.product_name}}
         </h3>
 
-        <div class="flex items-center justify-between mb-3 md:mb-4">
+        <div class="flex items-center justify-between mt-auto pt-3 border-t border-slate-100 dark:border-gray-800">
           <div class="flex flex-col">
-            <div class="flex items-center space-x-1 md:space-x-2">
-              <span
-                class="text-xl md:text-2xl font-bold text-green-600 dark:text-green-400">{{book.product_price}}</span>
-              <span class="text-base md:text-lg text-gray-500 dark:text-gray-400">ج.م</span>
+            <div class="flex items-baseline gap-1">
+              <span class="text-lg font-bold text-slate-900 dark:text-white tabular-nums">{{book.product_price | number:'1.0-0'}}</span>
+              <span class="text-xs text-slate-500 dark:text-gray-400">ج.م</span>
             </div>
-            <!-- Original Price -->
             <span *ngIf="book.product_price_before_discount && book.product_price_before_discount > book.product_price"
-              class="text-xs text-gray-400 line-through">
-              {{book.product_price_before_discount}} ج.م
+              class="text-xs text-slate-400 line-through tabular-nums">
+              {{book.product_price_before_discount | number:'1.0-0'}} ج.م
             </span>
           </div>
-          <div class="bg-green-100 dark:bg-green-900 px-2 py-0.5 md:px-3 md:py-1 rounded-full">
-            <span class="text-green-800 dark:text-green-200 text-xs md:text-sm font-medium">متوفر</span>
-          </div>
+          <span class="bg-emerald-50 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-300 border border-emerald-200/70 dark:border-emerald-800 px-2.5 py-0.5 rounded-full text-xs font-medium">
+            متوفر
+          </span>
         </div>
 
-        <!-- Action Buttons -->
-        <div class="flex gap-1 md:gap-2">
-          <button (click)="removeFromFavorites(book.products_id)"
-            class="flex-1 bg-gradient-to-r from-red-500 to-red-600 hover:from-red-600 hover:to-red-700 text-white font-medium py-2 px-2 md:px-4 rounded-lg md:rounded-xl transition-all duration-200 shadow-md hover:shadow-lg transform hover:scale-105 flex items-center justify-center space-x-1 md:space-x-2">
-            <svg class="w-4 h-4 md:w-5 md:h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path>
-            </svg>
-            <span class="text-xs md:text-sm">إزالة من المفضلة</span>
-          </button>
-          <button *ngIf="!isInCart(book.products_id)" (click)="addToCart(book.products_id)"
-            class="flex-1 bg-gradient-to-r from-blue-500 to-blue-600 hover:from-blue-600 hover:to-blue-700 text-white font-medium py-2 px-2 md:px-4 rounded-lg md:rounded-xl transition-all duration-200 shadow-md hover:shadow-lg transform hover:scale-105 flex items-center justify-center space-x-1 md:space-x-2">
-            <svg class="w-4 h-4 md:w-5 md:h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-                d="M3 3h2l.4 2M7 13h10l4-8H5.4m0 0L7 13m0 0l-1.1 5H19M7 13l-1.1 5M7 13h10"></path>
-            </svg>
-            <span class="text-xs md:text-sm">أضف إلى السلة</span>
-          </button>
-          <button *ngIf="isInCart(book.products_id)" (click)="addToCart(book.products_id)"
-            class="flex-1 bg-gradient-to-r from-red-500 to-red-600 hover:from-red-600 hover:to-red-700 text-white font-medium py-2 px-2 md:px-4 rounded-lg md:rounded-xl transition-all duration-200 shadow-md hover:shadow-lg transform hover:scale-105 flex items-center justify-center space-x-1 md:space-x-2">
-            <svg class="w-4 h-4 md:w-5 md:h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path>
-            </svg>
-            <span class="text-xs md:text-sm">إزالة من السلة</span>
-          </button>
-        </div>
+        <button *ngIf="!isInCart(book.products_id)" type="button" (click)="addToCart(book.products_id)"
+          class="ui-btn-primary w-full">
+          أضف إلى السلة
+        </button>
+        <button *ngIf="isInCart(book.products_id)" type="button" (click)="addToCart(book.products_id)"
+          class="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-red-50 hover:bg-red-100 dark:bg-red-900/20 dark:hover:bg-red-900/30 text-red-700 dark:text-red-300 border border-red-200 dark:border-red-800 font-semibold text-sm transition-colors">
+          إزالة من السلة
+        </button>
       </div>
-    </div>
+    </article>
   </div>
 </div>

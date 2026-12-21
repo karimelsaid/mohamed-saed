@@ -6,12 +6,12 @@ const MobileVersion = require('../models/MobileVersion.model');
 /**
  * سكريبت لتحديث نسخة الـ Live Update في قاعدة البيانات بسهولة
  * Usage: node scripts/set-live-version.js <version> <enabled> <zipUrl>
- * Example: node scripts/set-live-version.js 1.1.0 true https://knoozbook.com/mobile/bundle.zip
+ * Example: node scripts/set-live-version.js 1.1.0 true https://karamawy.com/mobile/bundle.zip
  */
 
 const version = process.argv[2];
 const enabled = process.argv[3] === 'true';
-const zipUrl = process.argv[4] || 'https://knoozbook.com/mobile/bundle.zip';
+const zipUrl = process.argv[4] || 'https://karamawy.com/mobile/bundle.zip';
 
 if (!version) {
   console.log('❌ يرجى تحديد رقم النسخة. مثال:');

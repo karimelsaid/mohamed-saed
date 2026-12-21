@@ -59,9 +59,26 @@ export class RegisterComponent implements OnInit, AfterViewInit {
     gender: '' // 'male' or 'female'
   };
 
+  // Merchant types
+  merchantTypes = [
+    { value: 'general', label: 'متجر عام (منتجات متنوعة)' },
+    { value: 'bookstore', label: 'مكتبة' },
+    { value: 'publisher', label: 'دار نشر' },
+    { value: 'electronics', label: 'إلكترونيات' },
+    { value: 'clothing', label: 'ملابس وأزياء' },
+    { value: 'cosmetics', label: 'تجميل وعناية شخصية' },
+    { value: 'shoes', label: 'أحذية' },
+    { value: 'furniture', label: 'أثاث وديكور منزلي' },
+    { value: 'games', label: 'هدايا وألعاب' },
+    { value: 'fabrics', label: 'أقمشة ومفروشات' },
+    { value: 'stationery', label: 'أدوات مكتبية' },
+    { value: 'other', label: 'نشاط آخر' }
+  ];
+
   // Merchant user data
   merchantUser = {
     libraryName: '',
+    merchantType: 'general',
     email: '',
     password: '',
     phone: '',
@@ -340,8 +357,7 @@ export class RegisterComponent implements OnInit, AfterViewInit {
       !this.merchantPasswordMismatch &&
       this.phoneValid &&
       this.merchantUser.governorate &&
-      this.merchantUser.city &&
-      this.merchantUser.logoFile
+      this.merchantUser.city
     );
   }
 
@@ -416,6 +432,7 @@ export class RegisterComponent implements OnInit, AfterViewInit {
 
     const formData = new FormData();
     formData.append('name', this.merchantUser.libraryName);
+    formData.append('merchantType', this.merchantUser.merchantType || 'general');
     formData.append('email', this.merchantUser.email);
     formData.append('password', this.merchantUser.password);
     formData.append('phone', this.merchantUser.phone);

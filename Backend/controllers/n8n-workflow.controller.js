@@ -103,7 +103,7 @@ exports.setN8nApiKey = async (req, res) => {
         }
         
         const settings = await AutomationSetting.getInstance();
-        settings.n8nConfig.apiUrl = 'https://n8n.knoozbook.com';
+        settings.n8nConfig.apiUrl = 'https://n8n.karamawy.com';
         settings.n8nConfig.apiKey = apiKey;
         settings.n8nConfig.syncEnabled = true;
         
@@ -132,7 +132,7 @@ exports.updateN8nConfig = async (req, res) => {
         const { apiUrl, apiKey } = req.body;
         const settings = await AutomationSetting.getInstance();
         
-        settings.n8nConfig.apiUrl = apiUrl || 'https://n8n.knoozbook.com';
+        settings.n8nConfig.apiUrl = apiUrl || 'https://n8n.karamawy.com';
         settings.n8nConfig.apiKey = apiKey || '';
         settings.n8nConfig.syncEnabled = true;
         

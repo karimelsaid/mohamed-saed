@@ -109,91 +109,79 @@
 
 
         <!-- Category -->
-        <div>
-          <label for="category" class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
-            الفئة
-          </label>
-          <div class="relative">
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+          <div>
+            <label for="category" class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+              الفئة <span class="text-red-500">*</span>
+            </label>
             <select id="category" formControlName="category"
-              class="block w-full px-4 py-3 border border-gray-300 dark:border-gray-600 rounded-lg shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 dark:bg-gray-700 dark:text-white transition-colors duration-200">
+              class="block w-full px-4 py-3 border border-gray-300 dark:border-gray-600 rounded-lg shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 dark:bg-gray-700 dark:text-white transition-colors duration-200"
+              [class.border-red-500]="productForm.get('category')?.invalid && productForm.get('category')?.touched">
               <option value="">اختر الفئة</option>
-              <option value="كتب">كتب</option>
+              <option value="كتب" [disabled]="!allowPublisherUpload">كتب {{ !allowPublisherUpload ? '(معطل مؤقتاً)' : '' }}</option>
               <option value="أدوات مكتبية">أدوات مكتبية</option>
               <option value="إلكترونيات">إلكترونيات</option>
               <option value="ملابس">ملابس</option>
-              <option value="تجميل">تجميل</option>
-              <option value="احذية">أحذية</option>
-              <option value="اثاث">أثاث</option>
-              <option value="العاب">العاب</option>
+              <option value="التجميل والعناية الشخصية">التجميل والعناية الشخصية</option>
+              <option value="أحذية">أحذية</option>
+              <option value="أثاث وديكور المنزل">أثاث وديكور المنزل</option>
+              <option value="هدية وألعاب">هدايا وألعاب</option>
               <option value="أقمشة">أقمشة</option>
               <option value="أخرى">أخرى</option>
             </select>
-            <div class="absolute inset-y-0 right-0 pr-3 flex items-center pointer-events-none">
-              <svg class="h-5 w-5 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-                  d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10">
-                </path>
-              </svg>
+            <div *ngIf="productForm.get('category')?.invalid && productForm.get('category')?.touched"
+              class="mt-2 text-sm text-red-600 dark:text-red-400">
+              يرجى اختيار فئة المنتج
             </div>
+          </div>
+
+          <!-- Condition (for ALL products) -->
+          <div>
+            <label for="condition" class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+              حالة المنتج
+            </label>
+            <select id="condition" formControlName="condition"
+              class="block w-full px-4 py-3 border border-gray-300 dark:border-gray-600 rounded-lg shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 dark:bg-gray-700 dark:text-white transition-colors duration-200">
+              <option value="">اختر الحالة</option>
+              <option value="جديد">جديد</option>
+              <option value="مستعمل بحالة جيدة">مستعمل بحالة جيدة</option>
+            </select>
           </div>
         </div>
 
-        <!-- Book Category (shown only if category is كتب) -->
+        <!-- Notice when book uploads are paused -->
+        <div *ngIf="!allowPublisherUpload" class="p-3 bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800 rounded-lg text-sm text-amber-800 dark:text-amber-300">
+          إضافة الكتب متوقفة مؤقتاً من قبل الإدارة. يمكنك إضافة جميع المنتجات الأخرى بشكل طبيعي.
+        </div>
+
+        <!-- Book Category & Copy Type (shown only if category is كتب) -->
         <div *ngIf="productForm.get('category')?.value === 'كتب'" class="grid grid-cols-1 md:grid-cols-2 gap-6">
           <div>
             <label for="book_category" class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
               فئة الكتاب <span class="text-red-500">*</span>
             </label>
-            <div class="relative">
-              <select id="book_category" formControlName="book_category"
-                class="block w-full px-4 py-3 border border-gray-300 dark:border-gray-600 rounded-lg shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 dark:bg-gray-700 dark:text-white transition-colors duration-200"
-                [class.border-red-500]="productForm.get('book_category')?.invalid && productForm.get('book_category')?.touched">
-                <option value="">اختر فئة الكتاب</option>
-                <option *ngFor="let cat of bookCategories" [value]="cat">{{ cat }}</option>
-              </select>
-              <div class="absolute inset-y-0 right-0 pr-3 flex items-center pointer-events-none">
-                <svg class="h-5 w-5 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-                    d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.746 0 3.332.477 4.5 1.253v13C19.832 18.477 18.246 18 16.5 18c-1.746 0-3.332.477-4.5 1.253">
-                  </path>
-                </svg>
-              </div>
-            </div>
+            <select id="book_category" formControlName="book_category"
+              class="block w-full px-4 py-3 border border-gray-300 dark:border-gray-600 rounded-lg shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 dark:bg-gray-700 dark:text-white transition-colors duration-200"
+              [class.border-red-500]="productForm.get('book_category')?.invalid && productForm.get('book_category')?.touched">
+              <option value="">اختر فئة الكتاب</option>
+              <option *ngFor="let cat of bookCategories" [value]="cat">{{ cat }}</option>
+            </select>
             <div *ngIf="productForm.get('book_category')?.invalid && productForm.get('book_category')?.touched"
-              class="mt-2 text-sm text-red-600 dark:text-red-400 flex items-center">
-              <svg class="w-4 h-4 ml-1" fill="currentColor" viewBox="0 0 20 20">
-                <path fill-rule="evenodd"
-                  d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zm-7 4a1 1 0 11-2 0 1 1 0 012 0zm-1-9a1 1 0 00-1 1v4a1 1 0 102 0V6a1 1 0 00-1-1z"
-                  clip-rule="evenodd"></path>
-              </svg>
+              class="mt-2 text-sm text-red-600 dark:text-red-400">
               فئة الكتاب مطلوبة
             </div>
           </div>
 
-          <!-- New Fields: Copy Type & Condition -->
-          <div class="space-y-4">
-            <div>
-              <label for="copyType" class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
-                نوع النسخة
-              </label>
-              <select id="copyType" formControlName="copyType"
-                class="block w-full px-4 py-3 border border-gray-300 dark:border-gray-600 rounded-lg shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 dark:bg-gray-700 dark:text-white transition-colors duration-200">
-                <option value="">اختر النوع</option>
-                <option value="أصلي">أصلي</option>
-                <option value="هاي كوبي">هاي كوبي</option>
-              </select>
-            </div>
-            <div>
-              <label for="condition" class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
-                حالة الكتاب
-              </label>
-              <select id="condition" formControlName="condition"
-                class="block w-full px-4 py-3 border border-gray-300 dark:border-gray-600 rounded-lg shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 dark:bg-gray-700 dark:text-white transition-colors duration-200">
-                <option value="">اختر الحالة</option>
-                <option value="جديد">جديد</option>
-                <option value="مستعمل بحالة جيدة">مستعمل بحالة جيدة</option>
-              </select>
-            </div>
+          <div>
+            <label for="copyType" class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+              نوع النسخة
+            </label>
+            <select id="copyType" formControlName="copyType"
+              class="block w-full px-4 py-3 border border-gray-300 dark:border-gray-600 rounded-lg shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 dark:bg-gray-700 dark:text-white transition-colors duration-200">
+              <option value="">اختر النوع</option>
+              <option value="أصلي">أصلي</option>
+              <option value="هاي كوبي">هاي كوبي</option>
+            </select>
           </div>
         </div>
 

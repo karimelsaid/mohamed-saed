@@ -1,235 +1,53 @@
-/* Base Nav Item Pill Style */
-.scrollbar-hide::-webkit-scrollbar {
-    display: none;
-}
-.scrollbar-hide {
-    -ms-overflow-style: none;
-    scrollbar-width: none;
-    scroll-behavior: smooth;
-}
-
-.nav-item-pill {
+/* Native-App 5-Tab Bottom Navigation */
+.bottom-tab {
+    position: relative;
     display: flex;
+    flex-direction: column;
     align-items: center;
     justify-content: center;
-    padding: 6px;
-    border-radius: 9999px;
-    color: #4b5563;
-    background: transparent;
-    transition: all 0.4s cubic-bezier(0.4, 0, 0.2, 1);
-    overflow: hidden;
-    position: relative;
+    color: #64748b;
     text-decoration: none;
-    cursor: pointer;
-    border: 1px solid transparent;
-    min-width: 38px;
-    min-height: 38px;
+    transition: color 0.18s ease;
+    -webkit-tap-highlight-color: transparent;
 }
 
-/* Specific sizing when in top nav (Desktop) */
-.top-nav-mode .nav-item-pill {
-    min-width: 38px;
-    min-height: 38px;
-    padding: 6px;
-    border: 1px solid transparent;
+:host-context(.dark) .bottom-tab {
+    color: #94a3b8;
 }
 
-.top-nav-mode .nav-item-pill:hover {
-    background-color: rgba(99, 102, 241, 0.05);
-    border-color: rgba(99, 102, 241, 0.1);
-}
-
-.top-nav-mode .nav-item-pill fa-icon {
-    font-size: 1.125rem !important; /* text-lg equivalent */
-}
-
-.top-nav-mode .nav-item-pill .nav-label {
-    font-size: 0.7rem;
-}
-
-/* Specific sizing when in bottom nav (Mobile) */
-.bottom-nav-mode .nav-item-pill {
-    min-width: 44px;
-    min-height: 44px;
-}
-
-/* Dark mode text color */
-:host-context(.dark) .nav-item-pill {
-    color: #9ca3af;
-    /* Gray-400 */
-}
-
-/* Label text - hidden by default */
-.nav-item-pill .nav-label {
-    max-width: 0;
-    opacity: 0;
-    white-space: nowrap;
-    font-size: 0.7rem;
-    font-weight: 600;
-    margin-left: 0;
-    transition: all 0.4s cubic-bezier(0.4, 0, 0.2, 1);
-    transform: translateX(-10px);
-}
-
-/* Active State */
-.nav-item-pill.active-pill {
-    background-color: #6366f1 !important;
-    color: white !important;
-    padding: 6px 12px;
-    box-shadow: 0 4px 12px rgba(99, 102, 241, 0.3);
-}
-
-/* Revealing the label */
-.nav-item-pill.active-pill .nav-label {
-    max-width: 150px;
-    /* Allow expansion */
-    opacity: 1;
-    margin-left: 8px;
-    /* Gap between icon and text */
-    transform: translateX(0);
-}
-
-/* Dark mode active state adjustments */
-:host-context(.dark) .nav-item-pill.active-pill {
-    color: white;
-    background-color: #6366f1;
-}
-
-/* Hover State */
-.nav-item-pill:not(.active-pill):hover {
-    background-color: #f3f4f6;
-}
-
-:host-context(.dark) .nav-item-pill:not(.active-pill):hover {
-    background-color: rgba(255, 255, 255, 0.1);
-}
-
-/* Badge Positioning Update - Ensure it stays visible */
-.notifications-wrapper {
-    z-index: 99999;
-    position: relative;
-}
-
-.nav-item-pill .badge-count {
+.bottom-tab-indicator {
     position: absolute;
-    top: -2px;
-    right: -2px;
-    /* Adjust as needed */
-    z-index: 10;
+    top: 0;
+    left: 50%;
+    transform: translateX(-50%) scaleX(0);
+    width: 28px;
+    height: 2.5px;
+    border-radius: 9999px;
+    background-color: #1B2E4B;
+    transition: transform 0.2s ease;
 }
 
-/* Mobile responsive - smaller icons and text */
-@media (max-width: 640px) {
-    .nav-item-pill {
-        padding: 6px;
-        min-width: 48px;
-        min-height: 48px;
-    }
-
-    .nav-item-pill fa-icon, 
-    .nav-item-pill fa-icon svg,
-    .nav-item-pill i,
-    .bourse-icon-emoji {
-        font-size: 1.35rem !important;
-        width: 1.35rem !important;
-        height: 1.35rem !important;
-        display: inline-flex !important;
-        align-items: center;
-        justify-content: center;
-        line-height: 1 !important;
-    }
-
-    .bourse-icon-emoji {
-        margin: 0 !important;
-        transform: translateY(-1px); /* micro-adjustment for emoji baseline */
-    }
-
-    .nav-item-pill .nav-label {
-        font-size: 0.7rem;
-    }
-
-    .nav-item-pill.active-pill {
-        padding: 6px 12px;
-    }
-
-    .nav-item-pill.active-pill .nav-label {
-        margin-left: 5px;
-    }
+:host-context(.dark) .bottom-tab-indicator {
+    background-color: #F86D0B;
 }
 
-@media (max-width: 400px) {
-    .nav-item-pill {
-        padding: 5px;
-        min-width: 46px;
-        min-height: 46px;
-    }
-
-    .nav-item-pill fa-icon,
-    .nav-item-pill fa-icon svg,
-    .nav-item-pill i,
-    .bourse-icon-emoji {
-        font-size: 1.25rem !important;
-        width: 1.25rem !important;
-        height: 1.25rem !important;
-        display: inline-flex !important;
-        align-items: center;
-        justify-content: center;
-        line-height: 1 !important;
-    }
-
-    .bourse-icon-emoji {
-        margin: 0 !important;
-        transform: translateY(-1px);
-    }
-
-    .nav-item-pill .nav-label {
-        font-size: 0.65rem;
-    }
-
-    .nav-item-pill.active-pill {
-        padding: 5px 10px;
-    }
-
-    .nav-item-pill.active-pill .nav-label {
-        margin-left: 4px;
-    }
+.bottom-tab-active {
+    color: #1B2E4B;
 }
 
-@media (max-width: 320px) {
-    .nav-item-pill fa-icon {
-        font-size: 0.8rem;
-    }
-
-    .nav-item-pill .nav-label {
-        font-size: 0.65rem;
-    }
+.bottom-tab-active span:last-child {
+    font-weight: 700;
 }
 
-/* Mushaf Centerpiece Button */
-.mushaf-center-btn {
-    background: transparent !important;
-    z-index: 50;
-    border: none !important;
-    box-shadow: none !important;
-    padding: 4px !important;
+:host-context(.dark) .bottom-tab-active {
+    color: #FFA05C;
 }
 
-.mushaf-center-btn.active-pill {
-    background: rgba(107, 33, 168, 0.1) !important;
-    box-shadow: none !important;
+.bottom-tab-active .bottom-tab-indicator {
+    transform: translateX(-50%) scaleX(1);
 }
 
-.mushaf-center-btn:hover {
-    transform: scale(1.1);
-    background: rgba(107, 33, 168, 0.15) !important;
-}
-
-@media (max-width: 640px) {
-    .mushaf-center-btn {
-        transform: none;
-    }
-
-    .mushaf-center-btn:hover {
-        transform: scale(1.1);
-    }
+.notifications-wrapper {
+    position: relative;
+    z-index: 99999;
 }

@@ -1,4 +1,4 @@
-تم<div class="min-h-screen bg-gray-50 dark:bg-gray-900 py-8 mt-6 md:mt-32 mb-32 md:mb-20">
+<div class="min-h-screen bg-gray-50 dark:bg-gray-900 py-8 mt-6 md:mt-32 mb-32 md:mb-20">
   <div class="max-w-2xl mx-auto px-4 sm:px-6 lg:px-8">
 
     <!-- Header -->
@@ -144,9 +144,20 @@
             </div>
           </div>
 
-          <!-- Copy Type & Condition -->
+          <!-- Condition (All Products) & Copy Type (Books Only) -->
           <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
             <div>
+              <label for="condition" class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+                حالة المنتج
+              </label>
+              <select id="condition" [(ngModel)]="product.condition" name="condition"
+                class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md shadow-sm focus:outline-none focus:ring-blue-500 focus:border-blue-500 dark:bg-gray-700 dark:text-white">
+                <option value="">اختر حالة المنتج</option>
+                <option value="جديد">جديد</option>
+                <option value="مستعمل بحالة جيدة">مستعمل بحالة جيدة</option>
+              </select>
+            </div>
+            <div *ngIf="generalCategory === 'كتب'">
               <label for="copyType" class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
                 نوع النسخة
               </label>
@@ -155,17 +166,6 @@
                 <option value="">اختر نوع النسخة</option>
                 <option value="أصلي">أصلي</option>
                 <option value="هاي كوبي">هاي كوبي</option>
-              </select>
-            </div>
-            <div>
-              <label for="condition" class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
-                حالة الكتاب
-              </label>
-              <select id="condition" [(ngModel)]="product.condition" name="condition"
-                class="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md shadow-sm focus:outline-none focus:ring-blue-500 focus:border-blue-500 dark:bg-gray-700 dark:text-white">
-                <option value="">اختر حالة الكتاب</option>
-                <option value="جديد">جديد</option>
-                <option value="مستعمل بحالة جيدة">مستعمل بحالة جيدة</option>
               </select>
             </div>
           </div>

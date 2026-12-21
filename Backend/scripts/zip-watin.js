@@ -401,7 +401,7 @@ try {
             enabled: true,
 
             zipUrl:
-              `https://knoozbook.com/watin-bundle-v${newVersion}.zip`,
+              `https://karamawy.com/watin-bundle-v${newVersion}.zip`,
 
             lastZipMtime:
               stats.mtime

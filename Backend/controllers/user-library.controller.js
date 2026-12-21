@@ -62,7 +62,7 @@ exports.addToLibrary = async (req, res) => {
         // Trigger book recommendation workflow for purchase events
         if (acquiredVia === 'purchase') {
             try {
-                await axios.post('https://n8n.knoozbook.com/webhook/book-recommendation', {
+                await axios.post('https://n8n.karamawy.com/webhook/book-recommendation', {
                     userId: userId.toString(),
                     eventType: 'purchase',
                     bookId: ebookId.toString()

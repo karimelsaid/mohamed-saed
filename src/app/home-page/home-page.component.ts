@@ -7,7 +7,7 @@ import { isPlatformBrowser } from '@angular/common';
 import { Router } from '@angular/router';
 import { DataService } from '../services/data.service';
 import { AuthService } from '../auth/auth.service';
-import { faBook, faLaptop, faTshirt, faSpa, faShoePrints, faCouch, faGamepad, faThLarge, faEllipsisH, faStar, faFileAlt, faHeart, faPenNib, faChevronDown, faChevronUp } from '@fortawesome/free-solid-svg-icons';
+import { faBook, faLaptop, faTshirt, faSpa, faShoePrints, faCouch, faGamepad, faThLarge, faEllipsisH, faStar, faFileAlt, faHeart, faPenNib, faChevronDown, faChevronUp, faLayerGroup } from '@fortawesome/free-solid-svg-icons';
 import { environment } from '../../environments/environment';
 import { SeoService } from '../services/seo.service';
 import { PromotionService } from '../services/promotion.service';
@@ -16,11 +16,12 @@ import { FormsModule } from '@angular/forms';
 import { AnalyticsTrackingService } from '../services/analytics-tracking.service';
 import { PremiumAchievementsComponent } from '../shared/premium-achievements/premium-achievements.component';
 import { ZohoLeadFormComponent } from '../shared/zoho-lead-form/zoho-lead-form.component';
+import { ProductCardComponent } from '../shared/components/product-card/product-card.component';
 
 @Component({
   selector: 'app-home-page',
   standalone: true,
-  imports: [CommonModule, RouterModule, FontAwesomeModule, FormsModule, PremiumAchievementsComponent, ZohoLeadFormComponent],
+  imports: [CommonModule, RouterModule, FontAwesomeModule, FormsModule, PremiumAchievementsComponent, ZohoLeadFormComponent, ProductCardComponent],
   templateUrl: './home-page.component.html',
   styleUrls: ['./home-page.component.css']
 })
@@ -40,17 +41,24 @@ export class HomePageComponent implements OnInit, OnDestroy {
   faChevronUp = faChevronUp;
   isServicesExpanded: boolean = true;
 
-  // Sections & Categories
+  // Sections & Categories (covers all store product categories)
   mainSections = [
-    { id: 'books', name: 'الكتب والمؤلفات', icon: faBook, filter: ['كتب'] },
-    { id: 'print', name: 'خدمات الطباعة', icon: faFileAlt, filter: ['مستندات', 'طباعة'] },
-    { id: 'office-supplies', name: 'أدوات مكتبية', icon: faPenNib, filter: ['أدوات مكتبية'] }
+    { id: 'books', name: 'الكتب والمؤلفات', icon: faBook, route: '/books' },
+    { id: 'electronics', name: 'إلكترونيات', icon: faLaptop, route: '/category/إلكترونيات' },
+    { id: 'clothing', name: 'ملابس وأزياء', icon: faTshirt, route: '/category/ملابس' },
+    { id: 'cosmetics', name: 'التجميل والعناية', icon: faSpa, route: '/category/التجميل والعناية الشخصية' },
+    { id: 'shoes', name: 'أحذية', icon: faShoePrints, route: '/category/أحذية' },
+    { id: 'furniture', name: 'أثاث وديكور المنزل', icon: faCouch, route: '/category/أثاث وديكور المنزل' },
+    { id: 'games', name: 'هدايا وألعاب', icon: faGamepad, route: '/category/هدية وألعاب' },
+    { id: 'fabrics', name: 'أقمشة ومفروشات', icon: faLayerGroup, route: '/category/أقمشة' },
+    { id: 'office-supplies', name: 'أدوات مكتبية', icon: faPenNib, route: '/category/أدوات مكتبية' },
+    { id: 'print', name: 'خدمات الطباعة', icon: faFileAlt, route: '/print' }
   ];
 
   bookGenres: any[] = [
     { id: 'all', name: 'الكل' },
-    { id: 'bestsellers', name: '🔥 الأكثر مبيعاً' },
-    { id: 'new-arrivals', name: '✨ وصل حديثاً' }
+    { id: 'bestsellers', name: 'الأكثر مبيعاً' },
+    { id: 'new-arrivals', name: 'وصل حديثاً' }
   ];
 
   // Promo Carousel
@@ -121,9 +129,9 @@ export class HomePageComponent implements OnInit, OnDestroy {
     // Set SEO meta tags for the homepage
     this.seoService.updateMetaTags({
       title: 'الصفحة الرئيسية',
-      description: 'knoozbook - مكتبة عربية إلكترونية تقدم مجموعة متنوعة من الكتب والمنتجات. اكتشف أفضل الكتب بأسعار مميزة وخدمة توصيل لجميع المحافظات.',
-      keywords: 'knoozbook, كتب عربية, كتب أونلاين, شراء كتب, مكتبة إلكترونية, توصيل كتب',
-      url: 'https://knoozbook.com/Home'
+      description: 'كرماوي (karamawy) - منصة تسوق شاملة للكتب، الإلكترونيات، الملابس، الأدوات المكتبية، الأثاث، التجميل والألعاب من أفضل التجار ودور النشر مع توصيل لجميع المحافظات.',
+      keywords: 'karamawy, كرماوي, متجر إلكتروني, تسوق أونلاين, كتب عربية, إلكترونيات, ملابس, أدوات مكتبية, توصيل سريع',
+      url: 'https://karamawy.com/Home'
     });
 
     if (isPlatformBrowser(this.platformId)) {
@@ -212,7 +220,7 @@ export class HomePageComponent implements OnInit, OnDestroy {
     this.dataService.getAdminCategories().subscribe({
       next: (res: any) => {
         if (res && res.success) {
-          const activeCategories = res.categories.filter((c: any) => c.isActive !== false && c.type === 'book');
+          const activeCategories = res.categories.filter((c: any) => c.isActive !== false);
           const dynamicGenres = activeCategories.map((c: any) => ({
             id: c._id || c.name.replace(/\s+/g, '-').toLowerCase(),
             name: c.name,
@@ -221,8 +229,8 @@ export class HomePageComponent implements OnInit, OnDestroy {
           
           this.bookGenres = [
             { id: 'all', name: 'الكل' },
-            { id: 'bestsellers', name: '🔥 الأكثر مبيعاً' },
-            { id: 'new-arrivals', name: '✨ وصل حديثاً' },
+            { id: 'bestsellers', name: 'الأكثر مبيعاً' },
+            { id: 'new-arrivals', name: 'وصل حديثاً' },
             ...dynamicGenres
           ];
           
@@ -267,7 +275,7 @@ export class HomePageComponent implements OnInit, OnDestroy {
     const pid = book.products_id || book._id;
     if (!imageId) imageId = String(pid);
     if (imageId.startsWith('http')) return imageId;
-    if (imageId.startsWith('/uploads/')) return `https://knoozbook.com${imageId}`;
+    if (imageId.startsWith('/uploads/')) return `https://karamawy.com${imageId}`;
     const merchant = book.merchantId;
     const isAdmin = merchant?.role === 'admin' || (!merchant && !book.merchantName);
     if (isAdmin) {
@@ -393,12 +401,37 @@ export class HomePageComponent implements OnInit, OnDestroy {
     return bookName.trim().replace(/\s+/g, '-');
   }
 
+  getProductRoute(product: any): string[] {
+    const slug = this.getBookSlug(product.product_name || '');
+    const cat = (product.product_category || '').trim();
+    const routeMap: { [key: string]: string } = {
+      'أدوات مكتبية': 'office-supplies',
+      'إلكترونيات': 'electronics',
+      'ملابس': 'clothing',
+      'التجميل والعناية الشخصية': 'cosmetics',
+      'تجميل': 'cosmetics',
+      'أحذية': 'shoes',
+      'احذية': 'shoes',
+      'أثاث وديكور المنزل': 'furniture',
+      'اثاث': 'furniture',
+      'هدية وألعاب': 'games',
+      'العاب': 'games',
+      'أقمشة': 'fabrics',
+      'أخرى': 'others',
+      'غير مصنف': 'others'
+    };
+    const segment = routeMap[cat] || 'book';
+    return ['/' + segment, product.products_id, slug];
+  }
+
+  trackProductClick(product: any): void {
+    this.analyticsTrackingService.trackClick(product.products_id, 'home_page');
+  }
+
   navigateToProduct(product: any) {
-    const slug = this.getBookSlug(product.product_name);
     // Track click event
     this.analyticsTrackingService.trackClick(product.products_id, 'home_page');
-    // Use /book for all products to ensure they open in BookDetailsComponent
-    this.router.navigate(['/book', product.products_id, slug]);
+    this.router.navigate(this.getProductRoute(product));
   }
 
   getBookImageUrl(book: any): string {
@@ -714,19 +747,19 @@ export class HomePageComponent implements OnInit, OnDestroy {
     if (merchant.logo) {
       let logo = merchant.logo;
       if (logo.startsWith('http://') || logo.startsWith('https://') || logo.startsWith('data:')) {
-        return logo.replace(/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?/, 'https://knoozbook.com');
+        return logo.replace(/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?/, 'https://karamawy.com');
       }
       if (logo.startsWith('/uploads/') || logo.startsWith('uploads/')) {
         const clean = logo.startsWith('/') ? logo : `/${logo}`;
-        return `https://knoozbook.com${clean}`;
+        return `https://karamawy.com${clean}`;
       }
       const cleanLogo = logo.startsWith('/') ? logo.substring(1) : logo;
-      return `https://knoozbook.com/uploads/books/${cleanLogo}`;
+      return `https://karamawy.com/uploads/books/${cleanLogo}`;
     }
 
     // Case 2: Auto-extracted publisher or mock - use backend endpoint to get correct image
     const sanitizedName = (merchant.name || merchant.merchantName || '').trim().replace(/\s+/g, '_');
-    return `https://knoozbook.com/api/books/publisher-logo/${encodeURIComponent(sanitizedName)}`;
+    return `https://karamawy.com/api/books/publisher-logo/${encodeURIComponent(sanitizedName)}`;
   }
 
 

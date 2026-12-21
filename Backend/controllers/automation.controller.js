@@ -191,7 +191,7 @@ exports.getRandomProduct = async (req, res) => {
                 image: product.image_path || product.product_image || (product.images && product.images[0]) || '',
                 category: product.product_category,
                 merchant: product.merchant || 'unknown',
-                link: `https://knoozbook.com/product/${product.products_id}`
+                link: `https://karamawy.com/product/${product.products_id}`
             }
         });
     } catch (error) {
@@ -231,7 +231,7 @@ exports.getProductById = async (req, res) => {
                 image: product.image_path || product.product_image || (product.images && product.images[0]) || '',
                 category: product.product_category,
                 author: product.author,
-                link: `https://knoozbook.com/product/${product.products_id}`
+                link: `https://karamawy.com/product/${product.products_id}`
             }
         });
     } catch (error) {
@@ -271,7 +271,7 @@ exports.productCreated = async (req, res) => {
                     price: product.product_price,
                     image: product.image_path || product.product_image || (product.images && product.images[0]) || '',
                     category: product.product_category,
-                    link: `https://knoozbook.com/product/${product.products_id}`
+                    link: `https://karamawy.com/product/${product.products_id}`
                 }
             };
             
@@ -318,7 +318,7 @@ exports.aiGenerateContent = async (req, res) => {
         
         const tone = categoryTones[product.category] || 'friendly';
 
-        const prompt = `أنت مدير التسويق الرسمي لموقع كنوز للكتب (KnoozBook). مهمتك إنشاء محتوى تسويقي احترافي للكتب.
+        const prompt = `أنت مدير التسويق الرسمي لموقع كرماوي للكتب (Karamawy). مهمتك إنشاء محتوى تسويقي احترافي للكتب.
 
 معلومات الكتاب:
 - الاسم: ${product.name}
@@ -328,7 +328,7 @@ exports.aiGenerateContent = async (req, res) => {
 - نبرة المحتوى: ${tone}
 
 القواعد الصارمة:
-1. اكتب كأنك موظف تسويق في KnoozBook، لا مثل ChatGPT
+1. اكتب كأنك موظف تسويق في Karamawy، لا مثل ChatGPT
 2. استخدم شخصية ثابتة للبراند: ودودة، محترفة، محفزة
 3. لا تستخدم Emoji بكثرة (حد أقصى 2-3)
 4. لا تكرر نفس أسلوب الكتابة في كل منشور
@@ -355,7 +355,7 @@ exports.aiGenerateContent = async (req, res) => {
             messages: [
                 {
                     role: 'system',
-                    content: 'أنت مساعد تسويق محترف لموقع كنوز للكتب. اكتب محتوى احترافي ومحفز للشراء.'
+                    content: 'أنت مساعد تسويق محترف لموقع كرماوي للكتب. اكتب محتوى احترافي ومحفز للشراء.'
                 },
                 {
                     role: 'user',
@@ -714,18 +714,18 @@ exports.commentWebhook = async (req, res) => {
                 const groqProvider = new GroqProvider(groqConfig);
                 
                 const prompt = `
-أنت مساعد مبيعات ودود لمكتبة "كنوز بوك" (متجر كتب وروايات عربي، الموقع knoozbook.com).
+أنت مساعد مبيعات ودود لمكتبة "كرماوي" (متجر كتب وروايات عربي، الموقع karamawy.com).
 تعليق العميل: "${comment}"
 المنصة: ${platform}
 
-اكتب ردًا موجزًا ومهذبًا باللغة العربية فقط (بدون أي كلمات إنجليزية إلا اسم الموقع knoozbook.com إذا لزم).
+اكتب ردًا موجزًا ومهذبًا باللغة العربية فقط (بدون أي كلمات إنجليزية إلا اسم الموقع karamawy.com إذا لزم).
 لو السؤال عن السعر أو التوفر وجّه العميل بأدب لرسالتنا الخاصة أو لموقعنا للاطلاع على التفاصيل.
 لا تتجاوز 3 جمل قصيرة.
 `;
 
                 const result = await groqProvider.generateText({
                     messages: [
-                        { role: 'system', content: 'أنت مساعد مبيعات ودود لمكتبة "كنوز بوك" (متجر كتب وروايات عربي، الموقع knoozbook.com).' },
+                        { role: 'system', content: 'أنت مساعد مبيعات ودود لمكتبة "كرماوي" (متجر كتب وروايات عربي، الموقع karamawy.com).' },
                         { role: 'user', content: prompt }
                     ],
                     model: groqConfig.defaultModel,
@@ -889,18 +889,18 @@ exports.pollFacebookComments = async (req, res) => {
                         const groqProvider = new GroqProvider(groqConfig);
                         
                         const prompt = `
-أنت مساعد مبيعات ودود لمكتبة "كنوز بوك" (متجر كتب وروايات عربي، الموقع knoozbook.com).
+أنت مساعد مبيعات ودود لمكتبة "كرماوي" (متجر كتب وروايات عربي، الموقع karamawy.com).
 تعليق العميل: "${commentText}"
 المنصة: facebook
 
-اكتب ردًا موجزًا ومهذبًا باللغة العربية فقط (بدون أي كلمات إنجليزية إلا اسم الموقع knoozbook.com إذا لزم).
+اكتب ردًا موجزًا ومهذبًا باللغة العربية فقط (بدون أي كلمات إنجليزية إلا اسم الموقع karamawy.com إذا لزم).
 لو السؤال عن السعر أو التوفر وجّه العميل بأدب لرسالتنا الخاصة أو لموقعنا للاطلاع على التفاصيل.
 لا تتجاوز 3 جمل قصيرة.
 `;
 
                         const result = await groqProvider.generateText({
                             messages: [
-                                { role: 'system', content: 'أنت مساعد مبيعات ودود لمكتبة "كنوز بوك" (متجر كتب وروايات عربي، الموقع knoozbook.com).' },
+                                { role: 'system', content: 'أنت مساعد مبيعات ودود لمكتبة "كرماوي" (متجر كتب وروايات عربي، الموقع karamawy.com).' },
                                 { role: 'user', content: prompt }
                             ],
                             model: groqConfig.defaultModel,
@@ -1056,18 +1056,18 @@ exports.pollFacebookMessages = async (req, res) => {
                         const groqProvider = new GroqProvider(groqConfig);
                         
                         const prompt = `
-أنت مساعد مبيعات ودود لمكتبة "كنوز بوك" (متجر كتب وروايات عربي، الموقع knoozbook.com).
+أنت مساعد مبيعات ودود لمكتبة "كرماوي" (متجر كتب وروايات عربي، الموقع karamawy.com).
 رسالة العميل: "${messageText}"
 المنصة: facebook messenger
 
-اكتب ردًا موجزًا ومهذبًا باللغة العربية فقط (بدون أي كلمات إنجليزية إلا اسم الموقع knoozbook.com إذا لزم).
+اكتب ردًا موجزًا ومهذبًا باللغة العربية فقط (بدون أي كلمات إنجليزية إلا اسم الموقع karamawy.com إذا لزم).
 لو السؤال عن السعر أو التوفر وجّه العميل بأدب لموقعنا للاطلاع على التفاصيل.
 لا تتجاوز 3 جمل قصيرة.
 `;
 
                         const result = await groqProvider.generateText({
                             messages: [
-                                { role: 'system', content: 'أنت مساعد مبيعات ودود لمكتبة "كنوز بوك" (متجر كتب وروايات عربي، الموقع knoozbook.com).' },
+                                { role: 'system', content: 'أنت مساعد مبيعات ودود لمكتبة "كرماوي" (متجر كتب وروايات عربي، الموقع karamawy.com).' },
                                 { role: 'user', content: prompt }
                             ],
                             model: groqConfig.defaultModel,
@@ -1156,19 +1156,19 @@ exports.generateReply = async (req, res) => {
 السعر: ${product.product_price} جنيه
 الحالة: ${product.status === 'approved' ? 'متوفر' : 'غير متوفر حاليًا'}
 وصف مختصر: ${(product.product_description || '').substring(0, 200)}
-رابط الشراء: https://knoozbook.com/book/${productId}
+رابط الشراء: https://karamawy.com/book/${productId}
 `;
         }
 
         const prompt = `
-أنت مساعد مبيعات ودود لمكتبة "كنوز بوك" (متجر كتب وروايات عربي، الموقع knoozbook.com).
+أنت مساعد مبيعات ودود لمكتبة "كرماوي" (متجر كتب وروايات عربي، الموقع karamawy.com).
 تعليق العميل: "${comment}"
 المنصة: ${platform}
 
 بيانات الكتاب (استخدمها إن وجدت ولا تخترق أي أرقام أو معلومات غير موجودة هنا):
 ${productContext}
 
-اكتب ردًا موجزًا ومهذبًا باللغة العربية فقط (بدون أي كلمات إنجليزية إلا اسم الموقع knoozbook.com إذا لزم).
+اكتب ردًا موجزًا ومهذبًا باللغة العربية فقط (بدون أي كلمات إنجليزية إلا اسم الموقع karamawy.com إذا لزم).
 لو السؤال عن السعر أو التوفر واستخدم البيانات أعلاه، ولو الكتاب غير معروف وجّه العميل بأدب لرسالتنا الخاصة أو لموقعنا للاطلاع على التفاصيل.
 لا تتجاوز 3 جمل قصيرة.
 `;
@@ -1181,7 +1181,7 @@ ${productContext}
         
         const result = await groqProvider.generateText({
             messages: [
-                { role: 'system', content: 'أنت مساعد مبيعات ودود لمكتبة "كنوز بوك" (متجر كتب وروايات عربي، الموقع knoozbook.com).' },
+                { role: 'system', content: 'أنت مساعد مبيعات ودود لمكتبة "كرماوي" (متجر كتب وروايات عربي، الموقع karamawy.com).' },
                 { role: 'user', content: prompt }
             ],
             model: groqConfig.defaultModel,
@@ -1370,7 +1370,7 @@ exports.recommendBooks = async (req, res) => {
             description: p.product_description.substring(0, 200),
             price: p.product_price,
             image: p.image_path || p.product_image || (p.images && p.images[0]) || '',
-            link: `https://knoozbook.com/book/${p.products_id}`
+            link: `https://karamawy.com/book/${p.products_id}`
         }));
 
         res.json({
@@ -1405,7 +1405,7 @@ exports.getProduct = async (req, res) => {
                 price: product.product_price,
                 category: product.product_category || 'general',
                 image: product.image_path || product.product_image || (product.images && product.images[0]) || '',
-                link: `https://knoozbook.com/book/${product.products_id}`
+                link: `https://karamawy.com/book/${product.products_id}`
             }
         });
     } catch (error) {
@@ -1544,7 +1544,7 @@ exports.triggerPromotion = async (req, res) => {
             price: product.product_price,
             image: product.image_path || product.product_image || (product.images && product.images[0]) || '',
             description: product.product_description,
-            link: `https://knoozbook.com/book/${product.products_id}`,
+            link: `https://karamawy.com/book/${product.products_id}`,
             metrics
         };
 
@@ -1590,15 +1590,15 @@ exports.generatePostImage = async (req, res) => {
         if (product.image_path && product.image_path.startsWith('http')) {
             imageUrl = product.image_path;
         } else if (product.image_path && product.image_path.startsWith('/uploads')) {
-            imageUrl = `https://knoozbook.com${product.image_path}`;
+            imageUrl = `https://karamawy.com${product.image_path}`;
         } else if (product.product_image && product.product_image.startsWith('http')) {
             imageUrl = product.product_image;
         } else if (product.product_image && product.product_image.startsWith('/uploads')) {
-            imageUrl = `https://knoozbook.com${product.product_image}`;
+            imageUrl = `https://karamawy.com${product.product_image}`;
         } else if (product.images && product.images.length > 0 && product.images[0].startsWith('http')) {
             imageUrl = product.images[0];
         } else if (product.images && product.images.length > 0 && product.images[0].startsWith('/uploads')) {
-            imageUrl = `https://knoozbook.com${product.images[0]}`;
+            imageUrl = `https://karamawy.com${product.images[0]}`;
         } else {
             return res.status(400).json({ success: false, message: 'No valid image found' });
         }
@@ -1721,7 +1721,7 @@ exports.generatePostImage = async (req, res) => {
 
                 <text x="40" y="${CANVAS_SIZE - 55}"
                       font-family="Noto Sans Arabic, Arial, sans-serif" font-size="30"
-                      fill="white" text-anchor="start" direction="ltr">knoozbook.com</text>
+                      fill="white" text-anchor="start" direction="ltr">karamawy.com</text>
 
                 <rect x="${CANVAS_SIZE / 2 - 100}" y="${CANVAS_SIZE - 95}" width="200" height="56" rx="28"
                       fill="white" />
@@ -1753,7 +1753,7 @@ exports.generatePostImage = async (req, res) => {
             .toFile(outputPath);
         console.log('Image saved successfully');
 
-        imageUrl = `https://knoozbook.com/uploads/generated/${filename}`;
+        imageUrl = `https://karamawy.com/uploads/generated/${filename}`;
 
         res.json({
             success: true,

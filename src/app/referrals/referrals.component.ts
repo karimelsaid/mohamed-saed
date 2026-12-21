@@ -118,8 +118,8 @@ export class ReferralsComponent implements OnInit {
   shareCode() {
     if (this.referralCode && navigator.share) {
       navigator.share({
-        title: 'كود دعوة كنوز بوك',
-        text: `استخدم كود الدعوة الخاص بي: ${this.referralCode} عند التسجيل في كنوز بوك!`,
+        title: 'كود دعوة كرماوي',
+        text: `استخدم كود الدعوة الخاص بي: ${this.referralCode} عند التسجيل في كرماوي!`,
       }).catch(err => console.log('Error sharing:', err));
     } else if (this.referralCode) {
       this.copyCode();

@@ -56,7 +56,7 @@ export class PremiumAchievementsComponent implements OnInit, OnDestroy {
   // Founder data
   founder = {
     name: 'كريم محمد السعيد',
-    description: 'مؤسس ومطور knoozbook أسعي جاهدا لتلبية احتياجات القارئ وطالب العلم من الكتب عسي ان يجازيني الله خيرا',
+    description: 'مؤسس ومطور karamawy أسعي جاهدا لتلبية احتياجات القارئ وطالب العلم من الكتب عسي ان يجازيني الله خيرا',
     image: '/karim_mohamed.png'
   };
 

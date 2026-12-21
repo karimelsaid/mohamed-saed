@@ -84,7 +84,7 @@ import { WatinAdminService } from '../../data-access/watin-admin.service';
               
               <div class="mb-3">
                 <label class="form-label">المفتاح (Key) <span class="text-danger">*</span></label>
-                <input type="text" class="form-control" formControlName="key" placeholder="مثال: knoozbook" dir="ltr" [readonly]="!!editingId">
+                <input type="text" class="form-control" formControlName="key" placeholder="مثال: karamawy" dir="ltr" [readonly]="!!editingId">
                 <small class="text-muted" *ngIf="!!editingId">لا يمكن تعديل المفتاح بعد الإنشاء.</small>
               </div>
 

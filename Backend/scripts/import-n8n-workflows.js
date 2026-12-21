@@ -3,7 +3,7 @@ const path = require('path');
 const axios = require('axios');
 
 // Configuration - Update these values
-const N8N_API_URL = process.env.N8N_API_URL || 'https://n8n.knoozbook.com';
+const N8N_API_URL = process.env.N8N_API_URL || 'https://n8n.karamawy.com';
 const N8N_API_KEY = process.env.N8N_API_KEY || ''; // Add your n8n API key here
 
 const workflowsDir = path.join(__dirname, '../n8n-workflows');

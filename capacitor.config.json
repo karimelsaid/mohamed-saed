@@ -1,6 +1,6 @@
 {
   "appId": "com.kenouz.bookstore2",
-  "appName": "knoozbook",
+  "appName": "karamawy",
   "webDir": "dist/mobile/browser",
   "bundledWebRuntime": false,
   "server": {

@@ -287,7 +287,7 @@ export class DownloadsComponent implements OnInit {
     if (!book.coverUrl) return 'assets/images/defaults/book_cover_placeholder.png';
     if (book.coverUrl.startsWith('data:')) return book.coverUrl;
     if (book.coverUrl.startsWith('uploads/')) {
-      const baseUrl = 'https://knoozbook.com'; // Or dynamic from env
+      const baseUrl = 'https://karamawy.com'; // Or dynamic from env
       return `${baseUrl}/${book.coverUrl}`;
     }
     return book.coverUrl;

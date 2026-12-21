@@ -59,7 +59,7 @@ app = FastAPI(
 # Allow Angular dev server
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:4200", "http://localhost:4000", "https://knoozbook.com", "http://localhost", "capacitor://localhost"],
+    allow_origins=["http://localhost:4200", "http://localhost:4000", "https://karamawy.com", "http://localhost", "capacitor://localhost"],
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],

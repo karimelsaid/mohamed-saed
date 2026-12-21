@@ -78,7 +78,7 @@ export class ChallengeDetailsModalComponent {
     const challengeId = this.challenge?._id;
     const title = this.challenge?.title || 'تحدي قراءة';
     const bookTitle = this.challenge?.bookTitle || '';
-    const shareUrl = `https://knoozbook.com/library?challenge=${challengeId}`;
+    const shareUrl = `https://karamawy.com/library?challenge=${challengeId}`;
     const shareText = `🏆 انضم لتحدي القراءة "${title}"${bookTitle ? ' - كتاب: ' + bookTitle : ''}\n\nانضم الآن وتنافس معنا!`;
 
     try {

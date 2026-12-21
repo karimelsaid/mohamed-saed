@@ -139,8 +139,8 @@ app.use((req, res, next) => {
 });
 
 const allowedOrigins = [
-  'https://knoozbook.com',
-  'https://www.knoozbook.com',
+  'https://karamawy.com',
+  'https://www.karamawy.com',
   'https://localhost',
   'http://localhost',
   'http://localhost:3000',
@@ -155,7 +155,7 @@ app.use(cors({
   origin: function (origin, callback) {
     if (origin) console.log(`📡 [CORS_CHECK] Origin: ${origin}`);
     if (!origin) return callback(null, true);
-    if (allowedOrigins.indexOf(origin) !== -1 || origin.startsWith('http://localhost') || origin.startsWith('https://knoozbook.com')) {
+    if (allowedOrigins.indexOf(origin) !== -1 || origin.startsWith('http://localhost') || origin.startsWith('https://karamawy.com')) {
       callback(null, true);
     } else {
       console.warn(`⚠️ [CORS_REJECTED] Origin: ${origin}`);

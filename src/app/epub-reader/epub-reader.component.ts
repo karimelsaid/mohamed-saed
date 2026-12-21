@@ -1,5 +1,6 @@
 import { Component, OnInit, OnDestroy, ViewChild, ElementRef, AfterViewInit, ChangeDetectorRef, HostListener, Inject, PLATFORM_ID } from '@angular/core';
 import { DomSanitizer, SafeHtml } from '@angular/platform-browser';
+import DOMPurify from 'dompurify';
 import { CommonModule, isPlatformBrowser } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterModule } from '@angular/router';
@@ -1923,7 +1924,7 @@ export class EpubReaderComponent implements OnInit, OnDestroy, AfterViewInit {
         if (!this.isBrowser) return;
         
         try {
-            const musicUrl = 'https://knoozbook.com/static/موسيقى للتركيز.mp3';
+            const musicUrl = 'https://karamawy.com/static/موسيقى للتركيز.mp3';
             let audioSrc = musicUrl;
             
             if (Capacitor.isNativePlatform()) {
@@ -1977,7 +1978,7 @@ export class EpubReaderComponent implements OnInit, OnDestroy, AfterViewInit {
             
             console.log('📥 Downloading music...');
             
-            const musicUrl = 'https://knoozbook.com/static/موسيقى للتركيز.mp3';
+            const musicUrl = 'https://karamawy.com/static/موسيقى للتركيز.mp3';
             
             try {
                 await Filesystem.mkdir({
@@ -3072,7 +3073,7 @@ export class EpubReaderComponent implements OnInit, OnDestroy, AfterViewInit {
             .filter(h => h.start < originalText.length) // Only show highlights in visible chunk
             .sort((a, b) => a.start - b.start);
 
-        if (allHighlights.length === 0) return this.sanitizer.bypassSecurityTrustHtml(originalText);
+        if (allHighlights.length === 0) return this.sanitizer.bypassSecurityTrustHtml(this.sanitizeBookHtml(originalText));
         
         let result = '';
         let currentIndex = 0;
@@ -3091,7 +3092,12 @@ export class EpubReaderComponent implements OnInit, OnDestroy, AfterViewInit {
             result += originalText.substring(currentIndex);
         }
         
-        return this.sanitizer.bypassSecurityTrustHtml(result);
+        return this.sanitizer.bypassSecurityTrustHtml(this.sanitizeBookHtml(result));
+    }
+
+    private sanitizeBookHtml(html: string): string {
+        if (!this.isBrowser) return '';
+        return DOMPurify.sanitize(html ?? '', { ADD_ATTR: ['style'] });
     }
 
     handleBokClick(event: MouseEvent) {

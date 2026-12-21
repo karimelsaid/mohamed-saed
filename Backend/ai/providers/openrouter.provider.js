@@ -80,8 +80,8 @@ class OpenRouterProvider extends AIProvider {
           headers: {
             'Authorization': `Bearer ${this.apiKey}`,
             'Content-Type': 'application/json',
-            'HTTP-Referer': 'https://knoozbook.com',
-            'X-Title': 'KnoozBook'
+            'HTTP-Referer': 'https://karamawy.com',
+            'X-Title': 'Karamawy'
           },
           timeout: this.timeout
         }
@@ -187,8 +187,8 @@ class OpenRouterProvider extends AIProvider {
           headers: {
             'Authorization': `Bearer ${this.apiKey}`,
             'Content-Type': 'application/json',
-            'HTTP-Referer': 'https://knoozbook.com',
-            'X-Title': 'KnoozBook'
+            'HTTP-Referer': 'https://karamawy.com',
+            'X-Title': 'Karamawy'
           },
           timeout: this.timeout
         }

@@ -259,6 +259,10 @@ async function addProduct(req, res) {
     const barcode = generateRandomBarcode();
     let { product_name, product_quantity, product_category, product_description, product_price, price_cost, copyType, condition, weight, length, width, height } = req.body;
 
+    // Normalize Arabic-Indic digits and parse quantity safely
+    const qtyNormalized = String(product_quantity ?? '').replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d));
+    const parsedQuantity = parseInt(qtyNormalized, 10);
+
     // Trim and map merchant category to standard category
     product_category = (product_category || '').trim();
     const CategoryModel = require('../models/Category.model');
@@ -279,9 +283,10 @@ async function addProduct(req, res) {
       });
     }
 
-    if (!product_name || !product_quantity || !product_category || !product_description || product_description.trim() === '' || weight === undefined || weight === null || weight === '') {
-      return res.status(400).json({ success: false, message: 'Missing required fields or product description is empty (including weight)' });
+    if (!product_name || !Number.isFinite(parsedQuantity) || parsedQuantity < 0 || !product_category || !product_description || product_description.trim() === '' || weight === undefined || weight === null || weight === '') {
+      return res.status(400).json({ success: false, message: 'Missing required fields, invalid quantity, or empty product description (including weight)' });
     }
+    product_quantity = parsedQuantity;
 
     const files = req.files || (req.file ? [req.file] : []);
     if (files.length === 0) {

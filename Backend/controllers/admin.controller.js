@@ -1027,15 +1027,43 @@ async function listProducts(req, res) {
       return true;
     });
 
-    // Exclude non-book categories (أثاث وديكور المنزل، إلكترونيات، هدية وألعاب، التجميل والعناية الشخصية، ملابس)
-    const excludedCategories = [
-      'أثاث وديكور المنزل',
-      'إلكترونيات',
-      'هدية وألعاب',
-      'التجميل والعناية الشخصية',
-      'ملابس'
-    ];
-    products = products.filter(p => !excludedCategories.includes((p.product_category || '').trim()));
+    // Merge approved products from MongoDB (merchant products may not be in output.json)
+    try {
+      const dbProducts = await Product.find({ status: 'approved' })
+        .select('product_name product_price price_cost product_quantity product_category product_description products_id barcode images product_image merchantId merchantName publisher weight length width height copyType condition createdAt lastStockUpdate')
+        .lean();
+
+      if (dbProducts.length > 0) {
+        const existingKeys = new Set(products.map(p => String(p.products_id || p.barcode || p._id)));
+
+        // Resolve merchant display names for products missing merchantName
+        const merchantIds = [...new Set(dbProducts.map(p => p.merchantId && p.merchantId.toString()).filter(Boolean))];
+        const merchants = merchantIds.length
+          ? await User.find({ _id: { $in: merchantIds } }).select('username name merchantName').lean()
+          : [];
+        const merchantNameMap = new Map(merchants.map(m => [m._id.toString(), m.merchantName || m.name || m.username]));
+
+        dbProducts.forEach(p => {
+          const pid = String(p.products_id || p.barcode || p._id);
+          if (!pid || existingKeys.has(pid)) return;
+          existingKeys.add(pid);
+          const imgFile = (p.images && p.images[0]) || `${pid}.webp`;
+          const mid = p.merchantId ? p.merchantId.toString() : null;
+          const isAdminProduct = mid === '69d11b07df78621a8d7b1559';
+          products.push({
+            ...p,
+            products_id: pid,
+            barcode: p.barcode || pid,
+            product_image: imgFile,
+            merchantId: isAdminProduct ? '69d11b07df78621a8d7b1559' : p.merchantId,
+            merchantName: isAdminProduct ? p.merchantName : (p.merchantName || (mid ? merchantNameMap.get(mid) : undefined)),
+            isDbProduct: true
+          });
+        });
+      }
+    } catch (mergeErr) {
+      console.error('Error merging MongoDB products into admin list:', mergeErr);
+    }
 
     // Extract unique publishers and merchants before applying filters/pagination
     const availablePublishers = [...new Set(products.map(p => p.publisher).filter(p => typeof p === 'string' && p.trim() !== ''))];

@@ -2307,8 +2307,8 @@ export class AdminDashboardComponent implements OnInit, OnDestroy {
                 p.product_category = this.categoryMap[p.product_category];
               }
             }
-            if (!p.product_category || !this.categories.includes(p.product_category)) {
-              p.product_category = this.categories[0];
+            if (!p.product_category) {
+              p.product_category = 'غير مصنف';
             }
             p.fileOrder = index + (this.productsPage - 1) * this.productsPageSize;
             p.editMode = false;

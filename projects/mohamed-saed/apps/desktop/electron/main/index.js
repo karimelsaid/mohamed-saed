@@ -741,11 +741,14 @@ function registerCoreHandlers() {
   });
 
   ipcRouter.register('print:document', async (payload) => {
+    const cs = printingService.getCopySettings();
     return printingService.printDocument({
       html: payload?.html,
       printerName: payload?.printerName || null,
       silent: payload?.silent !== false,
-      pageSize: payload?.pageSize || 'A4'
+      pageSize: payload?.pageSize || 'A4',
+      copies: payload?.copies || cs.copies,
+      copyDelayMs: payload?.copyDelayMs || cs.delayMs
     });
   });
 

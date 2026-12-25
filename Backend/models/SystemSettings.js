@@ -94,6 +94,23 @@ const systemSettingsSchema = mongoose.Schema({
         mode: { type: String, enum: ['slider', 'scrolling'], default: 'scrolling' },
         columnCount: { type: Number, default: 4 },
         scrollingSpeed: { type: String, default: 'fast' } // 'slow', 'medium', 'fast'
+    },
+    homeContent: {
+        enabled: { type: Boolean, default: true },
+        founderName: { type: String, default: 'كريم محمد السعيد' },
+        founderBio: { type: String, default: '' },
+        founderImage: { type: String, default: '' },
+        headlinePre: { type: String, default: 'تـم تنفيـذ أكثر من' },
+        subHeadline: { type: String, default: 'طلبًا بنجاح' },
+        tagline: { type: String, default: 'نفخر بثقـة آلاف العملاء في' },
+        useLiveStats: { type: Boolean, default: true },
+        statsOverride: {
+            orders: { type: Number, default: 0 },
+            products: { type: Number, default: 0 },
+            customers: { type: Number, default: 0 },
+            rating: { type: Number, default: 0 },
+            since: { type: Number, default: 0 }
+        }
     }
 }, { timestamps: true });
 

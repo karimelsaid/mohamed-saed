@@ -66,7 +66,7 @@ class FinanceEngineService {
     if (bookingId) {
       try {
         const b = this.dbConn.get(`
-          SELECT b.id, b.booking_number, b.customer_id,
+          SELECT b.id, b.booking_number, b.customer_id, b.customer_alias,
                  b.pickup_date, b.return_due_date, b.status, b.notes,
                  c.name as cust_name, c.phone as cust_phone
           FROM bookings b
@@ -76,7 +76,7 @@ class FinanceEngineService {
 
         if (b) {
           refNumber = b.booking_number ? `#${b.booking_number}` : `#${b.id}`;
-          customerName = b.cust_name || 'عميل حجز';
+          customerName = b.customer_alias || b.cust_name || 'عميل حجز';
           customerPhone = b.cust_phone || '';
           pickupDate = b.pickup_date || '';
           returnDate = b.return_due_date || '';
@@ -119,9 +119,9 @@ class FinanceEngineService {
     else if (saleId) {
       try {
         const s = this.dbConn.get(`
-          SELECT s.id, s.sale_number, s.customer_id, s.booking_id, s.payment_method,
+          SELECT s.id, s.sale_number, s.customer_id, s.booking_id, s.payment_method, s.customer_name as sale_cust_name,
                  c.name as cust_name, c.phone as cust_phone,
-                 b.booking_number, b.pickup_date, b.return_due_date,
+                 b.booking_number, b.pickup_date, b.return_due_date, b.customer_alias as b_alias,
                  bc.name as b_cust_name, bc.phone as b_cust_phone
           FROM sales s
           LEFT JOIN customers c ON c.id = s.customer_id
@@ -132,8 +132,9 @@ class FinanceEngineService {
 
         if (s) {
           // العميل قد يكون فارغاً في فاتورة البيع المدمجة مع حجز — نرجع لعميل الحجز
+          // أولوية الاسم: لقطة المعاملة (sales.customer_name) ثم alias الحجز ثم الاسم الرسمي
           refNumber = s.sale_number ? `#${s.sale_number}` : `#${s.id}`;
-          customerName = s.cust_name || s.b_cust_name || 'عميل نقدي';
+          customerName = s.sale_cust_name || s.b_alias || s.cust_name || s.b_cust_name || 'عميل نقدي';
           customerPhone = s.cust_phone || s.b_cust_phone || '';
           if (s.booking_number) {
             refNumber += ` (حجز #${s.booking_number})`;

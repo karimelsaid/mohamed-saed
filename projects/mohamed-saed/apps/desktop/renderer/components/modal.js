@@ -87,9 +87,9 @@ class ModalManager {
     }, AUTO_CLOSE_DELAY);
   }
 
-  open({ title, contentHtml, footerHtml = '', width = '550px', height = null, maxHeight = null, onClose = null }) {
+  open({ title, contentHtml, footerHtml = '', width = '550px', height = null, maxHeight = null, onClose = null, onBeforeClose = null }) {
     const overlay = this.ensureContainer();
-    this.activeModal = { title, onClose };
+    this.activeModal = { title, onClose, onBeforeClose };
 
     if (overlay) {
       document.getElementById('modal-title').textContent = title || '';
@@ -218,8 +218,15 @@ class ModalManager {
   }
 
   close() {
-    const onClose = this.activeModal && typeof this.activeModal.onClose === 'function'
-      ? this.activeModal.onClose
+    const token = this.activeModal;
+    // onBeforeClose: إتاحة للنوافذ إلغاء الإغلاق (مثلاً تبويبات حجز غير مكتملة)
+    if (token && typeof token.onBeforeClose === 'function') {
+      try {
+        if (token.onBeforeClose() === false) return;
+      } catch (_) { }
+    }
+    const onClose = token && typeof token.onClose === 'function'
+      ? token.onClose
       : null;
     this.activeModal = null;
 

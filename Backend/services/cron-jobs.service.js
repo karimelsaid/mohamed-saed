@@ -92,6 +92,20 @@ exports.initCronJobs = async () => {
     });
     scheduledTasks.push(liveUpdateTask);
 
+    // 5b. Daily Database Backup to Google Drive (4:00 AM server time)
+    const backupTask = cron.schedule('0 4 * * *', async () => {
+        try {
+            console.log('🗄️ [Cron] Running daily database backup...');
+            const backupService = require('./backup.service');
+            await backupService.runBackup({ uploadToGoogleDrive: true });
+            backupService.deleteOldBackups(14);
+            console.log('✅ [Cron] Daily backup completed');
+        } catch (err) {
+            console.error('❌ [Cron] Daily backup failed:', err.message);
+        }
+    });
+    scheduledTasks.push(backupTask);
+
     // 6. Bourse Offers Generation (Every 45 minutes to ensure health)
     const bourseTask = cron.schedule('*/45 * * * *', async () => {
         console.log('🔄 Checking Bourse Generation...');

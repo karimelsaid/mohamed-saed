@@ -2571,7 +2571,7 @@
   const pageContent = document.getElementById('page-content');
   const unlockedPagesSession = new Set();
   let cachedAppSettings = null;
-  let currentAppVersion = '1.0.25';
+  let currentAppVersion = '1.0.26';
 
   const PAGE_TITLES = {
     dashboard: 'لوحة التحكم',
@@ -4717,6 +4717,19 @@
         title: '🗂️ نافذة الحجوزات والعقود المتعددة (نمط متصفح كروم)',
         width: '96vw',
         height: '96vh',
+        onBeforeClose: () => {
+          // منع إغلاق النافذة وفيه تبويبات حجز غير مكتملة — مع إمكانية التأكيد على الإغلاق
+          this.saveActiveTabFromDom();
+          const dirtyTabs = (this.tabs || []).filter(t => t.isEditMode || t.customer || (t.items && t.items.length > 0));
+          if (dirtyTabs.length === 0) return true;
+          const names = dirtyTabs.slice(0, 4).map(t => `• ${t.title}`).join('\n');
+          const more = dirtyTabs.length > 4 ? `\n• ... و ${dirtyTabs.length - 4} تبويب آخر` : '';
+          const ok = confirm(`⚠️ لديك ${dirtyTabs.length} تبويب حجز غير مكتمل:\n${names}${more}\n\nبياناتهم هتفضل محفوظة في التبويبات وتقدر تكملها لما ترجع للنافذة.\n\nهل تريد الإغلاق الآن؟`);
+          return ok !== false;
+        },
+        onClose: () => {
+          this.isOpen = false;
+        },
         contentHtml: `
           <div style="display: flex; flex-direction: column; height: 100%; box-sizing: border-box; overflow: hidden;">
             
@@ -4931,7 +4944,7 @@
         `,
         footerHtml: `
           <button class="btn-secondary" id="btn-cbk-close-modal">إغلاق النافذة</button>
-          <button class="btn-accent-action" id="btn-cbk-confirm-contract" style="padding: 10px 24px; font-size: 14px; font-weight: 700;">
+          <button class="btn-accent-action" id="btn-cbk-confirm-contract" data-no-autoclose style="padding: 10px 24px; font-size: 14px; font-weight: 700;">
             ${activeTab.isEditMode ? `💾 حفظ تعديلات الحجز (#${activeTab.editingBookingNumber})` : '📄 تأكيد وحفظ العقد بالكامل 📅'}
           </button>
         `
@@ -5103,6 +5116,12 @@
         if (custSearchInput) custSearchInput.value = '';
         if (newCustFields) newCustFields.style.display = 'none';
       }
+
+      // مسح حقول "عميل جديد سريع" — منع تسرّب اسم/هاتف تبويب لآخر عند التبديل
+      const newNameEl = document.getElementById('cbk-new-name');
+      const newPhoneEl = document.getElementById('cbk-new-phone');
+      if (newNameEl) newNameEl.value = '';
+      if (newPhoneEl) newPhoneEl.value = '';
 
       // Dates
       const pDateInput = document.getElementById('cbk-pickup-date');

@@ -73,14 +73,8 @@ class BookingEngineService {
     const db = this.dbConn.getDb();
     const existing = db.prepare('SELECT id, code, name, phone FROM customers WHERE phone = ?').get(cleanPhone);
     if (existing) {
-      if (name && name.trim() && existing.name !== name.trim()) {
-        try {
-          db.prepare('UPDATE customers SET name = ? WHERE id = ?').run(name.trim(), existing.id);
-          existing.name = name.trim();
-        } catch (e) {
-          logger.warn(`Could not update existing customer name: ${e.message}`);
-        }
-      }
+      // لا نعيد كتابة اسم سجل العميل — نفس الرقم قد يُستخدم بأسماء مختلفة
+      // في معاملات منفصلة، والاسم البديل يُحفظ على مستوى الحجز/البيع (customer_alias / sales.customer_name)
       logger.info(`Customer with phone [${cleanPhone}] already exists: ${existing.name} (#${existing.id}). Returning existing record.`);
       return { id: existing.id, code: existing.code, name: existing.name, phone: cleanPhone, is_existing: true };
     }
@@ -361,7 +355,8 @@ class BookingEngineService {
     sale_payment = 0,
     payment_method = 'CASH',
     notes = '',
-    customer_alias = null
+    customer_alias = null,
+    customer_name = null
   }) {
     if (pickup_date && (!return_due_date || !String(return_due_date).trim())) {
       try {
@@ -454,6 +449,11 @@ class BookingEngineService {
       rentalPaid = Math.min(rentalFinal, rentalPaid + Math.max(0, salePayNum - salePaid));
 
       const cleanMethod = String(payment_method || 'CASH').trim().toUpperCase();
+
+      // اسم العميل المعروض في هذه المعاملة: الاسم البديل (alias) له الأولوية ثم الاسم المُدخل
+      const displayCustName = (customer_alias && String(customer_alias).trim())
+        || (customer_name && String(customer_name).trim())
+        || null;
 
       let activeSes = null;
       const ensureCashSession = () => {
@@ -553,12 +553,12 @@ class BookingEngineService {
 
         const saleRes = tDb.prepare(`
           INSERT INTO sales (
-            sale_number, customer_id, subtotal, discount, tax, total_amount, paid_amount,
+            sale_number, customer_id, customer_name, subtotal, discount, tax, total_amount, paid_amount,
             change_amount, payment_method, cash_session_id, booking_id, created_at
           )
-          VALUES (?, ?, ?, ?, 0, ?, ?, 0, ?, ?, ?, datetime('now', 'localtime'))
+          VALUES (?, ?, ?, ?, ?, 0, ?, ?, 0, ?, ?, ?, datetime('now', 'localtime'))
         `).run(
-          saleNumber, customer_id || null, saleSubtotal, saleDiscount,
+          saleNumber, customer_id || null, displayCustName, saleSubtotal, saleDiscount,
           saleFinal, salePaid, cleanMethod, ses.id, bookingId || null
         );
         saleId = saleRes.lastInsertRowid;
@@ -675,7 +675,8 @@ class BookingEngineService {
     sale_payment = 0,
     payment_method = 'CASH',
     notes = '',
-    customer_alias = undefined
+    customer_alias = undefined,
+    customer_name = null
   }) {
     if (!bookingId) throw new Error('معرف الحجز مطلوب للتعديل.');
 
@@ -850,6 +851,10 @@ class BookingEngineService {
         }
       }
 
+      // اسم العميل المعروض في المعاملة بعد التعديل: alias الفعّال ثم الاسم المُدخل
+      const effAlias = customer_alias === undefined ? existing.customer_alias : (customer_alias ? String(customer_alias).trim() : null);
+      const effCustName = (effAlias && String(effAlias).trim()) || (customer_name && String(customer_name).trim()) || null;
+
       // If sale items were passed while editing booking, save them into linked sales record if not already present
       if (saleItems.length > 0) {
         const existingLinkedSale = tDb.prepare("SELECT id FROM sales WHERE booking_id = ? LIMIT 1").get(bookingId);
@@ -858,9 +863,9 @@ class BookingEngineService {
           const datePart = toLocalDateCompact();
           const saleNumber = `SALE-${datePart}-${Date.now().toString().slice(-4)}`;
           const sRes = tDb.prepare(`
-            INSERT INTO sales (sale_number, customer_id, subtotal, discount, tax, total_amount, paid_amount, change_amount, payment_method, cash_session_id, booking_id, created_at)
-            VALUES (?, ?, ?, ?, 0, ?, ?, 0, ?, ?, ?, datetime('now', 'localtime'))
-          `).run(saleNumber, customer_id || existing.customer_id, saleSubtotal, saleDiscount, saleFinal, salePaid, cleanMethod, activeSes?.id || null, bookingId);
+            INSERT INTO sales (sale_number, customer_id, customer_name, subtotal, discount, tax, total_amount, paid_amount, change_amount, payment_method, cash_session_id, booking_id, created_at)
+            VALUES (?, ?, ?, ?, ?, 0, ?, ?, 0, ?, ?, ?, datetime('now', 'localtime'))
+          `).run(saleNumber, customer_id || existing.customer_id, effCustName, saleSubtotal, saleDiscount, saleFinal, salePaid, cleanMethod, activeSes?.id || null, bookingId);
           const saleId = sRes.lastInsertRowid;
 
           const invNumber = `INV-S-${datePart}-${Date.now().toString().slice(-4)}`;
@@ -955,6 +960,11 @@ class BookingEngineService {
         notes !== undefined ? notes : existing.notes,
         bookingId
       );
+
+      // مزامنة اسم العميل المعروض على فاتورة البيع المرتبطة بالحجز
+      if (effCustName) {
+        tDb.prepare('UPDATE sales SET customer_name = ? WHERE booking_id = ?').run(effCustName, bookingId);
+      }
 
       // 7. Record status history
       tDb.prepare(`

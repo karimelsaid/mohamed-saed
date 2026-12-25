@@ -298,6 +298,43 @@ class TasksNotificationsService {
     return this.dbConn.all(sql, [todayStr, todayStr]);
   }
 
+  /**
+   * حجوزات تأخر تجهيزها: موعد الاستلام مرّ والبدلة لم تُجهّز/تُسلّم بعد
+   */
+  getPreparationDelayed() {
+    const todayStr = toLocalDate();
+    const sql = `
+      SELECT b.id as booking_id,
+             b.booking_number,
+             b.status,
+             b.pickup_date,
+             b.return_due_date,
+             b.deposit_paid,
+             b.final_amount,
+             c.id as customer_id,
+             COALESCE(b.customer_alias, c.name) as customer_name,
+             c.phone as customer_phone,
+             (SELECT GROUP_CONCAT(COALESCE(m.name, up.name, 'بدلة') || ' (' || COALESCE(s.name, '-') || ')')
+              FROM booking_items bi
+              LEFT JOIN suit_units u ON bi.suit_unit_id = u.id
+              LEFT JOIN suit_models m ON u.suit_model_id = m.id
+              LEFT JOIN product_variants upv ON u.product_variant_id = upv.id
+              LEFT JOIN products up ON upv.product_id = up.id
+              LEFT JOIN sizes s ON u.size_id = s.id
+              WHERE bi.booking_id = b.id) as items_summary,
+             CAST(ROUND(julianday(date(?)) - julianday(date(b.pickup_date))) AS INTEGER) as days_late,
+             (SELECT COUNT(*) FROM notification_logs nl
+              WHERE (nl.customer_id = c.id OR (c.phone IS NOT NULL AND nl.phone LIKE '%' || SUBSTR(REPLACE(REPLACE(c.phone, '+', ''), ' ', ''), -9)))
+              AND nl.sent_status = 'SENT' AND date(nl.created_at) = date(?)) as sent_today_count
+      FROM bookings b
+      JOIN customers c ON b.customer_id = c.id
+      WHERE b.status IN ('PENDING', 'CONFIRMED')
+        AND date(b.pickup_date) < date(?)
+      ORDER BY b.pickup_date ASC, b.id DESC
+    `;
+    return this.dbConn.all(sql, [todayStr, todayStr, todayStr]);
+  }
+
   // =========================================================================
   // 2. IN-APP ALERTS & NOTIFICATIONS (نظام التنبيهات الذكي)
   // =========================================================================
@@ -848,6 +885,11 @@ class TasksNotificationsService {
         title: 'تذكير بموعد البروفة',
         template: customTpls.FITTING_REMINDER || `مرحباً {customer_name}، نذكرك بميعاد بروفة البدلة الخاصة بكم في محل [${storeName}] بتاريخ {date}. نسعد بتشريفكم!`
       },
+      PREPARATION_DELAY: {
+        key: 'PREPARATION_DELAY',
+        title: 'تنبيه تأخير تجهيز البدلة',
+        template: customTpls.PREPARATION_DELAY || `نعتذر عن التأخير أستاذ {customer_name} 🙏\nنود إبلاغكم بأن تجهيز البدلة الخاصة بالحجز #{booking_number} في محل [${storeName}] قد تأخر عن موعد الاستلام المحدد ({pickup_date}) بمقدار ({days_late}) يوم.\n\n📦 الأصناف قيد التجهيز:\n{items}\n\nنؤكد لكم أن فريقنا يعمل على إنجازها في أقرب وقت ممكن، وسنقوم بإشعاركم فور جهوزيتها للاستلام.\nشاكرين صبركم وتفهمكم، ونتشرف بخدمتكم!`
+      },
       INVOICE_THANKS: {
         key: 'INVOICE_THANKS',
         title: 'إيصال الفاتورة وشكر العميل',
@@ -892,6 +934,22 @@ class TasksNotificationsService {
       return { success: false, skipped: true, reason: 'الإرسال التلقائي غير مفعل في الإعدادات.' };
     }
 
+    // إعدادات التوقيت: نافذة الإرسال اليومية + أيام التذكير + تكرار المتأخرات
+    const winStart = Math.min(23, Math.max(0, parseInt(waSettings.sendWindowStart, 10) || 0));
+    const winEnd = Math.min(23, Math.max(winStart, parseInt(waSettings.sendWindowEnd, 10) || 23));
+    const currentHour = new Date().getHours();
+    if (currentHour < winStart || currentHour > winEnd) {
+      return { success: true, skipped: true, sentCount: 0, skippedCount: 0, reason: `خارج نافذة الإرسال التلقائي (${winStart}:00 - ${winEnd}:59).` };
+    }
+    const reminderDaysBefore = Math.max(0, parseInt(waSettings.reminderDaysBefore, 10) || 0);
+    const overdueRepeatHours = Math.max(0, parseInt(waSettings.overdueRepeatHours, 10) || 24);
+    const hoursSince = (ts) => {
+      if (!ts) return Infinity;
+      const t = new Date(String(ts).replace(' ', 'T'));
+      if (isNaN(t.getTime())) return Infinity;
+      return (Date.now() - t.getTime()) / 3600000;
+    };
+
     const status = await whatsappDirectService.getStatus();
     if (!status.isReady) {
       logger.warn('Auto WhatsApp alerts skipped: WhatsApp Web session is not connected.');
@@ -933,24 +991,28 @@ class TasksNotificationsService {
     for (const r of returns) {
       if (!r.customer_phone) continue;
 
-      // تخطي إذا تم الإرسال للعميل اليوم مسبقاً
-      if (r.sent_today_count > 0) {
-        skippedCount++;
-        continue;
-      }
-
       let message = null;
 
-      // 1. تنبيه المتأخرات
+      // 1. تنبيه المتأخرات — يتكرر كل overdueRepeatHours ساعة (بدل مرة يومياً فقط)
       if (r.is_overdue && waSettings.autoSendOverdue) {
+        if (hoursSince(r.last_sent_at) < overdueRepeatHours) {
+          skippedCount++;
+          continue;
+        }
         const fallback = `عاجل: مرحباً ${r.customer_name}، نود تذكيركم بأن موعد إرجاع البدلة (حجز #${r.booking_number}) لمحل [${storeName}] قد تجاوز الموعد المحدد (${r.days_overdue} يوم تأخير). يرجى التوجه للمحل لتسليمها وتجنب زيادة غرامات التأخير. شكراً لتعاونكم!`;
         message = renderAuto('OVERDUE_ALERT', fallback, r);
       }
-      // 2. تذكير بموعد الإرجاع (اليوم أو غداً)
-      else if ((r.is_today || r.days_overdue === -1) && waSettings.autoSendReturns) {
-        const whenText = r.is_today ? 'اليوم' : 'غداً';
+      // 2. تذكير بموعد الإرجاع (خلال فترة reminderDaysBefore قبل الاستحقاق)
+      else if (!r.is_overdue && r.days_overdue <= 0 && r.days_overdue >= -reminderDaysBefore && waSettings.autoSendReturns) {
+        if (r.sent_today_count > 0) {
+          skippedCount++;
+          continue;
+        }
+        const whenText = r.is_today ? 'اليوم' : (r.days_overdue === -1 ? 'غداً' : `بعد ${-r.days_overdue} أيام`);
         const fallback = `مرحباً ${r.customer_name}، نود تذكيركم بموعد إرجاع البدلة (حجز #${r.booking_number}) لمحل [${storeName}] ${whenText} بتاريخ ${r.return_due_date} لضمان استرداد كامل مبلغ التأمين (الأمانات). نسعد بخدمتكم دائماً!`;
         message = renderAuto('RETURN_REMINDER', fallback, r);
+      } else {
+        continue;
       }
 
       if (message) {
@@ -995,6 +1057,33 @@ class TasksNotificationsService {
         } catch (sendErr) {
           logger.error(`Failed to auto-send pickup alert to ${p.customer_phone}: ${sendErr.message}`);
           errors.push({ phone: p.customer_phone, name: p.customer_name, error: sendErr.message });
+        }
+      }
+    }
+
+    // 4. تنبيه تأخير تجهيز البدلة (موعد الاستلام مرّ والطلب لم يُجهّز بعد)
+    if (waSettings.autoSendPreparation !== false) {
+      const delayed = this.getPreparationDelayed();
+      for (const d of delayed) {
+        if (!d.customer_phone) continue;
+        if (d.sent_today_count > 0) {
+          skippedCount++;
+          continue;
+        }
+        const delayFallback = `نعتذر عن التأخير أستاذ ${d.customer_name} 🙏 — موعد استلام بدلتكم (حجز #${d.booking_number}) كان بتاريخ ${d.pickup_date} وتأخر التجهيز بمقدار ${d.days_late} يوم. نعمل على إنجازها في أقرب وقت وسنخبركم فور جهوزيتها.`;
+        const delayMsg = renderAuto('PREPARATION_DELAY', delayFallback, { ...d, days_overdue: d.days_late });
+        try {
+          logger.info(`Auto-sending preparation delay alert to ${d.customer_name} (${d.customer_phone})...`);
+          await whatsappDirectService.sendMessage({
+            phone: d.customer_phone,
+            message: delayMsg,
+            customerId: d.customer_id
+          });
+          sentCount++;
+          await new Promise(res => setTimeout(res, 2000));
+        } catch (sendErr) {
+          logger.error(`Failed to auto-send preparation delay alert to ${d.customer_phone}: ${sendErr.message}`);
+          errors.push({ phone: d.customer_phone, name: d.customer_name, error: sendErr.message });
         }
       }
     }

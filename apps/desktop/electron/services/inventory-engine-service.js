@@ -1079,6 +1079,7 @@ class InventoryEngineService {
     }
 
     const createdVariantStock = [];
+    const createdVariants = [];
 
     const result = TransactionHelper.runInTransaction(db, (tDb) => {
       // 1. Create product
@@ -1134,6 +1135,7 @@ class InventoryEngineService {
         const vSale = (v.sale_price !== undefined && v.sale_price !== null && Number(v.sale_price) > 0) ? Number(v.sale_price) : null;
         const vRes = vStmt.run(productId, v.size_id || null, v.color_id || null, sku, barcode, vCost, vRental, vSale);
         const variantId = vRes.lastInsertRowid;
+        createdVariants.push({ variant_id: variantId, size_id: v.size_id || null, color_id: v.color_id || null, sku, barcode, warehouse_id: targetWarehouse, initial_quantity: Number(v.initial_quantity) || 0 });
 
         const initialQty = Number(v.initial_quantity) || 0;
         bStmt.run(targetWarehouse, variantId, initialQty);
@@ -1149,7 +1151,7 @@ class InventoryEngineService {
 
       const totalCreatedQty = effectiveVariants.reduce((sum, v) => sum + (Number(v.initial_quantity) || 0), 0);
       logger.info(`Created Quantity Product: ${name} (${code}) with ${effectiveVariants.length} size variants, total: ${totalCreatedQty}`);
-      return { id: productId, code, name, total_quantity: totalCreatedQty };
+      return { id: productId, code, name, total_quantity: totalCreatedQty, variants: createdVariants };
     });
 
     // Optional: convert the initial bulk stock into individually-tracked units (like suit pieces)

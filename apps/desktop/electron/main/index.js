@@ -669,11 +669,14 @@ function registerCoreHandlers() {
     const html = printingService.generateInvoiceA4(payload?.invoiceData || payload);
     const pageSize = payload?.pageSize || printingService.getPrintPageSize('invoice');
     if (payload?.autoPrint) {
+      const cs = printingService.getCopySettings();
       return printingService.printDocument({
         html,
         printerName: payload.printerName,
         silent: payload.silent,
-        pageSize
+        pageSize,
+        copies: payload.copies || cs.copies,
+        copyDelayMs: payload.copyDelayMs || cs.delayMs
       });
     }
     return { success: true, html, pageSize };
@@ -683,11 +686,14 @@ function registerCoreHandlers() {
     const pageSize = payload?.pageSize || printingService.getPrintPageSize('receipt');
     const html = printingService.generateThermalReceipt80mm({ ...(payload?.receiptData || payload), paperSize: pageSize });
     if (payload?.autoPrint) {
+      const cs = printingService.getCopySettings();
       return printingService.printDocument({
         html,
         printerName: payload.printerName,
         silent: payload.silent,
-        pageSize
+        pageSize,
+        copies: payload.copies || cs.copies,
+        copyDelayMs: payload.copyDelayMs || cs.delayMs
       });
     }
     return { success: true, html, pageSize };
@@ -697,11 +703,14 @@ function registerCoreHandlers() {
     const html = printingService.generateRentalContractA4(payload?.contractData || payload);
     const pageSize = payload?.pageSize || printingService.getPrintPageSize('contract');
     if (payload?.autoPrint) {
+      const cs = printingService.getCopySettings();
       return printingService.printDocument({
         html,
         printerName: payload.printerName,
         silent: payload.silent,
-        pageSize
+        pageSize,
+        copies: payload.copies || cs.copies,
+        copyDelayMs: payload.copyDelayMs || cs.delayMs
       });
     }
     return { success: true, html, pageSize };

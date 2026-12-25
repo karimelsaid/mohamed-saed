@@ -343,6 +343,20 @@
         <span>القائمة البريدية</span>
       </button>
 
+      <button *ngIf="hasPermission('homeContent')" (click)="switchView('homeContent'); showSidebar = false"
+        [class]="currentView === 'homeContent' ? 'bg-blue-50 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400' : 'text-gray-600 dark:text-gray-400 hover:bg-gray-50 dark:hover:bg-gray-700/50'"
+        class="w-full flex items-center gap-3 px-4 py-3 rounded-xl transition-all font-medium">
+        <fa-icon [icon]="['fas', 'star']"></fa-icon>
+        <span>محتوى الصفحة الرئيسية</span>
+      </button>
+
+      <button *ngIf="hasPermission('backups')" (click)="switchView('backups'); showSidebar = false"
+        [class]="currentView === 'backups' ? 'bg-blue-50 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400' : 'text-gray-600 dark:text-gray-400 hover:bg-gray-50 dark:hover:bg-gray-700/50'"
+        class="w-full flex items-center gap-3 px-4 py-3 rounded-xl transition-all font-medium">
+        <fa-icon [icon]="['fas', 'database']"></fa-icon>
+        <span>النسخ الاحتياطي</span>
+      </button>
+
       <!-- Community Management Removed as it is now integrated into Orders -->
 
 
@@ -2096,6 +2110,14 @@
 
       <div *ngIf="currentView === 'categories'" class="mb-28 md:mb-0">
         <app-admin-categories></app-admin-categories>
+      </div>
+
+      <div *ngIf="currentView === 'homeContent'" class="mb-28 md:mb-0">
+        <app-home-content-manager></app-home-content-manager>
+      </div>
+
+      <div *ngIf="currentView === 'backups'" class="mb-28 md:mb-0">
+        <app-backup-manager></app-backup-manager>
       </div>
 
       <div *ngIf="currentView === 'products'" class="px-4 sm:px-10 max-w-6xl mx-auto mb-32 md:mb-0 view-enter">

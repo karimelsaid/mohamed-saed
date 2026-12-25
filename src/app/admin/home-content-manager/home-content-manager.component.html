@@ -1,0 +1,136 @@
+<div class="p-4 md:p-6 max-w-4xl mx-auto" dir="rtl">
+  <div class="flex items-center justify-between mb-6">
+    <div>
+      <h2 class="text-2xl font-bold text-gray-800 dark:text-white">إدارة محتوى الصفحة الرئيسية</h2>
+      <p class="text-sm text-gray-500 dark:text-gray-400 mt-1">التحكم في قسم الإنجازات والنجاح وصورة المؤسس والإحصائيات</p>
+    </div>
+    <button (click)="loadContent()" class="text-sm text-blue-600 dark:text-blue-400 hover:underline">تحديث</button>
+  </div>
+
+  <div *ngIf="message" class="mb-4 px-4 py-3 rounded-lg text-sm font-medium"
+    [class]="messageType === 'success' ? 'bg-green-50 text-green-700 dark:bg-green-900/30 dark:text-green-400' : 'bg-red-50 text-red-700 dark:bg-red-900/30 dark:text-red-400'">
+    {{ message }}
+  </div>
+
+  <div *ngIf="loading" class="text-center py-12 text-gray-500">جاري التحميل...</div>
+
+  <div *ngIf="!loading" class="space-y-6">
+
+    <!-- Visibility Toggle -->
+    <div class="bg-white dark:bg-gray-800 rounded-xl shadow p-5 border border-gray-200 dark:border-gray-700">
+      <label class="flex items-center justify-between cursor-pointer">
+        <div>
+          <h3 class="font-bold text-gray-800 dark:text-white">إظهار القسم في الصفحة الرئيسية</h3>
+          <p class="text-xs text-gray-500 dark:text-gray-400 mt-1">عند الإيقاف لن يظهر قسم الإنجازات للعملاء نهائياً</p>
+        </div>
+        <input type="checkbox" [(ngModel)]="content.enabled" class="w-12 h-6 rounded-full appearance-none bg-gray-300 dark:bg-gray-600 checked:bg-green-500 relative cursor-pointer transition-colors
+          before:content-[''] before:absolute before:top-0.5 before:right-0.5 before:w-5 before:h-5 before:bg-white before:rounded-full before:transition-transform
+          checked:before:-translate-x-5" />
+      </label>
+    </div>
+
+    <!-- Founder Info -->
+    <div class="bg-white dark:bg-gray-800 rounded-xl shadow p-5 border border-gray-200 dark:border-gray-700">
+      <h3 class="font-bold text-gray-800 dark:text-white mb-4">بيانات المؤسس</h3>
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <div>
+          <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">الاسم</label>
+          <input type="text" [(ngModel)]="content.founderName"
+            class="w-full border rounded-lg px-3 py-2 dark:bg-gray-700 dark:text-gray-200 dark:border-gray-600" />
+        </div>
+        <div>
+          <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">السيرة / الوصف</label>
+          <input type="text" [(ngModel)]="content.founderBio" placeholder="يُعرض في كارت التعريف أسفل الاسم"
+            class="w-full border rounded-lg px-3 py-2 dark:bg-gray-700 dark:text-gray-200 dark:border-gray-600" />
+        </div>
+      </div>
+
+      <!-- Image Upload -->
+      <div class="mt-4">
+        <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">الصورة الشخصية</label>
+        <div class="flex items-start gap-4">
+          <img [src]="founderImageUrl" alt="معاينة" class="w-24 h-24 object-cover rounded-xl border border-gray-200 dark:border-gray-700 bg-gray-100 dark:bg-gray-700" />
+          <div class="flex-1">
+            <input type="file" accept="image/*" (change)="onImageSelected($event)"
+              class="block w-full text-sm text-gray-600 dark:text-gray-300 file:ml-3 file:py-2 file:px-4 file:rounded-lg file:border-0 file:bg-blue-50 file:text-blue-700 dark:file:bg-blue-900/30 dark:file:text-blue-400 file:font-medium hover:file:bg-blue-100 cursor-pointer" />
+            <p class="text-xs text-gray-400 mt-1">اتركه فارغاً لاستخدام الصورة الافتراضية. الصورة تُحفظ فوراً عند الضغط على "رفع الصورة".</p>
+            <button *ngIf="selectedImage" (click)="uploadImage()" [disabled]="uploadingImage"
+              class="mt-2 bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white text-sm font-bold px-4 py-2 rounded-lg">
+              {{ uploadingImage ? 'جاري الرفع...' : 'رفع الصورة' }}
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Texts -->
+    <div class="bg-white dark:bg-gray-800 rounded-xl shadow p-5 border border-gray-200 dark:border-gray-700">
+      <h3 class="font-bold text-gray-800 dark:text-white mb-4">النصوص المعروضة</h3>
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+        <div>
+          <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">النص قبل العداد</label>
+          <input type="text" [(ngModel)]="content.headlinePre"
+            class="w-full border rounded-lg px-3 py-2 dark:bg-gray-700 dark:text-gray-200 dark:border-gray-600" />
+        </div>
+        <div>
+          <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">النص بعد العداد</label>
+          <input type="text" [(ngModel)]="content.subHeadline"
+            class="w-full border rounded-lg px-3 py-2 dark:bg-gray-700 dark:text-gray-200 dark:border-gray-600" />
+        </div>
+        <div>
+          <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">شعار الثقة</label>
+          <input type="text" [(ngModel)]="content.tagline"
+            class="w-full border rounded-lg px-3 py-2 dark:bg-gray-700 dark:text-gray-200 dark:border-gray-600" />
+        </div>
+      </div>
+    </div>
+
+    <!-- Stats -->
+    <div class="bg-white dark:bg-gray-800 rounded-xl shadow p-5 border border-gray-200 dark:border-gray-700">
+      <h3 class="font-bold text-gray-800 dark:text-white mb-4">الإحصائيات</h3>
+      <label class="flex items-center gap-2 mb-4 cursor-pointer">
+        <input type="checkbox" [(ngModel)]="content.useLiveStats" class="w-4 h-4" />
+        <span class="text-sm font-medium text-gray-700 dark:text-gray-300">استخدام الإحصائيات الحية من النظام</span>
+      </label>
+      <div class="grid grid-cols-2 md:grid-cols-5 gap-4" [class.opacity-50]="content.useLiveStats">
+        <div>
+          <label class="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">الطلبات</label>
+          <input type="number" [(ngModel)]="content.statsOverride.orders" [disabled]="content.useLiveStats"
+            class="w-full border rounded-lg px-3 py-2 dark:bg-gray-700 dark:text-gray-200 dark:border-gray-600" />
+        </div>
+        <div>
+          <label class="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">المنتجات</label>
+          <input type="number" [(ngModel)]="content.statsOverride.products" [disabled]="content.useLiveStats"
+            class="w-full border rounded-lg px-3 py-2 dark:bg-gray-700 dark:text-gray-200 dark:border-gray-600" />
+        </div>
+        <div>
+          <label class="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">العملاء</label>
+          <input type="number" [(ngModel)]="content.statsOverride.customers" [disabled]="content.useLiveStats"
+            class="w-full border rounded-lg px-3 py-2 dark:bg-gray-700 dark:text-gray-200 dark:border-gray-600" />
+        </div>
+        <div>
+          <label class="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">التقييم</label>
+          <input type="number" step="0.1" [(ngModel)]="content.statsOverride.rating" [disabled]="content.useLiveStats"
+            class="w-full border rounded-lg px-3 py-2 dark:bg-gray-700 dark:text-gray-200 dark:border-gray-600" />
+        </div>
+        <div>
+          <label class="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">سنة البداية</label>
+          <input type="number" [(ngModel)]="content.statsOverride.since" [disabled]="content.useLiveStats"
+            class="w-full border rounded-lg px-3 py-2 dark:bg-gray-700 dark:text-gray-200 dark:border-gray-600" />
+        </div>
+      </div>
+    </div>
+
+    <!-- Actions -->
+    <div class="flex items-center gap-3 pb-6">
+      <button (click)="save()" [disabled]="saving"
+        class="bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white font-bold px-6 py-3 rounded-xl">
+        {{ saving ? 'جاري الحفظ...' : 'حفظ الإعدادات' }}
+      </button>
+      <button (click)="resetToDefaults()"
+        class="bg-gray-200 dark:bg-gray-700 hover:bg-gray-300 dark:hover:bg-gray-600 text-gray-700 dark:text-gray-200 font-bold px-6 py-3 rounded-xl">
+        استعادة الافتراضي
+      </button>
+    </div>
+  </div>
+</div>

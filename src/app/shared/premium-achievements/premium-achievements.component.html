@@ -1,4 +1,4 @@
-<div class="premium-achievements-section" dir="rtl">
+<div class="premium-achievements-section" dir="rtl" *ngIf="visible">
   <div class="outer-card">
 
     <!-- ===== Hero Band ===== -->
@@ -15,7 +15,7 @@
 
         <!-- Headline Block -->
         <div class="headline-block">
-          <p class="headline-pre">تـم تنفيـذ أكثر من</p>
+          <p class="headline-pre">{{ content.headlinePre || 'تـم تنفيـذ أكثر من' }}</p>
 
           <!-- YouTube-style Rolling Digit Counter -->
           <div class="counter-wrapper">
@@ -27,12 +27,12 @@
             ></app-youtube-counter>
           </div>
 
-          <h2 class="sub-headline">طلبًا بنجاح</h2>
+          <h2 class="sub-headline">{{ content.subHeadline || 'طلبًا بنجاح' }}</h2>
         </div>
 
         <!-- Brand Tagline -->
         <div class="tagline-section">
-          <p class="tagline">نفخر بثقـة آلاف العملاء في</p>
+          <p class="tagline">{{ content.tagline || 'نفخر بثقـة آلاف العملاء في' }}</p>
           <div class="brand-logo">
             <span class="logo-knooz">Kara</span><span class="logo-book">mawy</span>
           </div>
@@ -74,7 +74,7 @@
               </div>
             </div>
             <div class="gold-underline"></div>
-            <p class="founder-bio">مؤسس ومطور <span class="gold-text">Karamawy</span> أعمل يوميًا لتوفير أفضل تجربة لكل قارئ وطالب علم، وأسأل الله التوفيق والقبول</p>
+            <p class="founder-bio">{{ founder.description }}</p>
           </div>
         </div>
       </div>

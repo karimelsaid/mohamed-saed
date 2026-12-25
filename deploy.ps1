@@ -52,6 +52,7 @@ try {
     $tarArgs += @(
         '--exclude=node_modules',
         '--exclude=uploads',
+        '--exclude=backups',
         '--exclude=output.json',
         '--exclude=output_raw.json',
         '--exclude=output_full.json',

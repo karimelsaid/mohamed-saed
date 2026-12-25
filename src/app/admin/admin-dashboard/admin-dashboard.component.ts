@@ -47,6 +47,8 @@ import { MerchantAmazonLinkComponent } from '../merchant-amazon-link/merchant-am
 import { ShippingSettingsComponent } from '../shipping-settings/shipping-settings.component';
 import { YoutubeManagerComponent } from '../youtube-manager/youtube-manager.component';
 import { AdminCategoriesComponent } from '../admin-categories/admin-categories.component';
+import { HomeContentManagerComponent } from '../home-content-manager/home-content-manager.component';
+import { BackupManagerComponent } from '../backup-manager/backup-manager.component';
 
 interface Order {
   _id: string;
@@ -278,7 +280,7 @@ interface SystemSettings {
   };
 }
 
-export type AdminView = 'dashboard' | 'partnership' | 'partnerDashboard' | 'userIntelligence' | 'orders' | 'requestedBooks' | 'printOrders' | 'printingSettings' | 'addProduct' | 'products' | 'newPage' | 'freeShippingRules' | 'merchants' | 'staff' | 'productApproval' | 'productManagement' | 'merchantManagement' | 'merchantOrders' | 'paymentRequests' | 'userHierarchy' | 'urgencyRequests' | 'amazonCalculator' | 'ebooks' | 'mobileVersion' | 'gamificationControl' | 'notifications' | 'subscriptionControl' | 'readerFeedback' | 'promotions' | 'salesRegistration' | 'shortagesReport' | 'promotionDates' | 'salesHistory' | 'community' | 'bourseSettings' | 'automation' | 'aiControlCenter' | 'newsletter' | 'marketers' | 'specialOffers' | 'amazonDiagnostics' | 'amazonCatalog' | 'amazonAccounts' | 'amazonOrders' | 'merchantAmazonLink' | 'shippingSettings' | 'youtubeManager' | 'categories';
+export type AdminView = 'dashboard' | 'partnership' | 'partnerDashboard' | 'userIntelligence' | 'orders' | 'requestedBooks' | 'printOrders' | 'printingSettings' | 'addProduct' | 'products' | 'newPage' | 'freeShippingRules' | 'merchants' | 'staff' | 'productApproval' | 'productManagement' | 'merchantManagement' | 'merchantOrders' | 'paymentRequests' | 'userHierarchy' | 'urgencyRequests' | 'amazonCalculator' | 'ebooks' | 'mobileVersion' | 'gamificationControl' | 'notifications' | 'subscriptionControl' | 'readerFeedback' | 'promotions' | 'salesRegistration' | 'shortagesReport' | 'promotionDates' | 'salesHistory' | 'community' | 'bourseSettings' | 'automation' | 'aiControlCenter' | 'newsletter' | 'marketers' | 'specialOffers' | 'amazonDiagnostics' | 'amazonCatalog' | 'amazonAccounts' | 'amazonOrders' | 'merchantAmazonLink' | 'shippingSettings' | 'youtubeManager' | 'categories' | 'homeContent' | 'backups';
 
 @Component({
   selector: 'app-admin-dashboard',
@@ -317,7 +319,9 @@ export type AdminView = 'dashboard' | 'partnership' | 'partnerDashboard' | 'user
     SpecialOffersManagerComponent,
     AiControlCenterComponent,
     PartnershipComponent,
-    AdminCategoriesComponent
+    AdminCategoriesComponent,
+    HomeContentManagerComponent,
+    BackupManagerComponent
   ],
   templateUrl: './admin-dashboard.component.html',
   styleUrls: ['./admin-dashboard.component.css']
@@ -1094,7 +1098,9 @@ export class AdminDashboardComponent implements OnInit, OnDestroy {
     'merchantAmazonLink': 'ربط حسابات أمازون',
     'shippingSettings': 'إعدادات الشحن',
     'youtubeManager': 'إدارة فيديوهات اليوتيوب',
-    'categories': 'إدارة التصنيفات'
+    'categories': 'إدارة التصنيفات',
+    'homeContent': 'محتوى الصفحة الرئيسية',
+    'backups': 'النسخ الاحتياطي'
   };
 
   // Global Navigation Search

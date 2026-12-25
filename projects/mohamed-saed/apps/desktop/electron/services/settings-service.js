@@ -56,7 +56,9 @@ class SettingsService {
       receiptPrinter: '',
       invoicePrinter: '',
       autoPrintReceipt: true,
-      previewBeforePrint: false
+      previewBeforePrint: false,
+      copies: 1,
+      copyDelaySeconds: 0
     };
 
     for (const r of rows) {
@@ -224,6 +226,11 @@ class SettingsService {
       autoSendOverdue: true,  // تنبيهات عاجلة للبدل المتأخرة
       autoSendFittings: true, // تذكير بمواعيد البروفات
       autoSendPickups: true,  // تذكير بمواعيد استلام البدل (يوم الاستلام)
+      autoSendPreparation: true, // تنبيه تأخير تجهيز البدلة عن موعد الاستلام
+      reminderDaysBefore: 1,  // إرسال تذكير الإرجاع قبل الموعد بعدد الأيام المحدد
+      overdueRepeatHours: 24, // إعادة تنبيه المتأخرات كل عدد الساعات المحدد
+      sendWindowStart: 0,     // بداية نافذة الإرسال التلقائي (ساعة 0-23)
+      sendWindowEnd: 23,      // نهاية نافذة الإرسال التلقائي (ساعة 0-23)
       batchDelaySeconds: 120  // الفاصل الزمني بين الرسائل في الإرسال الجماعي (بالثواني)
     };
 

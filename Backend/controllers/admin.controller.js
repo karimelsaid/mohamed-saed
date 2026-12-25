@@ -2725,6 +2725,7 @@ async function listMerchants(req, res) {
       return {
         _id: merchant._id,
         name: merchant.merchantName || merchant.username,
+        merchantName: merchant.merchantName || merchant.name || merchant.username,
         email: merchant.email,
         logo: merchant.logo,
         approved: merchant.approved,

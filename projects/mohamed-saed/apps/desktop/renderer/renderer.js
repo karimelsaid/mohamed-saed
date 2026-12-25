@@ -633,7 +633,7 @@
       gdriveBackupTime: '02:00',
       gdriveLastBackup: null
     },
-    printers: { receiptPrinter: 'Default Thermal 80mm', invoicePrinter: 'Default A4', autoPrintReceipt: true, previewBeforePrint: false },
+    printers: { receiptPrinter: 'Default Thermal 80mm', invoicePrinter: 'Default A4', autoPrintReceipt: true, previewBeforePrint: false, copies: 1, copyDelaySeconds: 0 },
     security: { hasPin: true, pin: '1234', protectedPages: [] }
   };
 
@@ -1257,6 +1257,18 @@
           available_quantity: totalQty,
           reorder_level: Number(payload.reorder_level) || 0
         };
+        const mockVariants = (payload.variants && payload.variants.length > 0 ? payload.variants : [{ size_id: payload.size_id || null, color_id: payload.color_id || null, initial_quantity: totalQty }])
+          .map((v, i) => ({
+            variant_id: id * 1000 + i + 1,
+            product_id: id,
+            size_id: v.size_id || null,
+            color_id: v.color_id || null,
+            sku: v.sku || v.barcode || `${item.code}-${i + 1}`,
+            barcode: v.barcode || v.sku || `${item.code}-${i + 1}`,
+            warehouse_id: Number(payload.warehouse_id) || 1,
+            initial_quantity: Number(v.initial_quantity) || 0
+          }));
+        item.variants = mockVariants;
         list.push(item);
         webStore.set('products', list);
         return { success: true, data: item };
@@ -8090,17 +8102,44 @@
         if (res.success && res.data) templates = res.data;
       } catch (_) { }
 
-      const tplBooking = templates.BOOKING_CONFIRMATION?.template || 'مرحباً أستاذ {customer_name} 👔✨\nنتشرف بخدمتكم في محل بدل محمد السعيد، ونفيدكم بتأكيد حجزكم بنجاح:\n\n📋 رقم الحجز: #{booking_number}\n📦 الأصناف:\n{items}\n📅 موعد الاستلام: {pickup_date}\n📅 موعد الإرجاع: {return_due_date}\n\n🧾 القيمة المالية:\n• الإجمالي قبل الخصم: {subtotal} ج.م\n• الخصم: {discount} ج.م\n• الصافي بعد الخصم: {final_amount} ج.م\n• المدفوع / العربون: {paid_amount} ج.م\n• الباقي المستحق: {remaining} ج.م\n• مبلغ التأمين المسترد: {deposit} ج.م\n\nنتمنى لكم مناسبة سعيدة وتألقاً مميزاً دائماً! 🌟';
-      const tplThanks = templates.POST_RETURN_THANKS?.template || 'شكراً جزيلاً لزيارتك أستاذ {customer_name} 🌟\nتم استلام البدلة المرتجعة للحجز #{booking_number} ورد التأمين كاملاً.\n\n📦 الأصناف التي تم إرجاعها:\n{items}\n\nسعدنا بأن نكون جزءاً من مناسبتكم السعيدة، ونتطلع لتشريفكم لنا دائماً!\nدمتم بكامل الأناقة والتألق ✨👔';
-      const tplHandover = templates.PICKUP_HANDOVER?.template || 'أهلاً بحضرتك أستاذ {customer_name} 🤝🤵\nتم تسليم البدلة وملحقاتها (ومشترياتكم إن وجدت) لحضرتكم بنجاح من محل بدل محمد السعيد.\n\n📦 الأصناف المستلمة:\n{items}\n\n🧾 القيمة المالية:\n• الإجمالي قبل الخصم: {subtotal} ج.م\n• الخصم: {discount} ج.م\n• الصافي: {final_amount} ج.م\n• المدفوع: {paid_amount} ج.م\n• الباقي: {remaining} ج.م\n\n📅 موعد إعادة البدلة: {return_due_date} — تأمين محفوظ: {deposit} ج.م (يُسترد بالكامل عند الإرجاع)\n\nنتمنى لك إطلالة متميزة ومناسبة سعيدة تليق بك! 🎉';
-      const tplReminder = templates.RETURN_REMINDER?.template || 'مرحباً أستاذ {customer_name} ⏰👔\nنود تذكيركم بموعد إعادة البدلة الخاصة بالحجز #{booking_number} والمحدد له تاريخ ({return_due_date}).\n\n📦 الأصناف المطلوب إرجاعها:\n{items}\n\n⚠️ نرجو الالتزام بالموعد المحدد تفادياً لغرامات التأخير وحرصاً على مواعيد الحجوزات التالية.\nشاكرين لحضرتك دوام التعاون والالتزام، ونسعد بزيارتك دائماً! 🤝';
+      // جميع قوالب رسائل الواتساب — تُجلب من الخادم وتُحفَظ كاملة
+      const tplFallbacks = {
+        BOOKING_CONFIRMATION: 'مرحباً أستاذ {customer_name} 👔✨\nنتشرف بخدمتكم في محل بدل محمد السعيد، ونفيدكم بتأكيد حجزكم بنجاح:\n\n📋 رقم الحجز: #{booking_number}\n📦 الأصناف:\n{items}\n📅 موعد الاستلام: {pickup_date}\n📅 موعد الإرجاع: {return_due_date}\n\n🧾 القيمة المالية:\n• الإجمالي قبل الخصم: {subtotal} ج.م\n• الخصم: {discount} ج.م\n• الصافي بعد الخصم: {final_amount} ج.م\n• المدفوع / العربون: {paid_amount} ج.م\n• الباقي المستحق: {remaining} ج.م\n• مبلغ التأمين المسترد: {deposit} ج.م\n\nنتمنى لكم مناسبة سعيدة وتألقاً مميزاً دائماً! 🌟',
+        PICKUP_HANDOVER: 'أهلاً بحضرتك أستاذ {customer_name} 🤝🤵\nتم تسليم البدلة وملحقاتها (ومشترياتكم إن وجدت) لحضرتكم بنجاح من محل بدل محمد السعيد.\n\n📦 الأصناف المستلمة:\n{items}\n\n🧾 القيمة المالية:\n• الإجمالي قبل الخصم: {subtotal} ج.م\n• الخصم: {discount} ج.م\n• الصافي: {final_amount} ج.م\n• المدفوع: {paid_amount} ج.م\n• الباقي: {remaining} ج.م\n\n📅 موعد إعادة البدلة: {return_due_date} — تأمين محفوظ: {deposit} ج.م (يُسترد بالكامل عند الإرجاع)\n\nنتمنى لك إطلالة متميزة ومناسبة سعيدة تليق بك! 🎉',
+        RETURN_REMINDER: 'مرحباً أستاذ {customer_name} ⏰👔\nنود تذكيركم بموعد إعادة البدلة الخاصة بالحجز #{booking_number} والمحدد له تاريخ ({return_due_date}).\n\n📦 الأصناف المطلوب إرجاعها:\n{items}\n\n⚠️ نرجو الالتزام بالموعد المحدد تفادياً لغرامات التأخير وحرصاً على مواعيد الحجوزات التالية.\nشاكرين لحضرتك دوام التعاون والالتزام، ونسعد بزيارتك دائماً! 🤝',
+        POST_RETURN_THANKS: 'شكراً جزيلاً لزيارتك أستاذ {customer_name} 🌟\nتم استلام البدلة المرتجعة للحجز #{booking_number} ورد التأمين كاملاً.\n\n📦 الأصناف التي تم إرجاعها:\n{items}\n\nسعدنا بأن نكون جزءاً من مناسبتكم السعيدة، ونتطلع لتشريفكم لنا دائماً.\nدمتم بكامل الأناقة والتألق ✨👔',
+        READY_FOR_PICKUP: 'مرحباً {customer_name} 👔، نود إعلامك بأن البدلة وملحقاتها أصبحت جاهزة تماماً للاستلام اليوم ({pickup_date}) في محلنا.\n\n📦 الأصناف الجاهزة:\n{items}\n\nيرجى إحضار إيصال الحجز عند الحضور. نتشرف بزيارتك!',
+        PREPARATION_DELAY: 'نعتذر عن التأخير أستاذ {customer_name} 🙏\nنود إبلاغكم بأن تجهيز البدلة الخاصة بالحجز #{booking_number} قد تأخر عن موعد الاستلام المحدد ({pickup_date}) بمقدار ({days_late}) يوم.\n\n📦 الأصناف قيد التجهيز:\n{items}\n\nنؤكد لكم أن فريقنا يعمل على إنجازها في أقرب وقت ممكن، وسنقوم بإشعاركم فور جهوزيتها للاستلام.\nشاكرين صبركم وتفهمكم، ونتشرف بخدمتكم!',
+        OVERDUE_ALERT: '⚠️ تنبيه عاجل لتأخير الإرجاع | محل بدل محمد السعيد\nأستاذ {customer_name} المحترم،\nنحيطكم علماً بأن موعد إرجاع البدلة للحجز #{booking_number} قد تجاوز التاريخ المحدد ({return_due_date}) بـ ({days_late}) يوم.\n\n📦 الأصناف المتأخرة:\n{items}\n\nيرجى التكرم بتسليم البدلة فوراً تفادياً لاحتساب غرامات التأخير اليومية.\nشاكرين تفهمكم وتعاونكم السريع.',
+        FITTING_REMINDER: 'مرحباً أستاذ {customer_name} 👔، نذكرك بموعد بروفة البدلة الخاصة بك بتاريخ ({date}). نسعد بزيارتك لضبط القياسات.',
+        INVOICE_THANKS: 'شكراً لاختياركم محل بدل محمد السعيد {customer_name}! تم إصدار فاتورتكم رقم {invoice_number} بإجمالي {amount} ج.م.\n\n🧾 الأصناف:\n{items}\n\nنتمنى لكم مناسبة سعيدة وتألق دائم!',
+        VIP_GREETING: 'أهلاً بحضرتك أستاذ {customer_name}، نتشرف ونسعد دائماً بكونك من كبار عملائنا المميزين في محلنا، ونتمنى لك دوام التألق والمناسبات السعيدة دائماً ✨',
+        SPECIAL_OFFER: 'أهلاً بك أستاذ {customer_name}، تقديراً لولائك وثقتك بنا، يسعدنا إعلامك بوصول موديلات بدل وتشكيلات حصرية مع خصم خاص لحضرتك 🎁'
+      };
+
+      const tplDefs = [
+        { key: 'BOOKING_CONFIRMATION', label: '📅 رسالة تأكيد الحجز الجديد', desc: 'تُرسل/تُقترح فور تسجيل عقد حجز جديد.', color: 'var(--color-gold-400)' },
+        { key: 'PICKUP_HANDOVER', label: '🤝 إشعار تسليم البدلة للعميل', desc: 'تُرسل عند تسليم البدلة للعميل (لحظة الاستلام).', color: '#3b82f6' },
+        { key: 'READY_FOR_PICKUP', label: '👔 تنبيه جاهزية البدلة للاستلام', desc: 'تُرسل تلقائياً يوم موعد استلام الحجز المؤكد.', color: '#10B981' },
+        { key: 'PREPARATION_DELAY', label: '⏳ تنبيه تأخير تجهيز البدلة', desc: 'تُرسل تلقائياً عند تأخر موعد الاستلام دون تجهيز البدلة.', color: '#f59e0b' },
+        { key: 'RETURN_REMINDER', label: '⏰ تذكير بموعد إرجاع البدلة', desc: 'تُرسل تلقائياً قبل موعد الإرجاع (حسب أيام التذكير في الإعدادات).', color: '#f59e0b' },
+        { key: 'OVERDUE_ALERT', label: '⚠️ تنبيه عاجل للمتأخرات', desc: 'تُرسل تلقائياً للبدل المتأخرة عن الإرجاع (تتكرر حسب الإعدادات).', color: '#ef4444' },
+        { key: 'POST_RETURN_THANKS', label: '🌟 شكر وطلب تقييم بعد الإرجاع', desc: 'تُرسل بعد استلام البدلة وفحصها ورد التأمين.', color: '#10B981' },
+        { key: 'FITTING_REMINDER', label: '📏 تذكير بموعد البروفة', desc: 'تُرسل لتذكير العميل بموعد قياس/بروفة البدلة.', color: '#8b5cf6' },
+        { key: 'INVOICE_THANKS', label: '🧾 إيصال الفاتورة وشكر العميل', desc: 'تُرسل مع فاتورة المبيعات مع رقمها وإجماليها.', color: '#06b6d4' },
+        { key: 'VIP_GREETING', label: '👑 تحية وتقدير لكبار العملاء', desc: 'رسالة شكر لعملاء VIP.', color: '#d4af37' },
+        { key: 'SPECIAL_OFFER', label: '🎁 عرض وخصم خاص', desc: 'رسالة عروض لعملاء محددين.', color: '#ec4899' }
+      ];
+
+      const escHtml = (s) => String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+      const tplText = (key) => (templates[key]?.template) || tplFallbacks[key] || '';
 
       container.innerHTML = `
         <div class="table-card" style="max-width: 800px;">
           <div class="table-header" style="margin-bottom: 20px;">
             <div>
-              <h3>💬 قوالب رسائل الواتساب التلقائية والمخصصة</h3>
-              <p style="color: var(--text-secondary); font-size: 13px; margin-top: 4px;">تعديل وتخصيص نصوص الرسائل التي يتم إرسالها للعميل عند الحجز وبعد الإرجاع والتسليم والتذكير.</p>
+              <h3>💬 قوالب رسائل الواتساب — جميع الرسائل التلقائية واليدوية</h3>
+              <p style="color: var(--text-secondary); font-size: 13px; margin-top: 4px;">تعديل نص أي رسالة يصل بها العميل — تلقائية (حجز/تجهيز/تأخير/إرجاع/متأخرات) أو يدوية. المتغيرات بين {} تُملأ تلقائياً.</p>
             </div>
           </div>
 
@@ -8126,83 +8165,43 @@
               <code>{remaining}</code> الباقي &nbsp;|&nbsp;
               <code>{deposit}</code> التأمين &nbsp;|&nbsp;
               <code>{deposit_paid}</code> التأمين المدفوع &nbsp;|&nbsp;
-              <code>{paid_amount}</code> المدفوع &nbsp;|&nbsp;
-              <code>{final_amount}</code> الإجمالي &nbsp;|&nbsp;
               <code>{amount}</code> إجمالي الفاتورة/البيع &nbsp;|&nbsp;
               <code>{store_name}</code> اسم المتجر
             </div>
           </div>
 
-          <!-- Template 1: Booking Confirmation -->
-          <div class="form-group" style="margin-bottom: 20px; background: var(--bg-card-hover); padding: 16px; border-radius: 8px; border: 1px solid var(--border-color);">
-            <label class="form-label" style="font-size: 14px; font-weight: 700; color: var(--color-gold-400); margin-bottom: 8px; display: block;">
-              📅 قالب رسالة تأكيد الحجز الجديد (لحظة إنشاء الحجز)
+          ${tplDefs.map(d => `
+          <div class="form-group" style="margin-bottom: 18px; background: var(--bg-card-hover); padding: 16px; border-radius: 8px; border: 1px solid var(--border-color);">
+            <label class="form-label" style="font-size: 14px; font-weight: 700; color: ${d.color}; margin-bottom: 4px; display: block;">
+              ${d.label}
             </label>
-            <textarea id="wa-tpl-booking" class="form-control" rows="3" style="font-size: 13px; line-height: 1.5;">${tplBooking}</textarea>
-            <small style="color: var(--text-muted); font-size: 11px; display: block; margin-top: 4px;">يتم اقتراحها وإرسالها فور تسجيل عقد الحجز الجديد للعميل.</small>
+            <textarea id="wa-tpl-${d.key.toLowerCase()}" class="form-control wa-tpl-text" data-tpl-key="${d.key}" rows="3" style="font-size: 13px; line-height: 1.5;">${escHtml(tplText(d.key))}</textarea>
+            <small style="color: var(--text-muted); font-size: 11px; display: block; margin-top: 4px;">${d.desc}</small>
           </div>
-
-          <!-- Template 2: Post Return Thanks -->
-          <div class="form-group" style="margin-bottom: 20px; background: var(--bg-card-hover); padding: 16px; border-radius: 8px; border: 1px solid var(--border-color);">
-            <label class="form-label" style="font-size: 14px; font-weight: 700; color: #10B981; margin-bottom: 8px; display: block;">
-              🌟 قالب رسالة الشكر وطلب التقييم (بعد استلام وإرجاع البدلة)
-            </label>
-            <textarea id="wa-tpl-thanks" class="form-control" rows="3" style="font-size: 13px; line-height: 1.5;">${tplThanks}</textarea>
-            <small style="color: var(--text-muted); font-size: 11px; display: block; margin-top: 4px;">يتم إرسالها للعميل بعد استلام البدلة وفحصها وتصفية التأمين.</small>
-          </div>
-
-          <!-- Template 3: Handover Notification -->
-          <div class="form-group" style="margin-bottom: 20px; background: var(--bg-card-hover); padding: 16px; border-radius: 8px; border: 1px solid var(--border-color);">
-            <label class="form-label" style="font-size: 14px; font-weight: 700; color: #3b82f6; margin-bottom: 8px; display: block;">
-              🤝 قالب رسالة تسليم البدلة للعميل (لحظة الاستلام)
-            </label>
-            <textarea id="wa-tpl-handover" class="form-control" rows="3" style="font-size: 13px; line-height: 1.5;">${tplHandover}</textarea>
-            <small style="color: var(--text-muted); font-size: 11px; display: block; margin-top: 4px;">يتم إرسالها للعميل عند حضوره واستلامه للبدلة من المحل.</small>
-          </div>
-
-          <!-- Template 4: Return Due Reminder -->
-          <div class="form-group" style="margin-bottom: 24px; background: var(--bg-card-hover); padding: 16px; border-radius: 8px; border: 1px solid var(--border-color);">
-            <label class="form-label" style="font-size: 14px; font-weight: 700; color: #f59e0b; margin-bottom: 8px; display: block;">
-              ⏰ قالب التذكير بموعد إرجاع البدلة
-            </label>
-            <textarea id="wa-tpl-reminder" class="form-control" rows="3" style="font-size: 13px; line-height: 1.5;">${tplReminder}</textarea>
-            <small style="color: var(--text-muted); font-size: 11px; display: block; margin-top: 4px;">لتذكير العميل بموعد الإرجاع قبل موعده أو يوم الاستحقاق.</small>
-          </div>
+          `).join('')}
 
           <div style="display: flex; justify-content: flex-end; gap: 12px;">
             <button id="btn-save-wa-templates" class="btn-accent-action" style="padding: 10px 24px; font-size: 14px;">
-              💾 حفظ واعتماد قوالب رسائل الواتساب
+              💾 حفظ واعتماد جميع قوالب رسائل الواتساب
             </button>
           </div>
         </div>
       `;
 
       document.getElementById('btn-save-wa-templates')?.addEventListener('click', async () => {
-        const payload = {
-          BOOKING_CONFIRMATION: {
-            title: 'تأكيد الحجز والعقد',
-            template: document.getElementById('wa-tpl-booking')?.value.trim() || tplBooking
-          },
-          POST_RETURN_THANKS: {
-            title: 'شكر وطلب تقييم بعد الإرجاع',
-            template: document.getElementById('wa-tpl-thanks')?.value.trim() || tplThanks
-          },
-          PICKUP_HANDOVER: {
-            title: 'إشعار تسليم واستلام البدلة',
-            template: document.getElementById('wa-tpl-handover')?.value.trim() || tplHandover
-          },
-          RETURN_REMINDER: {
-            title: 'تذكير بموعد إرجاع البدلة',
-            template: document.getElementById('wa-tpl-reminder')?.value.trim() || tplReminder
-          }
-        };
+        const payload = {};
+        document.querySelectorAll('.wa-tpl-text').forEach(el => {
+          const key = el.getAttribute('data-tpl-key');
+          const val = el.value.trim();
+          if (key && val) payload[key] = val;
+        });
 
         try {
           const sRes = await electronApi.invoke('whatsapp:update-templates', payload);
           if (sRes && sRes.success === false) {
             throw new Error(sRes.error?.message || 'فشل حفظ القوالب');
           }
-          if (window.AppToast) window.AppToast.success('تم حفظ وتحديث قوالب رسائل الواتساب بنجاح! 💬');
+          if (window.AppToast) window.AppToast.success('تم حفظ وتحديث جميع قوالب رسائل الواتساب بنجاح! 💬');
         } catch (err) {
           if (window.AppToast) window.AppToast.error(`خطأ: ${err.message}`);
         }
@@ -9104,6 +9103,17 @@
               <input type="checkbox" id="set-printer-autoprint" ${printers.autoPrintReceipt ? 'checked' : ''} style="width: 18px; height: 18px;">
               <label for="set-printer-autoprint" style="font-size: 13px; cursor: pointer;">طباعة الإيصال فورًا بعد كل عملية بيع مباشر</label>
             </div>
+            <div style="display: flex; gap: 12px; margin-top: 14px;">
+              <div class="form-group" style="flex: 1; margin: 0;">
+                <label class="form-label">عدد النسخ المطبوعة</label>
+                <input type="number" id="set-printer-copies" class="form-control" min="1" max="10" value="${Math.min(10, Math.max(1, parseInt(printers.copies, 10) || 1))}">
+              </div>
+              <div class="form-group" style="flex: 1; margin: 0;">
+                <label class="form-label">المدة بين النسخ (ثانية)</label>
+                <input type="number" id="set-printer-copy-delay" class="form-control" min="0" max="60" value="${Math.min(60, Math.max(0, parseInt(printers.copyDelaySeconds, 10) || 0))}">
+              </div>
+            </div>
+            <small style="color: var(--text-secondary); font-size: 11px; display: block; margin-top: 6px;">يُطبع العدد المحدد من النسخ لكل فاتورة أو عقد — مثلاً نسخة للعميل ونسخة خاصة بك. المدة بين النسخ تتيح للطرمبة/الطابعة الاحتفاظ بالنفس قبل النسخة التالية.</small>
             <button id="btn-save-printer-settings" class="btn-primary-action" style="margin-top: 12px;">حفظ إعدادات الطابعات</button>
           </div>
 
@@ -9243,7 +9253,36 @@
             <input type="checkbox" id="set-wa-auto-pickups" ${whatsapp.autoSendPickups !== false ? 'checked' : ''} style="width: 16px; height: 16px; accent-color: #10B981;">
             <span>📦 تذكير بمواعيد استلام البدل (يوم الاستلام)</span>
           </label>
+          <label style="display: flex; align-items: center; gap: 8px; font-size: 12px; cursor: pointer; background: var(--bg-app); padding: 10px 12px; border-radius: 6px; border: 1px solid var(--border-color);">
+            <input type="checkbox" id="set-wa-auto-preparation" ${whatsapp.autoSendPreparation !== false ? 'checked' : ''} style="width: 16px; height: 16px; accent-color: #10B981;">
+            <span>⏳ تنبيه تأخير تجهيز البدلة عن موعد الاستلام</span>
+          </label>
 
+        </div>
+
+        <!-- إعدادات توقيت الرسائل التلقائية -->
+        <div style="background: var(--bg-app); border: 1px solid var(--border-color); border-radius: 8px; padding: 12px 16px; margin-bottom: 16px;">
+          <div style="font-size: 12px; font-weight: 700; color: var(--color-gold-400); margin-bottom: 10px;">⏰ التحكم في مواعيد الإرسال التلقائي</div>
+          <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; font-size: 12px;">
+            <div>
+              <label class="form-label" style="font-size: 11px;">تذكير الإرجاع قبل الموعد بـ (يوم)</label>
+              <input type="number" id="set-wa-reminder-days" class="form-control" min="0" max="30" value="${whatsapp.reminderDaysBefore !== undefined ? whatsapp.reminderDaysBefore : 1}" style="padding: 6px 10px; font-size: 13px;">
+              <small style="color: var(--text-muted); font-size: 10px;">0 = يوم الاستحقاق فقط</small>
+            </div>
+            <div>
+              <label class="form-label" style="font-size: 11px;">إعادة تنبيه المتأخرات كل (ساعة)</label>
+              <input type="number" id="set-wa-overdue-hours" class="form-control" min="1" max="720" value="${whatsapp.overdueRepeatHours !== undefined ? whatsapp.overdueRepeatHours : 24}" style="padding: 6px 10px; font-size: 13px;">
+            </div>
+            <div>
+              <label class="form-label" style="font-size: 11px;">نافذة الإرسال من (ساعة 0-23)</label>
+              <input type="number" id="set-wa-send-start" class="form-control" min="0" max="23" value="${whatsapp.sendWindowStart !== undefined ? whatsapp.sendWindowStart : 0}" style="padding: 6px 10px; font-size: 13px;">
+            </div>
+            <div>
+              <label class="form-label" style="font-size: 11px;">إلى (ساعة 0-23)</label>
+              <input type="number" id="set-wa-send-end" class="form-control" min="0" max="23" value="${whatsapp.sendWindowEnd !== undefined ? whatsapp.sendWindowEnd : 23}" style="padding: 6px 10px; font-size: 13px;">
+              <small style="color: var(--text-muted); font-size: 10px;">0 → 23 = الإرسال طوال اليوم</small>
+            </div>
+          </div>
         </div>
 
         <!-- Action Buttons -->
@@ -9701,7 +9740,9 @@
       const printersPayload = {
         receiptPrinter: document.getElementById('set-printer-receipt').value,
         invoicePrinter: document.getElementById('set-printer-a4').value,
-        autoPrintReceipt: document.getElementById('set-printer-autoprint').checked
+        autoPrintReceipt: document.getElementById('set-printer-autoprint').checked,
+        copies: Math.min(10, Math.max(1, parseInt(document.getElementById('set-printer-copies')?.value, 10) || 1)),
+        copyDelaySeconds: Math.min(60, Math.max(0, parseInt(document.getElementById('set-printer-copy-delay')?.value, 10) || 0))
       };
       await electronApi.invoke('settings:update', { printers: printersPayload });
       if (cachedAppSettings) cachedAppSettings.printers = printersPayload;
@@ -9863,8 +9904,14 @@
         autoSendReturns: document.getElementById('set-wa-auto-returns')?.checked || false,
         autoSendOverdue: document.getElementById('set-wa-auto-overdue')?.checked || false,
         autoSendFittings: document.getElementById('set-wa-auto-fittings')?.checked || false,
-        autoSendPickups: document.getElementById('set-wa-auto-pickups')?.checked || false
+        autoSendPickups: document.getElementById('set-wa-auto-pickups')?.checked || false,
+        autoSendPreparation: document.getElementById('set-wa-auto-preparation')?.checked !== false,
+        reminderDaysBefore: parseInt(document.getElementById('set-wa-reminder-days')?.value, 10) || 0,
+        overdueRepeatHours: parseInt(document.getElementById('set-wa-overdue-hours')?.value, 10) || 24,
+        sendWindowStart: parseInt(document.getElementById('set-wa-send-start')?.value, 10) || 0,
+        sendWindowEnd: parseInt(document.getElementById('set-wa-send-end')?.value, 10)
       };
+      if (waPayload.sendWindowEnd === undefined || isNaN(waPayload.sendWindowEnd)) waPayload.sendWindowEnd = 23;
 
       await electronApi.invoke('settings:update', { whatsapp: waPayload });
       if (cachedAppSettings) cachedAppSettings.whatsapp = waPayload;
@@ -12889,6 +12936,622 @@
     return renderRentalInventoryPage(_rentalCtxFromCategory(cat));
   }
 
+  // =========================================================================
+  // SALE PRODUCTS EXCEL/CSV IMPORT — استيراد منتجات المخزون من ملف Excel/CSV
+  // نفس آلية استيراد العملاء: رفع الملف ← ربط الأعمدة ← معاينة ← استيراد جماعي
+  // كل صف = تشكيلة (صنف + مقاس + لون + مخزن + كمية)، والمخزن يُحدد من عمود بالملف.
+  // =========================================================================
+  window._openSaleProductExcelImport = (opts = {}) => {
+    const o = Object.assign({
+      title: '📥 استيراد منتجات من Excel',
+      category_id: null,
+      category_type: 'CUSTOM',
+      category_name: 'منتجات',
+      size_category_types: [],
+      size_create_category_type: null,
+      category_options: null,
+      unit_type_options: null,
+      refresh: null
+    }, opts);
+
+    const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    const normTxt = (v) => String(v ?? '').trim().replace(/\s+/g, ' ').toLowerCase();
+    const normNum = (v) => {
+      const s = String(v ?? '').replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/[^\d.\-]/g, '');
+      const n = parseFloat(s);
+      return isNaN(n) ? 0 : n;
+    };
+
+    // --- CSV parser (same logic as customers import) ---
+    const parseCsvText = (text) => {
+      text = String(text || '').replace(/^﻿/, '');
+      const lines = text.split(/\r?\n/).filter(l => l.trim() !== '');
+      if (!lines.length) return null;
+      const first = lines[0];
+      const counts = {
+        ',': (first.match(/,/g) || []).length,
+        ';': (first.match(/;/g) || []).length,
+        '\t': (first.match(/\t/g) || []).length
+      };
+      const delim = Object.keys(counts).reduce((a, b) => counts[a] >= counts[b] ? a : b, ',');
+
+      const parseLine = (line) => {
+        const out = [];
+        let cur = '', inQ = false;
+        for (let i = 0; i < line.length; i++) {
+          const ch = line[i];
+          if (inQ) {
+            if (ch === '"') {
+              if (line[i + 1] === '"') { cur += '"'; i++; }
+              else inQ = false;
+            } else cur += ch;
+          } else if (ch === '"') {
+            inQ = true;
+          } else if (ch === delim) {
+            out.push(cur.trim()); cur = '';
+          } else cur += ch;
+        }
+        out.push(cur.trim());
+        return out;
+      };
+
+      const matrix = lines.map(parseLine);
+      const maxCols = Math.max(...matrix.map(r => r.length), 1);
+      const norm = matrix.map(r => { while (r.length < maxCols) r.push(''); return r; });
+      return { headers: norm[0], rows: norm.slice(1) };
+    };
+
+    const openParsedFile = (headers, rows) => {
+      if (!headers.length) {
+        AppToast.error('لم يتم التعرف على بيانات في الملف.');
+      } else if (!rows.length) {
+        AppToast.error('الملف لا يحتوي على صفوف بيانات (الصف الأول يُعامل كعناوين أعمدة).');
+      } else {
+        window._openProductImportMappingModal(o, headers, rows);
+      }
+    };
+
+    // --- File picker ---
+    const input = document.createElement('input');
+    input.type = 'file';
+    input.accept = '.csv,.xlsx,.xls,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel';
+    input.onchange = () => {
+      const file = input.files?.[0];
+      input.remove();
+      if (!file) return;
+      const isXlsx = /\.xlsx$/i.test(file.name) || /\.xls$/i.test(file.name) ||
+        file.type === 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' ||
+        file.type === 'application/vnd.ms-excel';
+
+      if (isXlsx) {
+        const reader = new FileReader();
+        reader.onload = () => {
+          try {
+            if (typeof XLSX === 'undefined') throw new Error('مكتبة قراءة Excel غير محملة');
+            const wb = XLSX.read(reader.result, { type: 'array' });
+            const ws = wb.Sheets[wb.SheetNames[0]];
+            const matrix = XLSX.utils.sheet_to_json(ws, { header: 1, raw: false, defval: '' });
+            const norm = matrix.map(r => (r || []).map(c => String(c ?? '').trim()));
+            const maxCols = Math.max(...norm.map(r => r.length), 1);
+            const padded = norm.map(r => { while (r.length < maxCols) r.push(''); return r; });
+            const nonEmpty = padded.filter(r => r.some(c => String(c).trim() !== ''));
+            openParsedFile(nonEmpty[0] || [], nonEmpty.slice(1));
+          } catch (err) {
+            AppToast.error('فشل قراءة ملف Excel: ' + (err.message || err));
+          }
+        };
+        reader.readAsArrayBuffer(file);
+        return;
+      }
+
+      const reader = new FileReader();
+      reader.onload = () => {
+        try {
+          const parsed = parseCsvText(reader.result);
+          openParsedFile(parsed ? parsed.headers : [], parsed ? parsed.rows : []);
+        } catch (err) {
+          AppToast.error('فشل قراءة الملف: ' + (err.message || err));
+        }
+      };
+      reader.readAsText(file, 'utf-8');
+    };
+    input.click();
+  };
+
+  // Mapping + preview + import modal for quantity products (sale warehouses)
+  window._openProductImportMappingModal = async (o, headers, rows) => {
+    // --- Reference data: warehouses / sizes / colors ---
+    let warehouses = [], allSizes = [], colorsList = [];
+    try {
+      const [whRes, szRes, colRes] = await Promise.all([
+        electronApi.invoke('admin:get-warehouses'),
+        electronApi.invoke('admin:get-sizes'),
+        electronApi.invoke('admin:get-colors')
+      ]);
+      warehouses = (whRes?.data || whRes || []).filter(w => w.is_active !== 0);
+      allSizes = (Array.isArray(szRes) ? szRes : (szRes?.data || [])).filter(s => s.is_active !== 0);
+      colorsList = (Array.isArray(colRes) ? colRes : (colRes?.data || [])).filter(c => c.is_active !== 0);
+    } catch (e) { console.warn('Product import: failed loading reference data', e); }
+    if (!warehouses.length) warehouses = [{ id: 1, code: 'MAIN', name: 'المخزن الرئيسي', is_default: 1 }];
+
+    // Sizes relevant to this category (backend fuzzy match per type + local filter)
+    const sizeTypes = new Set((o.size_category_types || []).map(t => String(t).toUpperCase()));
+    [o.category_type, o.category_name].forEach(t => { if (t) sizeTypes.add(String(t).toUpperCase()); });
+    let sizes = allSizes.filter(s => sizeTypes.has(String(s.category_type || '').toUpperCase()));
+    const extraSizeLists = await Promise.all([...sizeTypes].map(t =>
+      electronApi.invoke('admin:get-sizes', { categoryType: t }).catch(() => null)
+    ));
+    extraSizeLists.forEach(r => {
+      const list = Array.isArray(r) ? r : (r?.data || []);
+      list.forEach(s => { if (s.is_active !== 0 && !sizes.some(x => x.id === s.id)) sizes.push(s); });
+    });
+
+    const normTxt = (v) => String(v ?? '').trim().replace(/\s+/g, ' ').toLowerCase();
+    const normNum = (v) => {
+      const s = String(v ?? '').replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/[^\d.\-]/g, '');
+      const n = parseFloat(s);
+      return isNaN(n) ? 0 : n;
+    };
+    const colLetter = (i) => 'أبجد'[i] || String(i + 1);
+
+    const sizeByKey = new Map();
+    const rebuildSizeMap = () => {
+      sizeByKey.clear();
+      sizes.forEach(s => {
+        if (s.id != null) sizeByKey.set(String(s.id), s);
+        if (s.name) sizeByKey.set(normTxt(s.name), s);
+        if (s.code) sizeByKey.set(normTxt(s.code), s);
+      });
+    };
+    rebuildSizeMap();
+
+    const colorByKey = new Map();
+    const rebuildColorMap = () => {
+      colorByKey.clear();
+      colorsList.forEach(c => {
+        if (c.id != null) colorByKey.set(String(c.id), c);
+        if (c.name) colorByKey.set(normTxt(c.name), c);
+      });
+    };
+    rebuildColorMap();
+
+    const whByKey = new Map();
+    warehouses.forEach(w => {
+      if (w.id != null) whByKey.set(String(w.id), w);
+      if (w.code) whByKey.set(String(w.code).trim().toUpperCase(), w);
+      if (w.name) whByKey.set(normTxt(w.name), w);
+    });
+    const defaultWh = warehouses.find(w => w.is_default) || warehouses[0];
+
+    const resolveWarehouse = (raw) => {
+      const t = String(raw ?? '').trim();
+      if (!t) return defaultWh;
+      if (whByKey.has(t)) return whByKey.get(t);
+      const up = t.toUpperCase();
+      if (whByKey.has(up)) return whByKey.get(up);
+      const nt = normTxt(t);
+      if (whByKey.has(nt)) return whByKey.get(nt);
+      return warehouses.find(w => {
+        const wn = normTxt(w.name);
+        return (wn && (wn.includes(nt) || nt.includes(wn))) || String(w.code || '').toUpperCase() === up;
+      }) || null;
+    };
+
+    const resolveSize = async (raw) => {
+      const t = String(raw ?? '').trim();
+      if (!t) return null;
+      const hit = sizeByKey.get(t) || sizeByKey.get(t.toUpperCase()) || sizeByKey.get(normTxt(t));
+      if (hit) return hit;
+      try {
+        const res = await _invokeStrict('admin:create-size', {
+          category_type: o.size_create_category_type || (o.size_category_types || [])[0] || o.category_type || 'CUSTOM',
+          name: t, code: t
+        });
+        const sd = res?.data || res || {};
+        const created = sd.id ? sd : (sd.items && sd.items[0]) || null;
+        if (created && created.id) {
+          sizes.push({ id: created.id, name: created.name || t, code: created.code || t, category_type: o.size_create_category_type || o.category_type, is_active: 1 });
+          rebuildSizeMap();
+          return created;
+        }
+      } catch (e) { console.warn('auto-create size failed:', t, e); }
+      return null;
+    };
+
+    const resolveColor = async (raw) => {
+      const t = String(raw ?? '').trim();
+      if (!t) return null;
+      const hit = colorByKey.get(t) || colorByKey.get(normTxt(t));
+      if (hit) return hit;
+      try {
+        const res = await _invokeStrict('admin:create-color', { name: t, hex_code: '#1e293b' });
+        const cd = res?.data || res || {};
+        const created = cd.id ? cd : (cd.items && cd.items[0]) || null;
+        if (created && created.id) {
+          colorsList.push({ id: created.id, name: created.name || t, hex_code: created.hex_code || created.hexCode || '#1e293b', is_active: 1 });
+          rebuildColorMap();
+          return created;
+        }
+      } catch (e) { console.warn('auto-create color failed:', t, e); }
+      return null;
+    };
+
+    // --- Column auto-mapping ---
+    const FIELD_OPTIONS = [
+      ['name', '📦 اسم الصنف *'],
+      ['code', '🔢 كود الصنف'],
+      ['sale_price', '💰 سعر البيع'],
+      ['rental_price', '🕐 سعر الإيجار'],
+      ['cost_price', '💵 سعر التكلفة *'],
+      ['quantity', '🔢 الكمية *'],
+      ['size', '📏 المقاس'],
+      ['color', '🎨 اللون'],
+      ['warehouse', '🏬 المخزن *'],
+      ['barcode', '🏷️ الباركود / SKU'],
+      ['reorder', '🔔 حد إعادة الطلب'],
+      ['description', '📝 الوصف'],
+      ['skip', '— تجاهل —']
+    ];
+
+    const guessMapping = headers.map((h, idx) => {
+      const samples = rows.slice(0, 6).map(r => String(r[idx] || ''));
+      const text = `${h} ${samples.join(' ')}`.toLowerCase();
+      if (/باركود|barcode/.test(text)) return 'barcode';
+      if (/مخزن|فرع|warehouse|branch/.test(text)) return 'warehouse';
+      if (/مقاس|size/.test(text) && !/اسم|name|صنف/.test(text)) return 'size';
+      if (/لون|color/.test(text)) return 'color';
+      if (/ايجار|إيجار|rental|تاجير/.test(text)) return 'rental_price';
+      if (/تكلف|cost|شراء/.test(text)) return 'cost_price';
+      if (/بيع|sale/.test(text)) return 'sale_price';
+      if (/كمي|quantity|qty|عدد|رصيد|available/.test(text)) return 'quantity';
+      if (/وصف|description|notes|ملاحظ/.test(text)) return 'description';
+      if (/اعاد|إعادة|reorder|حد.*طلب/.test(text)) return 'reorder';
+      if (/كود|code|sku/.test(text)) return idx === 0 ? 'name' : 'code';
+      if (/اسم|name|صنف|item|product|موديل|model/.test(text)) return 'name';
+      return idx === 0 ? 'name' : 'skip';
+    });
+    if (!guessMapping.includes('name')) guessMapping[0] = 'name';
+    if (!guessMapping.includes('quantity')) {
+      const alt = guessMapping.findIndex((m, i) => m === 'skip' && i !== guessMapping.indexOf('name'));
+      if (alt >= 0) guessMapping[alt] = 'quantity';
+    }
+
+    const mapping = [...guessMapping];
+
+    const getPreviewRows = () => {
+      const idxOf = (f) => mapping.indexOf(f);
+      const pick = (r, f) => { const i = idxOf(f); return i >= 0 ? String(r[i] ?? '').trim() : '—'; };
+      return rows.slice(0, 5).map(r => ({
+        name: pick(r, 'name'), size: pick(r, 'size'), color: pick(r, 'color'),
+        wh: pick(r, 'warehouse'), qty: pick(r, 'quantity'),
+        sale: pick(r, 'sale_price'), cost: pick(r, 'cost_price')
+      }));
+    };
+
+    const catOptions = Array.isArray(o.category_options) && o.category_options.length ? o.category_options : null;
+    const unitOptions = Array.isArray(o.unit_type_options) && o.unit_type_options.length ? o.unit_type_options : null;
+
+    const buildContent = () => {
+      const mappingRows = headers.map((h, i) => {
+        const samples = rows.slice(0, 3).map(r => String(r[i] || '').slice(0, 30)).filter(Boolean).join(' • ') || '—';
+        return `
+          <tr>
+            <td style="font-weight: 700; color: var(--color-gold-400);">${colLetter(i)}</td>
+            <td><strong>${esc(h || '(بدون عنوان)')}</strong><div style="font-size: 10px; color: var(--text-muted); margin-top: 2px;">عينة: ${esc(samples)}</div></td>
+            <td style="width: 180px;">
+              <select class="form-control prod-map-select" data-col="${i}" style="padding: 4px 8px; font-size: 12px;">
+                ${FIELD_OPTIONS.map(([v, l]) => `<option value="${v}" ${mapping[i] === v ? 'selected' : ''}>${l}</option>`).join('')}
+              </select>
+            </td>
+          </tr>`;
+      }).join('');
+
+      const previewRows = getPreviewRows().map(p => `
+        <tr>
+          <td><strong>${esc(p.name || '—')}</strong></td>
+          <td>${esc(p.size || '—')}</td>
+          <td>${esc(p.color || '—')}</td>
+          <td>${esc(p.wh || '—')}</td>
+          <td>${esc(p.qty || '—')}</td>
+          <td>${esc(p.sale || '—')}</td>
+          <td>${esc(p.cost || '—')}</td>
+        </tr>`).join('');
+
+      return `
+        <div style="display: flex; flex-direction: column; gap: 14px;">
+          <div style="background: rgba(59,130,246,0.08); border: 1px solid rgba(59,130,246,0.3); border-radius: 8px; padding: 10px 14px; font-size: 12px; color: var(--text-secondary);">
+            📄 تم قراءة <strong>${rows.length}</strong> صف بيانات من <strong>${headers.length}</strong> أعمدة.
+            راجع ربط الأعمدة بالحقول ثم اضغط "بدء الاستيراد". عمود المخزن يحدد وجهة كل منتج.
+          </div>
+
+          ${(catOptions || unitOptions) ? `
+          <div style="display: flex; gap: 12px; flex-wrap: wrap;">
+            ${catOptions ? `
+            <div class="form-group" style="flex: 1; min-width: 200px; margin-bottom: 0;">
+              <label class="form-label">القسم / التصنيف المُستورد إليه</label>
+              <select id="imp-cat-select" class="form-control">
+                ${catOptions.map(c => `<option value="${c.id ?? ''}" data-code="${esc(c.code || '')}" data-name="${esc(c.name)}" ${String(c.id) === String(o.category_id) ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}
+              </select>
+            </div>` : ''}
+            ${unitOptions ? `
+            <div class="form-group" style="flex: 1; min-width: 160px; margin-bottom: 0;">
+              <label class="form-label">وحدة القياس الافتراضية</label>
+              <select id="imp-unit-type" class="form-control">
+                ${unitOptions.map(u => `<option value="${u.value}" ${u.value === 'PIECE' ? 'selected' : ''}>${u.label}</option>`).join('')}
+              </select>
+            </div>` : ''}
+          </div>` : ''}
+
+          <div>
+            <div style="font-size: 13px; font-weight: 700; margin-bottom: 8px;">🔗 ربط أعمدة الملف بالحقول</div>
+            <div style="max-height: 220px; overflow-y: auto; border: 1px solid var(--border-color); border-radius: 8px;">
+              <table class="app-table" style="margin: 0; font-size: 12px;">
+                <thead><tr><th style="width: 40px;">#</th><th>عمود الملف + عينة القيم</th><th>يُخزَّن كـ</th></tr></thead>
+                <tbody>${mappingRows}</tbody>
+              </table>
+            </div>
+          </div>
+
+          <div>
+            <div style="font-size: 13px; font-weight: 700; margin-bottom: 8px;">👁️ معاينة أول 5 صفوف (بعد الربط)</div>
+            <div style="border: 1px solid var(--border-color); border-radius: 8px; overflow-x: auto;">
+              <table class="app-table" style="margin: 0; font-size: 12px;">
+                <thead><tr><th>الصنف</th><th>المقاس</th><th>اللون</th><th>المخزن</th><th>الكمية</th><th>البيع</th><th>التكلفة</th></tr></thead>
+                <tbody id="prod-import-preview-tbody">${previewRows}</tbody>
+              </table>
+            </div>
+          </div>
+
+          <div id="prod-import-status" style="font-size: 12px; color: var(--text-secondary); min-height: 18px;"></div>
+        </div>
+      `;
+    };
+
+    AppModal.open({
+      title: `${o.title} — ${rows.length} صف`,
+      contentHtml: buildContent(),
+      footerHtml: `
+        <button class="btn-secondary" onclick="AppModal.close()">إلغاء</button>
+        <button class="btn-accent-action" id="btn-run-prod-import" data-no-autoclose>🚀 بدء الاستيراد</button>
+      `,
+      width: '780px'
+    });
+
+    // Live re-map preview
+    document.querySelectorAll('.prod-map-select').forEach(sel => {
+      sel.addEventListener('change', () => {
+        mapping[Number(sel.getAttribute('data-col'))] = sel.value;
+        const tb = document.getElementById('prod-import-preview-tbody');
+        if (tb) tb.innerHTML = getPreviewRows().map(p => `
+          <tr>
+            <td><strong>${esc(p.name || '—')}</strong></td>
+            <td>${esc(p.size || '—')}</td>
+            <td>${esc(p.color || '—')}</td>
+            <td>${esc(p.wh || '—')}</td>
+            <td>${esc(p.qty || '—')}</td>
+            <td>${esc(p.sale || '—')}</td>
+            <td>${esc(p.cost || '—')}</td>
+          </tr>`).join('');
+      });
+    });
+
+    document.getElementById('btn-run-prod-import')?.addEventListener('click', async () => {
+      const ni = mapping.indexOf('name');
+      if (ni < 0) { AppToast.error('يجب ربط عمود اسم الصنف قبل الاستيراد.'); return; }
+      const ci = mapping.indexOf('code'), si = mapping.indexOf('sale_price'), ri = mapping.indexOf('rental_price'),
+        ki = mapping.indexOf('cost_price'), qi = mapping.indexOf('quantity'), szi = mapping.indexOf('size'),
+        coi = mapping.indexOf('color'), wi = mapping.indexOf('warehouse'), bi = mapping.indexOf('barcode'),
+        oi = mapping.indexOf('reorder'), di = mapping.indexOf('description');
+
+      // Selected category / unit type (when options provided)
+      let cat = { id: o.category_id, code: o.category_type, name: o.category_name };
+      const catSel = document.getElementById('imp-cat-select');
+      if (catSel && catOptions) {
+        const opt = catSel.selectedOptions?.[0];
+        cat = {
+          id: opt?.value ? Number(opt.value) : null,
+          code: opt?.getAttribute('data-code') || o.category_type,
+          name: opt?.getAttribute('data-name') || catSel.value || o.category_name
+        };
+      }
+      const unitType = document.getElementById('imp-unit-type')?.value || 'PIECE';
+
+      const statusEl = document.getElementById('prod-import-status');
+      const btn = document.getElementById('btn-run-prod-import');
+      btn.disabled = true;
+
+      let skipped = 0;
+      const rowErrors = [];
+      const resolved = [];
+
+      // ── Phase 1: resolve & validate every row ──
+      for (let i = 0; i < rows.length; i++) {
+        const r = rows[i];
+        if (statusEl) statusEl.textContent = `⏳ جاري تجهيز الصفوف... ${i + 1} / ${rows.length}`;
+
+        const name = String(r[ni] || '').trim();
+        if (!name) { skipped++; continue; }
+        const qty = qi >= 0 ? normNum(r[qi]) : 1;
+        if (!(qty > 0)) { skipped++; continue; }
+
+        const whRaw = wi >= 0 ? String(r[wi] || '').trim() : '';
+        const wh = resolveWarehouse(whRaw);
+        if (!wh) {
+          if (rowErrors.length < 10) rowErrors.push(`صف ${i + 2}: مخزن غير معروف "${whRaw}"`);
+          continue;
+        }
+
+        let sizeObj = null;
+        if (szi >= 0 && String(r[szi] || '').trim()) {
+          sizeObj = await resolveSize(r[szi]);
+          if (!sizeObj) {
+            if (rowErrors.length < 10) rowErrors.push(`صف ${i + 2}: تعذر التعرف على المقاس "${String(r[szi]).trim()}"`);
+            continue;
+          }
+        }
+
+        let colorObj = null;
+        if (coi >= 0 && String(r[coi] || '').trim()) {
+          colorObj = await resolveColor(r[coi]);
+          if (!colorObj) {
+            if (rowErrors.length < 10) rowErrors.push(`صف ${i + 2}: تعذر التعرف على اللون "${String(r[coi]).trim()}"`);
+            continue;
+          }
+        }
+
+        resolved.push({
+          name,
+          code: ci >= 0 ? String(r[ci] || '').trim() : '',
+          sale: si >= 0 ? normNum(r[si]) : 0,
+          rental: ri >= 0 ? normNum(r[ri]) : 0,
+          cost: ki >= 0 ? normNum(r[ki]) : 0,
+          qty,
+          whId: Number(wh.id),
+          sizeId: sizeObj ? Number(sizeObj.id) : null,
+          colorId: colorObj ? Number(colorObj.id) : null,
+          sku: bi >= 0 ? String(r[bi] || '').trim() : '',
+          reorder: oi >= 0 ? normNum(r[oi]) : 0,
+          desc: di >= 0 ? String(r[di] || '').trim() : ''
+        });
+      }
+
+      // ── Phase 2: group rows into products (by name) → variants → per-warehouse qty ──
+      const prodMap = new Map();
+      resolved.forEach(row => {
+        const key = normTxt(row.name);
+        if (!prodMap.has(key)) prodMap.set(key, { name: row.name, rows: [], order: prodMap.size });
+        prodMap.get(key).rows.push(row);
+      });
+
+      let productsCreated = 0, variantsCreated = 0, stockMoves = 0;
+      const productErrors = [];
+
+      let pIdx = 0;
+      for (const [, p] of prodMap) {
+        pIdx++;
+        if (statusEl) statusEl.textContent = `⏳ جاري إنشاء المنتجات... ${pIdx} / ${prodMap.size} — ${p.name}`;
+        try {
+          const prodCost = p.rows.map(r => r.cost).find(c => c > 0) || 0;
+          if (!(prodCost > 0)) throw new Error('سعر التكلفة مفقود أو صفر');
+          const prodSale = p.rows.map(r => r.sale).find(v => v > 0) || 0;
+          const prodRental = p.rows.map(r => r.rental).find(v => v > 0) || 0;
+          const prodReorder = p.rows.map(r => r.reorder).find(v => v > 0) || 0;
+          const prodCode = p.rows.map(r => r.code).find(v => v) || '';
+          const prodDesc = p.rows.map(r => r.desc).find(v => v) || '';
+
+          // variant key = size+color+prices+sku ; value accumulates qty per warehouse
+          const vMap = new Map();
+          const whOrder = [];
+          p.rows.forEach(r => {
+            const vk = `${r.sizeId || 0}|${r.colorId || 0}|${r.sale}|${r.rental}|${r.cost}|${normTxt(r.sku)}`;
+            if (!vMap.has(vk)) {
+              vMap.set(vk, { size_id: r.sizeId, color_id: r.colorId, sku: r.sku, sale: r.sale, rental: r.rental, cost: r.cost, whQty: new Map() });
+            }
+            const v = vMap.get(vk);
+            v.whQty.set(r.whId, (v.whQty.get(r.whId) || 0) + r.qty);
+            if (!whOrder.includes(r.whId)) whOrder.push(r.whId);
+          });
+          const primaryWhId = whOrder[0];
+          const myVariants = [...vMap.values()].map((v, i) => ({
+            _key: i,
+            size_id: v.size_id,
+            color_id: v.color_id,
+            sku: v.sku || `IMP-${p.order + 1}-${i + 1}`,
+            barcode: v.sku || undefined,
+            initial_quantity: v.whQty.get(primaryWhId) || 0,
+            sale_price: v.sale > 0 ? v.sale : undefined,
+            rental_price: v.rental > 0 ? v.rental : undefined,
+            cost_price: v.cost > 0 ? v.cost : undefined,
+            _whQty: v.whQty
+          }));
+          const totalQty = myVariants.reduce((s, v) => s + [...v._whQty.values()].reduce((a, b) => a + b, 0), 0);
+
+          const cres = await _invokeStrict('inventory:create-quantity-product', {
+            name: p.name,
+            code: prodCode || undefined,
+            category_id: cat.id || undefined,
+            category_type: cat.code || cat.type || o.category_type,
+            category_name: cat.name || o.category_name,
+            sale_price: prodSale,
+            rental_price: prodRental,
+            cost_price: prodCost,
+            total_quantity: totalQty,
+            reorder_level: prodReorder,
+            description: prodDesc || undefined,
+            warehouse_id: primaryWhId,
+            targetWarehouse: primaryWhId,
+            operation_type: 'SALE',
+            unit_type: unitType,
+            variants: myVariants.map(({ _key, _whQty, ...rest }) => rest)
+          });
+          const cdata = cres?.data || cres || {};
+          const productId = cdata.id;
+          productsCreated++;
+          variantsCreated += myVariants.length;
+
+          // ── distribute remaining warehouse quantities via stock adjustment ──
+          let createdVarList = Array.isArray(cdata.variants) ? cdata.variants : null;
+          if (!createdVarList && productId) {
+            try {
+              const vRes = await _invokeStrict('inventory:get-product-variants', { productId });
+              const extract = (r) => Array.isArray(r) ? r : (Array.isArray(r?.data) ? r.data : []);
+              const seen = new Set();
+              createdVarList = extract(vRes).filter(v => {
+                if (Number(v.product_id) !== Number(productId)) return false;
+                const vid = v.variant_id || v.id;
+                if (seen.has(vid)) return false;
+                seen.add(vid);
+                return true;
+              });
+            } catch (_) { createdVarList = null; }
+          }
+          const bySku = new Map();
+          (createdVarList || []).forEach(cv => {
+            const k = cv.sku || cv.barcode;
+            if (k && !bySku.has(k)) bySku.set(k, cv);
+          });
+
+          for (let vi = 0; vi < myVariants.length; vi++) {
+            const mv = myVariants[vi];
+            const cv = bySku.get(mv.sku) || (createdVarList && createdVarList[vi]) || null;
+            const variantId = cv ? (cv.variant_id || cv.id || cv.variantId) : null;
+            for (const [whId, qty] of mv._whQty) {
+              // initial_quantity already covers the primary warehouse
+              if (whId === primaryWhId && mv.initial_quantity > 0) continue;
+              if (!variantId) { stockMoves++; continue; }
+              try {
+                await _invokeStrict('inventory:adjust-stock', {
+                  productId,
+                  variantId,
+                  warehouseId: whId,
+                  deltaQty: qty,
+                  reason: 'استيراد من Excel',
+                  notes: `استيراد منتج: ${p.name}`
+                });
+                stockMoves++;
+              } catch (ae) {
+                if (productErrors.length < 10) productErrors.push(`${p.name}: فشل توزيع كمية ${qty} على المخزن #${whId} — ${ae.message || ae}`);
+              }
+            }
+          }
+        } catch (err) {
+          if (productErrors.length < 10) productErrors.push(`${p.name} — ${err.message || err}`);
+        }
+      }
+
+      if (statusEl) {
+        statusEl.innerHTML = `✅ اكتمل الاستيراد: <strong>${productsCreated}</strong> منتج، <strong>${variantsCreated}</strong> تشكيلة، <strong>${stockMoves}</strong> حركة مخزون` +
+          ` | <strong>${skipped}</strong> صف متخطى` +
+          (rowErrors.length || productErrors.length ? `<br><span style="color: var(--color-danger);">أخطاء:<br>${[...rowErrors, ...productErrors].join('<br>')}</span>` : '');
+      }
+      AppToast.success(`تم استيراد ${productsCreated} منتج بنجاح (${variantsCreated} تشكيلة)`);
+      btn.disabled = false;
+      btn.textContent = '✅ تمت العملية — إغلاق';
+      try { o.refresh && o.refresh(); } catch (_) {}
+      try { window._notifyInventoryChanged && window._notifyInventoryChanged(); } catch (_) {}
+    });
+  };
+
   // --- Global Unit/Product Action Handlers (تعمل من أي صفحة مخزون) ---
   window._refreshUnitsViews = () => {
     if (window._currentRentalRefresh && document.getElementById('suits-table-body')) { window._currentRentalRefresh(); return; }
@@ -13342,7 +14005,10 @@
           <h2 style="font-size: 20px; font-weight: 700;">👞 مخزون الأحذية الكمي (Shoes Inventory)</h2>
           <p style="color: var(--text-secondary); font-size: 13px;">إدارة كميات ومقاسات الأحذية الكلاسيك للبيع والتأجير، تعديل وحذف الأصناف والفلترة السريعة.</p>
         </div>
-        <button id="btn-add-shoe-product" class="btn-accent-action">+ إضافة صنف حذاء جديد</button>
+        <div style="display: flex; gap: 10px;">
+          <button id="btn-import-shoe-excel" class="btn-secondary" style="font-size: 13px; font-weight: 600; padding: 8px 16px;" title="استيراد أصناف الأحذية من ملف Excel أو CSV">📥 استيراد Excel</button>
+          <button id="btn-add-shoe-product" class="btn-accent-action">+ إضافة صنف حذاء جديد</button>
+        </div>
       </div>
 
       <div class="table-card">
@@ -13821,6 +14487,17 @@
       };
     });
 
+    document.getElementById('btn-import-shoe-excel')?.addEventListener('click', () => {
+      window._openSaleProductExcelImport({
+        title: '📥 استيراد أحذية من Excel',
+        category_type: 'SHOES',
+        category_name: 'أحذية كلاسيك',
+        size_category_types: ['SHOE', 'SHOES'],
+        size_create_category_type: 'SHOE',
+        refresh: () => renderShoesPage()
+      });
+    });
+
     window._openAdjustStockModal = async (prodId, prodName) => {
       let warehouses = [];
       let variants = [];
@@ -14173,7 +14850,10 @@
           <h2 style="font-size: 20px; font-weight: 700;">🎀 مخزون الإكسسوارات والإضافات (Accessories)</h2>
           <p style="color: var(--text-secondary); font-size: 13px;">إدارة ربطات العنق، الببيونات، أزرار الأكمام، والقمصان الرجالية وإضافات البدل مع الفلترة والتعديل.</p>
         </div>
-        <button id="btn-add-accessory-product" class="btn-accent-action">+ إضافة إكسسوار جديد</button>
+        <div style="display: flex; gap: 10px;">
+          <button id="btn-import-acc-excel" class="btn-secondary" style="font-size: 13px; font-weight: 600; padding: 8px 16px;" title="استيراد الإكسسوارات من ملف Excel أو CSV">📥 استيراد Excel</button>
+          <button id="btn-add-accessory-product" class="btn-accent-action">+ إضافة إكسسوار جديد</button>
+        </div>
       </div>
 
       <div class="table-card">
@@ -14676,6 +15356,31 @@
       };
     });
 
+    document.getElementById('btn-import-acc-excel')?.addEventListener('click', async () => {
+      let catOptions = null;
+      try {
+        const catRes = await electronApi.invoke('admin:get-categories');
+        const accCats = (catRes?.data || []).filter(c =>
+          (c.type === 'ACCESSORIES' || c.code === 'TIES' || c.code === 'ACCESSORIES') &&
+          c.is_active !== 0 && c.operation_type !== 'SALE'
+        );
+        if (accCats.length) {
+          catOptions = accCats.map(c => ({ id: c.id, code: c.code || c.type || 'ACCESSORIES', name: c.name }));
+        }
+      } catch (_) { }
+      const sizeTypes = ['ACCESSORIES', 'ACCESSORY', 'TIES', ...(catOptions || []).map(c => c.code)];
+      window._openSaleProductExcelImport({
+        title: '📥 استيراد إكسسوارات من Excel',
+        category_type: 'ACCESSORIES',
+        category_name: catOptions?.[0]?.name || 'إكسسوارات',
+        category_id: catOptions?.[0]?.id || null,
+        category_options: catOptions,
+        size_category_types: [...new Set(sizeTypes)],
+        size_create_category_type: 'ACCESSORIES',
+        refresh: () => renderAccessoriesPage()
+      });
+    });
+
     // Wire stock adjustment for accessories
     window._openAccAdjustModal = async (prodId, prodName) => {
       let warehouses = [];
@@ -14808,7 +15513,10 @@
           <h2 style="font-size: 20px; font-weight: 700;">${icon} مخزون ${catName} (${catCode}) ${isSaleCategory ? '<span class="badge badge-mode-sale" style="font-size: 13px; vertical-align: middle;">🛍️ قسم بيع مباشر</span>' : '<span class="badge badge-mode-rental" style="font-size: 13px; vertical-align: middle;">👔 قسم إيجار</span>'}</h2>
           <p style="color: var(--text-secondary); font-size: 13px;">إدارة أصناف وموديلات ${catName}، الأرصدة الحالية، والتسويات الجردية والأسعار.</p>
         </div>
-        <button id="btn-add-dynamic-product" class="btn-accent-action">+ إضافة صنف جديد في ${catName}</button>
+        <div style="display: flex; gap: 10px;">
+          ${isSaleCategory ? `<button id="btn-import-dyn-excel" class="btn-secondary" style="font-size: 13px; font-weight: 600; padding: 8px 16px;" title="استيراد أصناف هذا القسم من ملف Excel أو CSV">📥 استيراد Excel</button>` : ''}
+          <button id="btn-add-dynamic-product" class="btn-accent-action">+ إضافة صنف جديد في ${catName}</button>
+        </div>
       </div>
 
       <!-- Category KPIs -->
@@ -15475,6 +16183,19 @@
           AppToast.error(err.message || 'فشل في حفظ الصنف');
         }
       };
+    });
+
+    document.getElementById('btn-import-dyn-excel')?.addEventListener('click', () => {
+      window._openSaleProductExcelImport({
+        title: `📥 استيراد منتجات [${catName}] من Excel`,
+        category_id: catId || null,
+        category_type: catCode,
+        category_name: catName,
+        size_category_types: [catCode, catObj?.type, catObj?.code].filter(Boolean),
+        size_create_category_type: catCode,
+        unit_type_options: Object.keys(unitMap).map(k => ({ value: k, label: unitMap[k] })),
+        refresh: () => renderDynamicCategoryPage(catCode, catName)
+      });
     });
 
     // Wire adjust stock modal
@@ -19326,6 +20047,23 @@
     const startDateFilter = container.dataset.startDateFilter || '';
     const endDateFilter = container.dataset.endDateFilter || '';
     const sessionScope = container.dataset.sessionScope || 'ALL'; // 'ALL' = كل الحركات، 'CURRENT' = الجلسة الحالية/الأخيرة، أو رقم الجلسة
+    const warehouseFilter = container.dataset.warehouseFilter || 'ALL';
+    const warehouseTypeFilter = container.dataset.warehouseTypeFilter || 'ALL';
+    const itemCategoryFilter = container.dataset.itemCategoryFilter || 'ALL';
+
+    // جلب قائمة المخازن لفلتر إيرادات كل مخزن
+    let warehousesList = [];
+    try {
+      const whRes = await electronApi.invoke('admin:get-warehouses');
+      warehousesList = (whRes?.data || whRes || []).filter?.(w => w && w.id && w.is_active !== 0) || [];
+    } catch (_) { }
+
+    // جلب أقسام المنتجات (من البيانات الأساسية) لفلتر إيراد كل قسم
+    let categoriesList = [];
+    try {
+      const catRes = await electronApi.invoke('admin:get-categories');
+      categoriesList = (catRes?.data || catRes || []).filter?.(c => c && c.id && c.is_active !== 0) || [];
+    } catch (_) { }
 
     let res = null;
     try {
@@ -19335,6 +20073,9 @@
         paymentMethod: paymentMethodFilter,
         startDate: startDateFilter || null,
         endDate: endDateFilter || null,
+        warehouseId: warehouseFilter === 'ALL' ? null : warehouseFilter,
+        warehouseType: warehouseTypeFilter === 'ALL' ? null : warehouseTypeFilter,
+        categoryId: itemCategoryFilter === 'ALL' ? null : itemCategoryFilter,
         limit: 200
       });
     } catch (_) {}
@@ -19423,6 +20164,28 @@
             <option value="RENTAL" ${operationTypeFilter === 'RENTAL' ? 'selected' : ''}>👔 حركات الإيجار (الافتراضي)</option>
             <option value="SALE" ${operationTypeFilter === 'SALE' ? 'selected' : ''}>🛍️ حركات البيع (POS)</option>
             <option value="ALL" ${operationTypeFilter === 'ALL' ? 'selected' : ''}>🌐 الكل (إيجار + بيع)</option>
+          </select>
+
+          <label style="font-size: 12px; color: var(--text-secondary); font-weight: 600;">قسم المخازن:</label>
+          <select id="tx-warehouse-type-filter" class="form-control" style="width: auto; padding: 4px 8px; font-size: 12px; font-weight: 700;">
+            <option value="ALL" ${warehouseTypeFilter === 'ALL' ? 'selected' : ''}>🏬 كل أقسام المخازن</option>
+            <option value="RENTAL" ${warehouseTypeFilter === 'RENTAL' ? 'selected' : ''}>👔 مخازن الإيجار (البدل)</option>
+            <option value="SALE" ${warehouseTypeFilter === 'SALE' ? 'selected' : ''}>🛍️ مخازن البيع</option>
+          </select>
+
+          <label style="font-size: 12px; color: var(--text-secondary); font-weight: 600;">المخزن:</label>
+          <select id="tx-warehouse-filter" class="form-control" style="width: auto; min-width: 200px; padding: 4px 8px; font-size: 12px;">
+            <option value="ALL" ${warehouseFilter === 'ALL' ? 'selected' : ''}>📦 كل المخازن المتاحة</option>
+            ${warehousesList.length === 0 ? '<option value="ALL" disabled>⚠️ لا توجد مخازن نشطة حالياً</option>' : ''}
+            ${warehousesList.filter(w => w.operation_type !== 'SALE').length ? `<optgroup label="👔 مخازن الإيجار">${warehousesList.filter(w => w.operation_type !== 'SALE').map(w => `<option value="${w.id}" ${String(warehouseFilter) === String(w.id) ? 'selected' : ''}>${w.name || w.code || ('مخزن ' + w.id)} — متاح: ${w.available_qty !== undefined ? w.available_qty : '—'}</option>`).join('')}</optgroup>` : ''}
+            ${warehousesList.filter(w => w.operation_type === 'SALE').length ? `<optgroup label="🛍️ مخازن البيع">${warehousesList.filter(w => w.operation_type === 'SALE').map(w => `<option value="${w.id}" ${String(warehouseFilter) === String(w.id) ? 'selected' : ''}>${w.name || w.code || ('مخزن ' + w.id)} — متاح: ${w.available_qty !== undefined ? w.available_qty : '—'}</option>`).join('')}</optgroup>` : ''}
+          </select>
+
+          <label style="font-size: 12px; color: var(--text-secondary); font-weight: 600;">قسم المنتجات:</label>
+          <select id="tx-item-category-filter" class="form-control" style="width: auto; min-width: 160px; padding: 4px 8px; font-size: 12px;">
+            <option value="ALL" ${itemCategoryFilter === 'ALL' ? 'selected' : ''}>🗂️ كل الأقسام</option>
+            ${categoriesList.filter(c => c.operation_type !== 'SALE').length ? `<optgroup label="👔 أقسام الإيجار">${categoriesList.filter(c => c.operation_type !== 'SALE').map(c => `<option value="${c.id}" ${String(itemCategoryFilter) === String(c.id) ? 'selected' : ''}>${c.name}</option>`).join('')}</optgroup>` : ''}
+            ${categoriesList.filter(c => c.operation_type === 'SALE').length ? `<optgroup label="🛍️ أقسام البيع">${categoriesList.filter(c => c.operation_type === 'SALE').map(c => `<option value="${c.id}" ${String(itemCategoryFilter) === String(c.id) ? 'selected' : ''}>${c.name}</option>`).join('')}</optgroup>` : ''}
           </select>
 
           <label style="font-size: 12px; color: var(--text-secondary); font-weight: 600;">نطاق العرض:</label>
@@ -19583,6 +20346,9 @@
     const opFilter = container.querySelector('#tx-operation-type-filter');
     const scopeSel = container.querySelector('#tx-session-scope');
     const methodFilter = container.querySelector('#payment-method-filter');
+    const whFilter = container.querySelector('#tx-warehouse-filter');
+    const whTypeFilter = container.querySelector('#tx-warehouse-type-filter');
+    const itemCatFilter = container.querySelector('#tx-item-category-filter');
     const startInput = container.querySelector('#tx-filter-start');
     const endInput = container.querySelector('#tx-filter-end');
     const btnApply = container.querySelector('#btn-apply-tx-filters');
@@ -19592,6 +20358,9 @@
       if (opFilter) container.dataset.operationTypeFilter = opFilter.value;
       if (scopeSel) container.dataset.sessionScope = scopeSel.value;
       if (methodFilter) container.dataset.paymentMethodFilter = methodFilter.value;
+      if (whFilter) container.dataset.warehouseFilter = whFilter.value;
+      if (whTypeFilter) container.dataset.warehouseTypeFilter = whTypeFilter.value;
+      if (itemCatFilter) container.dataset.itemCategoryFilter = itemCatFilter.value;
       if (startInput) container.dataset.startDateFilter = startInput.value;
       if (endInput) container.dataset.endDateFilter = endInput.value;
       renderSessionTransactionsTab(container);
@@ -19601,12 +20370,18 @@
     if (opFilter) opFilter.addEventListener('change', applyFilters);
     if (scopeSel) scopeSel.addEventListener('change', applyFilters);
     if (methodFilter) methodFilter.addEventListener('change', applyFilters);
+    if (whFilter) whFilter.addEventListener('change', applyFilters);
+    if (whTypeFilter) whTypeFilter.addEventListener('change', applyFilters);
+    if (itemCatFilter) itemCatFilter.addEventListener('change', applyFilters);
 
     if (btnReset) {
       btnReset.addEventListener('click', () => {
         container.dataset.operationTypeFilter = 'RENTAL';
         container.dataset.sessionScope = 'ALL';
         container.dataset.paymentMethodFilter = 'ALL';
+        container.dataset.warehouseFilter = 'ALL';
+        container.dataset.warehouseTypeFilter = 'ALL';
+        container.dataset.itemCategoryFilter = 'ALL';
         container.dataset.startDateFilter = '';
         container.dataset.endDateFilter = '';
         renderSessionTransactionsTab(container);
@@ -20951,6 +21726,104 @@
   }
 
 
+  // WhatsApp Chat Simulation — عرض سجل الرسائل المرسلة للعميل كمحادثة حقيقية
+  window._openBookingChatSim = async (bookingId) => {
+    try {
+      const res = await electronApi.invoke('booking:get-details', { bookingId });
+      const b = res?.data || res;
+      if (!b || !b.id) {
+        if (window.AppToast) window.AppToast.error('لم يتم العثور على بيانات الحجز.');
+        return;
+      }
+
+      const digits = (v) => String(v || '').replace(/\D/g, '');
+      const phoneTail = digits(b.customer_phone).slice(-9);
+
+      let logs = [];
+      try {
+        const lRes = await electronApi.invoke('whatsapp:get-logs', { limit: 500 });
+        logs = (lRes?.data || lRes?.logs || (Array.isArray(lRes) ? lRes : [])) || [];
+      } catch (_) { }
+
+      const customerLogs = logs
+        .filter(l => (b.customer_id && l.customer_id === b.customer_id) || (phoneTail && digits(l.phone).slice(-9) === phoneTail))
+        .sort((a, b2) => String(a.created_at).localeCompare(String(b2.created_at)));
+
+      const statusBadge = (st) => {
+        if (st === 'SENT') return '<span class="badge badge-success" style="font-size: 10px;">✅ تم الإرسال</span>';
+        if (st === 'FAILED') return '<span class="badge badge-danger" style="font-size: 10px;">❌ فشل الإرسال</span>';
+        return '<span class="badge badge-info" style="font-size: 10px;">🔗 رابط مولد</span>';
+      };
+      const fmtDT = (d) => window.UiUtils ? window.UiUtils.formatDate(d, true) : d;
+
+      const bubblesHtml = customerLogs.length === 0 ? `
+        <div style="text-align: center; padding: 40px 20px; color: var(--text-secondary); font-size: 13px;">
+          <div style="font-size: 34px; margin-bottom: 8px;">💬</div>
+          لا توجد رسائل واتساب مسجلة لهذا العميل بعد.<br>
+          <small>ستظهر هنا كل رسالة يتم إرسالها له تلقائياً أو يدوياً مع حالة وصولها.</small>
+        </div>
+      ` : customerLogs.map(l => `
+        <div style="display: flex; justify-content: flex-start; margin-bottom: 12px;">
+          <div style="max-width: 82%; background: var(--bg-card); border: 1px solid var(--border-color); border-radius: 10px 10px 10px 3px; padding: 9px 12px;">
+            <div style="font-size: 12.5px; line-height: 1.7; white-space: pre-wrap; word-break: break-word; color: var(--text-primary);">${String(l.message_template || '').replace(/</g, '&lt;')}</div>
+            <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: 6px;">
+              ${statusBadge(l.sent_status)}
+              <span style="font-size: 10px; color: var(--text-muted);">${fmtDT(l.created_at)}</span>
+            </div>
+            ${l.sent_status === 'FAILED' ? `
+              <div style="margin-top: 6px;">
+                <button type="button" class="btn-secondary btn-chat-resend" data-log-id="${l.id}" style="font-size: 10px; padding: 3px 10px; color: #25d366; border-color: rgba(37,211,102,0.4);">🔁 إعادة إرسال</button>
+              </div>
+            ` : ''}
+          </div>
+        </div>
+      `).join('');
+
+      if (window.AppDrawer) {
+        window.AppDrawer.open({
+          title: `💬 محاكاة شات واتساب — ${b.customer_name || ''}`,
+          width: '480px',
+          contentHtml: `
+            <div style="display: flex; flex-direction: column; gap: 10px; height: 100%;">
+              <div style="background: rgba(37,211,102,0.08); border: 1px solid rgba(37,211,102,0.3); border-radius: 8px; padding: 10px 12px; font-size: 11px; color: var(--text-secondary); line-height: 1.6;">
+                📱 محاكاة لمحادثة واتساب مع <strong>${b.customer_name || 'العميل'}</strong>
+                (${window.UiUtils ? window.UiUtils.formatPhone(b.customer_phone) : (b.customer_phone || '—')})
+                — تعرض الرسائل المسجلة في النظام مع حالة وصولها. عدد الرسائل: <strong>${customerLogs.length}</strong>
+              </div>
+              <div id="chat-sim-body" style="flex: 1; overflow-y: auto; padding: 6px 4px; max-height: 62vh;">
+                ${bubblesHtml}
+              </div>
+            </div>
+          `
+        });
+      } else if (window.AppModal) {
+        window.AppModal.open({
+          title: `💬 محاكاة شات واتساب — ${b.customer_name || ''}`,
+          contentHtml: `<div style="max-height: 60vh; overflow-y: auto;">${bubblesHtml}</div>`,
+          width: '480px'
+        });
+      }
+
+      document.querySelectorAll('.btn-chat-resend').forEach(btn => {
+        btn.addEventListener('click', async () => {
+          try {
+            const r = await electronApi.invoke('whatsapp:resend-log', { logId: Number(btn.dataset.logId) });
+            if (r?.success) {
+              if (window.AppToast) window.AppToast.success('تمت إعادة إرسال الرسالة ✅');
+              window._openBookingChatSim(bookingId);
+            } else {
+              if (window.AppToast) window.AppToast.error(r?.error?.message || r?.error || 'فشلت إعادة الإرسال');
+            }
+          } catch (err) {
+            if (window.AppToast) window.AppToast.error(`خطأ: ${err.message}`);
+          }
+        });
+      });
+    } catch (err) {
+      if (window.AppToast) window.AppToast.error(`خطأ: ${err.message}`);
+    }
+  };
+
   window._openBookingPortfolioModal = async (bookingId) => {
     try {
       const res = await electronApi.invoke('booking:get-details', { bookingId });
@@ -21452,7 +22325,10 @@
       if (!tableBody) return;
 
       const fmt = (v) => window.UiUtils ? window.UiUtils.formatCurrency(v) : (v + ' ج.م');
-      const finFmt = (v) => bookingsFinanceUnlocked ? fmt(v) : '••••';
+      // الأسعار داخل الجدول تظهر دائماً — التعتيم بالضباب يقتصر على الإجماليات السفلية فقط
+      const finMask = (v) => bookingsFinanceUnlocked
+        ? fmt(v)
+        : `<span style="filter: blur(6px); user-select: none; display: inline-flex; align-items: center; gap: 4px; cursor: pointer;" title="الإجماليات محمية — انقر للكشف بالرمز السري 🔐" onclick="window._bkRequestFinanceUnlock && window._bkRequestFinanceUnlock()"><span>${fmt(v)}</span> <span style="font-size: 11px; filter: none;">🔒</span></span>`;
 
       // Calculate totals for currently filtered bookings
       let totalRentFiltered = 0;
@@ -21474,10 +22350,10 @@
         summaryStrip.innerHTML = `
           <div style="display: flex; gap: 16px; align-items: center; flex-wrap: wrap;">
             <span>المعروض: <strong style="color: var(--color-gold-400);">${filtered.length}</strong> حجز</span>
-            <span>إجمالي الإيجار: <strong>${finFmt(totalRentFiltered)}</strong></span>
-            <span>إجمالي المحصل: <strong style="color: var(--color-success);">${finFmt(totalPaidFiltered)}</strong></span>
-            <span>إجمالي الباقي: <strong style="color: var(--color-danger); font-size: 13px;">${finFmt(totalRemFiltered)}</strong></span>
-            ${enableDeposit ? `<span>إجمالي التأمينات: <strong style="color: var(--color-warning);">${finFmt(totalDepFiltered)}</strong></span>` : ''}
+            <span>إجمالي الإيجار: <strong>${finMask(totalRentFiltered)}</strong></span>
+            <span>إجمالي المحصل: <strong style="color: var(--color-success);">${finMask(totalPaidFiltered)}</strong></span>
+            <span>إجمالي الباقي: <strong style="color: var(--color-danger); font-size: 13px;">${finMask(totalRemFiltered)}</strong></span>
+            ${enableDeposit ? `<span>إجمالي التأمينات: <strong style="color: var(--color-warning);">${finMask(totalDepFiltered)}</strong></span>` : ''}
           </div>
           <div style="color: var(--text-muted); font-size: 11px;">
             ${dateFilterFrom || dateFilterTo ? `فلترة الفترة: ${dateFilterFrom || 'البداية'} إلى ${dateFilterTo || 'الآن'}` : 'عرض كل التواريخ'}
@@ -21518,12 +22394,10 @@
             <td><small style="font-weight: 600;">${b.items_summary || 'بدلة فاخرة'}</small></td>
             <td><span style="font-size: 12px;">${b.pickup_date}</span></td>
             <td><span style="font-size: 12px; font-weight: 600; color: ${b.status === 'DELIVERED' && b.return_due_date < today ? 'var(--color-danger)' : 'inherit'};">${b.return_due_date}</span></td>
-            <td style="font-weight: 700;">${finFmt(rentAmount)}</td>
-            <td style="color: var(--color-success); font-weight: 600;">${finFmt(paidAmount)}</td>
+            <td style="font-weight: 700;">${fmt(rentAmount)}</td>
+            <td style="color: var(--color-success); font-weight: 600;">${fmt(paidAmount)}</td>
             <td>
-              ${!bookingsFinanceUnlocked ? `
-                <span style="color: var(--text-muted); font-size: 12px;">🔒</span>
-              ` : remaining === 0 ? `
+              ${remaining === 0 ? `
                 <span class="badge badge-success" style="font-size: 11px;">خالص (0 ج.م)</span>
               ` : `
                 <strong style="color: var(--color-danger); font-size: 13px;">${fmt(remaining)}</strong>
@@ -21531,9 +22405,9 @@
             </td>
             <td>
               ${enableDeposit ? `
-                <span style="font-size: 12px; color: ${bookingsFinanceUnlocked && b.deposit_paid > 0 ? 'var(--color-success)' : 'var(--text-secondary)'}">
-                  ${finFmt(b.total_deposit_amount)}
-                  ${bookingsFinanceUnlocked && b.deposit_paid > 0 ? ' (مسدد)' : bookingsFinanceUnlocked ? ' (منتظر)' : ''}
+                <span style="font-size: 12px; color: ${b.deposit_paid > 0 ? 'var(--color-success)' : 'var(--text-secondary)'}">
+                  ${fmt(b.total_deposit_amount)}
+                  ${b.deposit_paid > 0 ? ' (مسدد)' : ' (منتظر)'}
                 </span>
               ` : `
                 <span style="color: var(--text-muted); font-size: 11px;">—</span>
@@ -21674,7 +22548,7 @@
     });
 
     // قفل/فتح البيانات المالية في الجدول برمز PIN
-    document.getElementById('btn-bk-finance-lock')?.addEventListener('click', async () => {
+    window._bkRequestFinanceUnlock = async () => {
       if (bookingsFinanceUnlocked) {
         bookingsFinanceUnlocked = false;
         renderBookingsPage();
@@ -21716,7 +22590,8 @@
       document.getElementById('btn-bk-fin-confirm')?.addEventListener('click', submit);
       pinInput?.addEventListener('keydown', (e) => { if (e.key === 'Enter') submit(); });
       pinInput?.focus();
-    });
+    };
+    document.getElementById('btn-bk-finance-lock')?.addEventListener('click', () => window._bkRequestFinanceUnlock && window._bkRequestFinanceUnlock());
 
     // Open Booking Tabs button
     document.getElementById('btn-open-booking-tabs')?.addEventListener('click', () => {
@@ -21750,6 +22625,7 @@
           ${canReturn ? actBtn('', `window._openReturnModal(${b.id}, '${jsNum}', '${b.return_due_date}', ${b.deposit_paid})`, 'استلام 📦', 'استلام المرتجع من العميل') : ''}
           ${remaining > 0 && b.status !== 'CANCELLED' ? actBtn('background: #059669; border-color: #059669; color: #fff;', `window._openCollectBookingDebtModal(${b.id}, '${jsNum}', '${jsName}', ${remaining})`, '💰 تصفية الدين', 'تحصيل وتصفية المبلغ المتبقي') : ''}
           ${actBtn('color: #25d366; border-color: rgba(37,211,102,0.5);', `window._openBookingWhatsAppModal(${b.id})`, '💬 رسالة واتساب', 'إرسال رسالة واتساب للعميل مع إمكانية تعديلها')}
+          ${actBtn('color: #0ea5e9; border-color: rgba(14,165,233,0.5);', `window._openBookingChatSim(${b.id})`, '🧪 محاكاة الشات', 'عرض محاكاة محادثة واتساب مع العميل للتحقق من وصول الرسائل')}
           ${actBtn('', `window._openBookingPortfolioModal(${b.id})`, '📁 المحفظة', 'عرض محفظة وبيانات الحجز الكاملة')}
           ${actBtn('color: #10b981; border-color: rgba(16,185,129,0.5);', `window._viewBookingInvoice(${b.id})`, `🧾 ${b.linked_sale_id ? 'الفاتورة المدمجة' : 'صورة الفاتورة'}`, b.linked_sale_id ? 'عرض صورة الفاتورة المدمجة الكاملة (إيجار + بيع)' : 'عرض وطباعة صورة فاتورة الحجز')}
           ${actBtn('', `window._printContractA4Direct(${b.id})`, '📄 طباعة العقد', 'طباعة عقد الإيجار A4')}
@@ -21775,10 +22651,10 @@
             <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 8px; font-size: 12px;">
               <div>📅 الاستلام: <strong>${b.pickup_date}</strong></div>
               <div>📅 الإرجاع: <strong style="color: ${b.status === 'DELIVERED' && b.return_due_date < today ? 'var(--color-danger)' : 'inherit'};">${b.return_due_date}</strong></div>
-              <div>💰 الإيجار: <strong>${bookingsFinanceUnlocked ? fmtA(rentAmount) : '••••'}</strong></div>
-              <div>✅ المدفوع: <strong style="color: var(--color-success);">${bookingsFinanceUnlocked ? fmtA(paidAmount) : '••••'}</strong></div>
-              <div>⏳ الباقي: <strong style="color: ${remaining > 0 ? 'var(--color-danger)' : 'var(--color-success)'};">${bookingsFinanceUnlocked ? fmtA(remaining) : '••••'}</strong></div>
-              ${enableDeposit ? `<div>🛡️ التأمين: <strong>${bookingsFinanceUnlocked ? fmtA(b.total_deposit_amount) : '••••'}</strong></div>` : ''}
+              <div>💰 الإيجار: <strong>${bookingsFinanceUnlocked ? fmtA(rentAmount) : `<span style="filter: blur(5px); user-select: none; cursor: pointer; display: inline-flex; align-items: center; gap: 3px;" title="محمي — انقر للكشف بالرمز السري 🔐" onclick="window._bkRequestFinanceUnlock && window._bkRequestFinanceUnlock()"><span>${fmtA(rentAmount)}</span> <span style="filter: none; font-size: 10px;">🔒</span></span>`}</strong></div>
+              <div>✅ المدفوع: <strong style="color: var(--color-success);">${bookingsFinanceUnlocked ? fmtA(paidAmount) : `<span style="filter: blur(5px); user-select: none; cursor: pointer; display: inline-flex; align-items: center; gap: 3px;" onclick="window._bkRequestFinanceUnlock && window._bkRequestFinanceUnlock()"><span>${fmtA(paidAmount)}</span> <span style="filter: none; font-size: 10px;">🔒</span></span>`}</strong></div>
+              <div>⏳ الباقي: <strong style="color: ${remaining > 0 ? 'var(--color-danger)' : 'var(--color-success)'};">${bookingsFinanceUnlocked ? fmtA(remaining) : `<span style="filter: blur(5px); user-select: none; cursor: pointer; display: inline-flex; align-items: center; gap: 3px;" onclick="window._bkRequestFinanceUnlock && window._bkRequestFinanceUnlock()"><span>${fmtA(remaining)}</span> <span style="filter: none; font-size: 10px;">🔒</span></span>`}</strong></div>
+              ${enableDeposit ? `<div>🛡️ التأمين: <strong>${bookingsFinanceUnlocked ? fmtA(b.total_deposit_amount) : `<span style="filter: blur(5px); user-select: none; cursor: pointer; display: inline-flex; align-items: center; gap: 3px;" onclick="window._bkRequestFinanceUnlock && window._bkRequestFinanceUnlock()"><span>${fmtA(b.total_deposit_amount)}</span> <span style="filter: none; font-size: 10px;">🔒</span></span>`}</strong></div>` : ''}
             </div>
           </div>
 
@@ -22730,6 +23606,7 @@
       VIP_GREETING: 'أهلاً بحضرتك أستاذ {customer_name}، نتشرف ونسعد دائماً بكونك من كبار عملائنا المميزين في محلنا، ونتمنى لك دوام التألق والمناسبات السعيدة دائماً ✨',
       SPECIAL_OFFER: 'أهلاً بك أستاذ {customer_name}، تقديراً لولائك وثقتك بنا، يسعدنا إعلامك بوصول موديلات بدل وتشكيلات حصرية مع خصم خاص لحضرتك 🎁',
       READY_FOR_PICKUP: 'مرحباً {customer_name} 👔، نود إعلامك بأن البدلة وملحقاتها أصبحت جاهزة تماماً للاستلام الآن من المحل. نتشرف بزيارتك في أي وقت!',
+      PREPARATION_DELAY: 'نعتذر عن التأخير أستاذ {customer_name} 🙏\nنود إبلاغكم بأن تجهيز البدلة الخاصة بالحجز #{booking_number} قد تأخر عن موعد الاستلام المحدد ({pickup_date}) بمقدار ({days_late}) يوم.\n\n📦 الأصناف قيد التجهيز:\n{items}\n\nنؤكد لكم أن فريقنا يعمل على إنجازها في أقرب وقت ممكن، وسنقوم بإشعاركم فور جهوزيتها للاستلام.\nشاكرين صبركم وتفهمكم، ونتشرف بخدمتكم!',
       FITTING_REMINDER: 'مرحباً أستاذ {customer_name} 👔، نذكرك بموعد بروفة البدلة الخاصة بك بتاريخ ({date}). نسعد بزيارتك لضبط القياسات.',
       OVERDUE_ALERT: '⚠️ تنبيه عاجل لتأخير الإرجاع | محل بدل محمد السعيد\nأستاذ {customer_name} المحترم،\nنحيطكم علماً بأن موعد إرجاع البدلة للحجز #{booking_number} قد تجاوز التاريخ المحدد ({return_due_date}) بـ ({days_late}) يوم.\n\n📦 الأصناف المتأخرة:\n{items}\n\nيرجى التكرم بتسليم البدلة فوراً تفادياً لاحتساب غرامات التأخير اليومية.\nشاكرين تفهمكم وتعاونكم السريع.',
       CUSTOM: 'أهلاً بحضرتك أستاذ {customer_name}، '
@@ -22743,6 +23620,7 @@
     if (payload.task_type === 'FITTING') defaultKey = 'FITTING_REMINDER';
     if (payload.task_type === 'RETURN_FOLLOWUP' || payload.task_type === 'OVERDUE' || payload.task_type === 'OVERDUE_ALERT') defaultKey = 'OVERDUE_ALERT';
     if (payload.task_type === 'RETURN_REMINDER' || payload.task_type === 'RETURN') defaultKey = 'RETURN_REMINDER';
+    if (payload.task_type === 'PREPARATION_DELAY' || payload.task_type === 'DELAY' || payload.task_type === 'PREPARATION') defaultKey = 'PREPARATION_DELAY';
     if (payload.task_type === 'VIP_GREETING' || payload.task_type === 'CUSTOM') defaultKey = 'VIP_GREETING';
 
     window.AppModal.open({
@@ -22780,6 +23658,7 @@
             <option value="RETURN_REMINDER" ${defaultKey === 'RETURN_REMINDER' ? 'selected' : ''}>⏰ تذكير بموعد إرجاع البدلة</option>
             <option value="POST_RETURN_THANKS" ${defaultKey === 'POST_RETURN_THANKS' ? 'selected' : ''}>🌟 شكر وطلب تقييم بعد الإرجاع</option>
             <option value="READY_FOR_PICKUP" ${defaultKey === 'READY_FOR_PICKUP' ? 'selected' : ''}>👔 تنبيه جاهزية البدلة للاستلام</option>
+            <option value="PREPARATION_DELAY" ${defaultKey === 'PREPARATION_DELAY' ? 'selected' : ''}>⏳ تنبيه تأخير التجهيز</option>
             <option value="FITTING_REMINDER" ${defaultKey === 'FITTING_REMINDER' ? 'selected' : ''}>تذكير بموعد البروفة</option>
             <option value="OVERDUE_ALERT" ${defaultKey === 'OVERDUE_ALERT' ? 'selected' : ''}>تنبيه عاجل لمتأخرات الإرجاع</option>
             <option value="VIP_GREETING" ${defaultKey === 'VIP_GREETING' ? 'selected' : ''}>👑 شكر وتقدير لكبار العملاء</option>
@@ -22850,7 +23729,7 @@
       }
     });
 
-    // Send Direct Button (Background, silent, 0 windows)
+    // Send Direct Button — يلتقط البيانات ويغلق النافذة فوراً ثم يُرسل بالخلفية
     document.getElementById('btn-send-wa-direct')?.addEventListener('click', async (e) => {
       if (e) { e.preventDefault(); e.stopPropagation(); }
       const directBtn = document.getElementById('btn-send-wa-direct');
@@ -22862,92 +23741,72 @@
       }
       const phone = phoneInput?.value.trim();
       const message = textPreview?.value.trim();
+      const tplTitle = templateSelect?.options[templateSelect.selectedIndex]?.text || 'رسالة واتساب';
 
       if (!phone) {
         if (window.AppToast) window.AppToast.warning('رقم الهاتف مطلوب.');
+        if (directBtn) { delete directBtn.dataset.sending; directBtn.disabled = false; directBtn.style.pointerEvents = 'auto'; }
         return;
       }
       if (!message) {
         if (window.AppToast) window.AppToast.warning('نص الرسالة مطلوب.');
+        if (directBtn) { delete directBtn.dataset.sending; directBtn.disabled = false; directBtn.style.pointerEvents = 'auto'; }
         return;
       }
 
-      if (directBtn) {
-        directBtn.disabled = true;
-        directBtn.innerHTML = '<span>⏳</span> جاري الإرسال في الخلفية...';
-      }
+      // إغلاق النافذة فوراً — الإرسال يستمر في الخلفية بدون انتظار
+      AppModal.close();
+      if (window.AppToast) window.AppToast.info(`جاري إرسال «${tplTitle}» إلى +${phone} في الخلفية... ⏳`);
 
-      try {
-        if (window.AppToast) window.AppToast.info('جاري إرسال الرسالة عبر واتساب صامتاً في الخلفية... ⏳');
-        const sendRes = await electronApi.invoke('whatsapp:send-direct', {
-          phone,
-          message,
-          customerId: payload.customer_id || null
-        });
+      (async () => {
+        try {
+          const sendRes = await electronApi.invoke('whatsapp:send-direct', {
+            phone,
+            message,
+            customerId: payload.customer_id || null
+          });
 
-        if (sendRes?.success) {
-          AppModal.close();
-          const sentPhone = sendRes.data?.phone || sendRes.phone || phone;
-          if (window.AppToast) window.AppToast.success(`تم إرسال الرسالة إلى العميل +${sentPhone} بنجاح تام! 💬✅`);
-          if (typeof window._updateWhatsAppHeaderStatus === 'function') {
-            window._updateWhatsAppHeaderStatus();
-          }
-          if (typeof refreshTasksPage === 'function' && document.getElementById('tasks-returns-container')) {
-            refreshTasksPage();
-          }
-        } else {
-          if (directBtn) {
-            delete directBtn.dataset.sending;
-            directBtn.disabled = false;
-            directBtn.style.pointerEvents = 'auto';
-            directBtn.innerHTML = '<span>🚀</span> إرسال مباشر في الخلفية (صامت)';
-          }
-          const errText = typeof sendRes?.error === 'object'
-            ? (sendRes.error?.message || sendRes.error?.code || 'فشل إرسال الرسالة.')
-            : (sendRes?.error || 'فشل إرسال الرسالة.');
-          if (window.AppToast) window.AppToast.error(errText);
+          if (sendRes?.success) {
+            const sentPhone = sendRes.data?.phone || sendRes.phone || phone;
+            if (window.AppToast) window.AppToast.success(`تم إرسال الرسالة إلى العميل +${sentPhone} بنجاح تام! 💬✅`);
+            if (typeof window._updateWhatsAppHeaderStatus === 'function') {
+              window._updateWhatsAppHeaderStatus();
+            }
+            if (typeof refreshTasksPage === 'function' && document.getElementById('tasks-returns-container')) {
+              refreshTasksPage();
+            }
+          } else {
+            const errText = typeof sendRes?.error === 'object'
+              ? (sendRes.error?.message || sendRes.error?.code || 'فشل إرسال الرسالة.')
+              : (sendRes?.error || 'فشل إرسال الرسالة.');
+            if (window.AppToast) window.AppToast.error(errText);
 
-          // Save in offline queue for automatic retry when online/connected
+            // Save in offline queue for automatic retry when online/connected
+            window.enqueueOfflineWhatsAppMessage?.({
+              phone,
+              message,
+              customerId: payload.customer_id || null,
+              title: tplTitle
+            });
+          }
+        } catch (err) {
+          const errMsg = typeof err === 'object' ? (err.message || String(err)) : String(err);
+
+          // Save in offline queue for automatic retry
           window.enqueueOfflineWhatsAppMessage?.({
             phone,
             message,
             customerId: payload.customer_id || null,
-            title: templateSelect?.options[templateSelect.selectedIndex]?.text || 'رسالة واتساب'
+            title: tplTitle
           });
 
-          // إتاحة خيار فتح المحادثة الفوري في حال تعذر الإرسال الصامت
-          if (confirm(`تعذر الإرسال الصامت في الخلفية:\n${errText}\n\nتم حفظ الرسالة في طابور الإرسال التلقائي.\nهل تريد أيضاً فتح المحادثة يدوياً الآن في المتصفح أو تطبيق واتساب؟`)) {
-            document.getElementById('btn-open-wa-chat')?.click();
+          if (errMsg && errMsg.includes('غير متصل')) {
+            if (window.AppToast) window.AppToast.warning('واتساب غير متصل — تم حفظ الرسالة في طابور الإرسال التلقائي ⏳');
+          } else {
+            if (window.AppToast) window.AppToast.error(`خطأ: ${errMsg}`);
           }
         }
-      } catch (err) {
-        if (directBtn) {
-          delete directBtn.dataset.sending;
-          directBtn.disabled = false;
-          directBtn.style.pointerEvents = 'auto';
-          directBtn.innerHTML = '<span>🚀</span> إرسال مباشر في الخلفية (صامت)';
-        }
-        const errMsg = typeof err === 'object' ? (err.message || String(err)) : String(err);
-
-        // Save in offline queue for automatic retry
-        window.enqueueOfflineWhatsAppMessage?.({
-          phone,
-          message,
-          customerId: payload.customer_id || null,
-          title: templateSelect?.options[templateSelect.selectedIndex]?.text || 'رسالة واتساب'
-        });
-
-        if (errMsg && errMsg.includes('غير متصل')) {
-          if (confirm('خدمة واتساب غير مربوطة أو غير متصلة.\nتم حفظ الرسالة في طابور الانتظار لإرسالها تلقائياً فور الاتصال.\n\nهل تريد فتح نافذة مسح الباركود لربط هاتفك الآن؟')) {
-            await electronApi.invoke('whatsapp:open-pairing');
-          }
-        } else {
-          if (window.AppToast) window.AppToast.error(`خطأ: ${errMsg}`);
-          if (confirm(`تعذر الإرسال الصامت في الخلفية:\n${errMsg}\n\nتم حفظ الرسالة في طابور الإرسال التلقائي.\nهل تريد أيضاً فتح المحادثة يدوياً الآن في المتصفح؟`)) {
-            document.getElementById('btn-open-wa-chat')?.click();
-          }
-        }
-      }
+      })();
     });
 
     // Fallback: Open in browser

@@ -115,9 +115,15 @@ class AdminService {
 
   // --- 2. Warehouses (المخازن والفروع) ---
   getWarehouses(onlyActive = false) {
-    const sql = onlyActive
-      ? 'SELECT * FROM warehouses WHERE is_active = 1 ORDER BY is_default DESC, id ASC'
-      : 'SELECT * FROM warehouses ORDER BY is_default DESC, id ASC';
+    const where = onlyActive ? 'WHERE w.is_active = 1' : '';
+    const sql = `
+      SELECT w.*,
+        (SELECT COUNT(*) FROM suit_units u WHERE u.warehouse_id = w.id AND u.status = 'AVAILABLE')
+        + (SELECT COALESCE(SUM(b.quantity_on_hand - COALESCE(b.quantity_reserved, 0)), 0) FROM stock_balances b WHERE b.warehouse_id = w.id) AS available_qty
+      FROM warehouses w
+      ${where}
+      ORDER BY w.is_default DESC, w.id ASC
+    `;
     return this.dbConn.all(sql);
   }
 

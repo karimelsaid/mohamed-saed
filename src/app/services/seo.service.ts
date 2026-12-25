@@ -1,6 +1,7 @@
 import { Injectable, Inject } from '@angular/core';
 import { Meta, Title } from '@angular/platform-browser';
 import { DOCUMENT } from '@angular/common';
+import governoratesData from '../../../public/json/egypt-governorates.json';
 
 export interface SeoConfig {
     title: string;
@@ -23,6 +24,7 @@ export class SeoService {
     private readonly defaultKeywords = 'karamawy, كرماوي, متجر إلكتروني, تسوق أونلاين, كتب عربية, إلكترونيات, ملابس, أدوات مكتبية, أثاث وديكور, ألعاب وهدايا';
     private readonly siteUrl = 'https://karamawy.com';
     private jsonLdElement: HTMLScriptElement | null = null;
+    private shippingDetailsCache: any[] | null = null;
 
     constructor(
         private meta: Meta,
@@ -90,6 +92,7 @@ export class SeoService {
         url: string;
         rating?: number;
         ratingCount?: number;
+        isDigital?: boolean;
     }): void {
         const jsonLd: any = {
             '@context': 'https://schema.org',
@@ -102,7 +105,7 @@ export class SeoService {
                 '@type': 'Brand',
                 'name': product.brand || 'karamawy'
             },
-            'category': product.category || 'منتجات متنوعة',
+            'category': (product.category || '').trim() || 'General',
             'offers': {
                 '@type': 'Offer',
                 'price': product.price,
@@ -114,9 +117,20 @@ export class SeoService {
                     '@type': 'Organization',
                     'name': 'karamawy'
                 },
-                'url': product.url
+                'url': product.url,
+                'hasMerchantReturnPolicy': {
+                    '@type': 'MerchantReturnPolicy',
+                    'applicableCountry': 'EG',
+                    'returnPolicyCategory': 'https://schema.org/MerchantReturnFiniteReturnWindow',
+                    'merchantReturnDays': 14,
+                    'merchantReturnLink': 'https://karamawy.com/terms-and-conditions'
+                }
             }
         };
+
+        if (!product.isDigital) {
+            jsonLd['offers']['shippingDetails'] = this.getShippingDetails();
+        }
 
         // Add aggregate rating if available
         if (product.rating && product.ratingCount && product.ratingCount > 0) {
@@ -130,6 +144,51 @@ export class SeoService {
         }
 
         this.setJsonLd(jsonLd);
+    }
+
+    /**
+     * Build OfferShippingDetails per Egyptian governorate from shipping costs.
+     * Cached after first build.
+     */
+    private getShippingDetails(): any[] {
+        if (this.shippingDetailsCache) return this.shippingDetailsCache;
+        const governorates: any[] = (governoratesData as any).governorates || [];
+        const byGovernorate = new Map<string, number>();
+        governorates.forEach((g: any) => {
+            const cost = parseFloat(g.shipping_cost);
+            if (g.governorate_name && !isNaN(cost)) {
+                byGovernorate.set(g.governorate_name, cost);
+            }
+        });
+        this.shippingDetailsCache = Array.from(byGovernorate.entries()).map(([region, cost]) => ({
+            '@type': 'OfferShippingDetails',
+            'shippingRate': {
+                '@type': 'MonetaryAmount',
+                'value': cost,
+                'currency': 'EGP'
+            },
+            'shippingDestination': {
+                '@type': 'DefinedRegion',
+                'addressCountry': 'EG',
+                'addressRegion': region
+            },
+            'deliveryTime': {
+                '@type': 'ShippingDeliveryTime',
+                'handlingTime': {
+                    '@type': 'QuantitativeValue',
+                    'minValue': 0,
+                    'maxValue': 1,
+                    'unitCode': 'DAY'
+                },
+                'transitTime': {
+                    '@type': 'QuantitativeValue',
+                    'minValue': 1,
+                    'maxValue': 4,
+                    'unitCode': 'DAY'
+                }
+            }
+        }));
+        return this.shippingDetailsCache;
     }
 
     /**

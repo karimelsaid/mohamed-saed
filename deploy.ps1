@@ -30,9 +30,9 @@ function Assert-LastExit {
 Push-Location $ProjectRoot
 try {
     if (-not $SkipBuild) {
-        Write-Host '==> [1/4] Building Angular production bundle...' -ForegroundColor Cyan
-        npx ng build kenouz --configuration production
-        Assert-LastExit 'Angular build'
+        Write-Host '==> [1/4] Building Angular production bundle (npm run build:prod)...' -ForegroundColor Cyan
+        npm run build:prod
+        Assert-LastExit 'Angular build (npm run build:prod)'
     } else {
         Write-Host '==> [1/4] Skipping Angular build (-SkipBuild)' -ForegroundColor Yellow
     }
@@ -44,34 +44,41 @@ try {
     Write-Host '==> [2/4] Packing compact Backend update archive...' -ForegroundColor Cyan
     if (Test-Path $ArchivePath) { Remove-Item -Force $ArchivePath }
 
-    tar -czf $ArchivePath -C $BackendDir `
-        --exclude='node_modules' `
-        --exclude='uploads' `
-        --exclude='output.json' `
-        --exclude='output_raw.json' `
-        --exclude='output_full.json' `
-        --exclude='requests.log' `
-        --exclude='*.log' `
-        --exclude='*.mp3' `
-        --exclude='*.traineddata' `
-        --exclude='quranic-data' `
-        --exclude='.env' `
-        --exclude='.env.*' `
-        --exclude='.git' `
-        --exclude='.DS_Store' `
-        --exclude='package-lock.json' `
-        --exclude='dist/browser/static' `
-        --exclude='dist/browser/assets/data' `
-        --exclude='dist/browser/assets/libarchive' `
-        --exclude='dist/browser/assets/fonts' `
-        --exclude='dist/browser/assets/hassan-saleh-profile.jpeg' `
-        --exclude='dist/browser/json' `
-        --exclude='dist/browser/karim_mohamed.png' `
-        --exclude='dist/browser/spanar*.png' `
-        --exclude='dist/browser/panar*.png' `
-        --exclude='dist/browser/panar*.jpg' `
-        --exclude='dist/browser/media' `
-        .
+    # GNU tar treats 'C:' in absolute paths as a remote host and needs --force-local;
+    # bsdtar (Windows tar.exe) does not support that flag.
+    $tarVersion = (tar --version 2>&1 | Select-Object -First 1) -join ' '
+    $tarArgs = @('-czf', $ArchivePath, '-C', $BackendDir)
+    if ($tarVersion -match 'GNU tar') { $tarArgs += '--force-local' }
+    $tarArgs += @(
+        '--exclude=node_modules',
+        '--exclude=uploads',
+        '--exclude=output.json',
+        '--exclude=output_raw.json',
+        '--exclude=output_full.json',
+        '--exclude=requests.log',
+        '--exclude=*.log',
+        '--exclude=*.mp3',
+        '--exclude=*.traineddata',
+        '--exclude=quranic-data',
+        '--exclude=.env',
+        '--exclude=.env.*',
+        '--exclude=.git',
+        '--exclude=.DS_Store',
+        '--exclude=package-lock.json',
+        '--exclude=dist/browser/static',
+        '--exclude=dist/browser/assets/data',
+        '--exclude=dist/browser/assets/libarchive',
+        '--exclude=dist/browser/assets/fonts',
+        '--exclude=dist/browser/assets/hassan-saleh-profile.jpeg',
+        '--exclude=dist/browser/json',
+        '--exclude=dist/browser/karim_mohamed.png',
+        '--exclude=dist/browser/spanar*.png',
+        '--exclude=dist/browser/panar*.png',
+        '--exclude=dist/browser/panar*.jpg',
+        '--exclude=dist/browser/media',
+        '.'
+    )
+    tar @tarArgs
     Assert-LastExit 'tar archive creation'
 
     $sizeMB = [math]::Round((Get-Item $ArchivePath).Length / 1MB, 2)

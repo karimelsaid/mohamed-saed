@@ -202,6 +202,22 @@ class PrintingService {
     });
   }
 
+  /** عدد النسخ والمدة بين النسخ من إعدادات الطابعة (printer_copies / printer_copy_delay_seconds) */
+  getCopySettings() {
+    let copies = 1;
+    let delaySeconds = 0;
+    try {
+      const db = this.dbConn.getDb ? this.dbConn.getDb() : this.dbConn.db;
+      const rowC = db.prepare("SELECT value FROM settings WHERE key = 'printer_copies'").get();
+      const rowD = db.prepare("SELECT value FROM settings WHERE key = 'printer_copy_delay_seconds'").get();
+      const c = parseInt(rowC?.value, 10);
+      const d = parseInt(rowD?.value, 10);
+      if (Number.isFinite(c) && c >= 1) copies = Math.min(c, 10);
+      if (Number.isFinite(d) && d >= 0) delaySeconds = Math.min(d, 60);
+    } catch (_) { }
+    return { copies, delaySeconds, delayMs: delaySeconds * 1000 };
+  }
+
   /** الحجم الافتراضي لمستند معين */
   getPrintPageSize(kind = 'invoice') {
     const prefix = { invoice: 'invoice', receipt: 'receipt', contract: 'contract' }[kind] || kind;
@@ -1530,7 +1546,7 @@ class PrintingService {
   /**
    * 4. تنفيذ أمر الطباعة أو استخراج المستند
    */
-  async printDocument({ html, printerName = null, silent = false, pageSize = 'A4' } = {}) {
+  async printDocument({ html, printerName = null, silent = false, pageSize = 'A4', copies = 1, copyDelayMs = 0 } = {}) {
     if (!html || !html.trim()) {
       throw new Error('محتوى المستند المراد طباعته فارغ.');
     }
@@ -1592,9 +1608,11 @@ class PrintingService {
           printOptions.pageSize = 'A4';
         }
 
-        return new Promise((resolve) => {
+        const totalCopies = Math.max(1, Math.min(10, parseInt(copies, 10) || 1));
+        const delayMs = Math.max(0, Math.min(60000, parseInt(copyDelayMs, 10) || 0));
+
+        const printOnce = () => new Promise((resolve) => {
           printWin.webContents.print(printOptions, (success, errorType) => {
-            printWin.close();
             logger.info(`Print job finished: success=${success} errorType=${errorType || 'none'} printer="${printerName || 'Default'}" pageSize=${pageSize}`);
             if (!success && errorType && errorType !== 'cancelled') {
               logger.warn(`Electron print finished with issue: ${errorType}`);
@@ -1609,6 +1627,21 @@ class PrintingService {
             });
           });
         });
+
+        return (async () => {
+          let lastResult = null;
+          for (let i = 0; i < totalCopies; i++) {
+            lastResult = await printOnce();
+            if (i < totalCopies - 1) {
+              if (delayMs > 0) await new Promise(r => setTimeout(r, delayMs));
+              // مهلة قصيرة إضافية بين النسخ حتى لا تتزاحم أوامر الطباعة على الطابعة
+              else await new Promise(r => setTimeout(r, 400));
+            }
+          }
+          printWin.close();
+          if (lastResult) lastResult.copies = totalCopies;
+          return lastResult;
+        })();
       }
     } catch (err) {
       logger.warn('Direct Electron silent printing not available in current environment:', err.message);

@@ -476,7 +476,10 @@ class FinanceEngineService {
     type = null, // 'IN' | 'OUT' | null
     limit = 100,
     offset = 0,
-    operationType = 'ALL'
+    operationType = 'ALL',
+    warehouseId = null,
+    warehouseType = null,
+    categoryId = null
   } = {}) {
     this.syncMissingRecords();
     let targetSessionId = null;
@@ -533,6 +536,58 @@ class FinanceEngineService {
       } else {
         query += ` AND (ct.category = ? OR ct.notes LIKE ?)`;
         params.push(paymentMethod, `%${paymentMethod}%`);
+      }
+    }
+    if (warehouseId && warehouseId !== 'ALL' && warehouseId !== '') {
+      const whId = Number(warehouseId);
+      if (Number.isFinite(whId)) {
+        // حصر الحركات المرتبطة بمخزن معين عبر أصناف الحجز/البيع أو حركات المخزون
+        query += ` AND (
+          (ct.reference_type = 'BOOKING' AND (
+            EXISTS (SELECT 1 FROM booking_items bi JOIN suit_units su ON bi.suit_unit_id = su.id WHERE bi.booking_id = ct.reference_id AND su.warehouse_id = ?)
+            OR EXISTS (SELECT 1 FROM booking_items bi2 JOIN product_variants pv2 ON bi2.product_variant_id = pv2.id JOIN stock_movements sm2 ON sm2.product_variant_id = pv2.id WHERE bi2.booking_id = ct.reference_id AND sm2.warehouse_id = ?)
+          ))
+          OR (ct.reference_type = 'SALE' AND (
+            EXISTS (SELECT 1 FROM sale_items si JOIN suit_units su2 ON si.suit_unit_id = su2.id WHERE si.sale_id = ct.reference_id AND su2.warehouse_id = ?)
+            OR EXISTS (SELECT 1 FROM sale_items si2 JOIN stock_movements sm3 ON sm3.product_variant_id = si2.product_variant_id WHERE si2.sale_id = ct.reference_id AND sm3.warehouse_id = ?)
+          ))
+        )`;
+        params.push(whId, whId, whId, whId);
+      }
+    }
+
+    // فلتر قسم المخازن (RENTAL / SALE) — الفاتورة المدمجة تظهر إذا كان أي صنف فيها من هذا القسم
+    if (warehouseType && warehouseType !== 'ALL' && warehouseType !== '') {
+      const wtype = String(warehouseType).toUpperCase();
+      const opCond = (alias) => wtype === 'SALE'
+        ? `${alias}.operation_type = 'SALE'`
+        : `COALESCE(${alias}.operation_type, 'RENTAL') <> 'SALE'`;
+      query += ` AND (
+        (ct.reference_type = 'BOOKING' AND (
+          EXISTS (SELECT 1 FROM booking_items bi JOIN suit_units su ON bi.suit_unit_id = su.id JOIN warehouses w1 ON su.warehouse_id = w1.id WHERE bi.booking_id = ct.reference_id AND ${opCond('w1')})
+          OR EXISTS (SELECT 1 FROM booking_items bi2 JOIN product_variants pv2 ON bi2.product_variant_id = pv2.id JOIN stock_movements sm2 ON sm2.product_variant_id = pv2.id JOIN warehouses w2 ON sm2.warehouse_id = w2.id WHERE bi2.booking_id = ct.reference_id AND ${opCond('w2')})
+        ))
+        OR (ct.reference_type = 'SALE' AND (
+          EXISTS (SELECT 1 FROM sale_items si JOIN suit_units su3 ON si.suit_unit_id = su3.id JOIN warehouses w3 ON su3.warehouse_id = w3.id WHERE si.sale_id = ct.reference_id AND ${opCond('w3')})
+          OR EXISTS (SELECT 1 FROM sale_items si2 JOIN stock_movements sm4 ON sm4.product_variant_id = si2.product_variant_id JOIN warehouses w4 ON sm4.warehouse_id = w4.id WHERE si2.sale_id = ct.reference_id AND ${opCond('w4')})
+        ))
+      )`;
+    }
+    // فلتر قسم/صنف المنتجات — الفاتورة المدمجة تظهر إذا كان أي صنف فيها يتبع هذا القسم
+    if (categoryId && categoryId !== 'ALL' && categoryId !== '') {
+      const catId = Number(categoryId);
+      if (Number.isFinite(catId)) {
+        query += ` AND (
+          (ct.reference_type = 'BOOKING' AND (
+            EXISTS (SELECT 1 FROM booking_items bi JOIN suit_units su ON bi.suit_unit_id = su.id JOIN suit_models sm ON su.suit_model_id = sm.id WHERE bi.booking_id = ct.reference_id AND sm.category_id = ?)
+            OR EXISTS (SELECT 1 FROM booking_items bi2 JOIN product_variants pv ON bi2.product_variant_id = pv.id JOIN products p ON pv.product_id = p.id WHERE bi2.booking_id = ct.reference_id AND p.category_id = ?)
+          ))
+          OR (ct.reference_type = 'SALE' AND (
+            EXISTS (SELECT 1 FROM sale_items si JOIN suit_units su3 ON si.suit_unit_id = su3.id JOIN suit_models sm3 ON su3.suit_model_id = sm3.id WHERE si.sale_id = ct.reference_id AND sm3.category_id = ?)
+            OR EXISTS (SELECT 1 FROM sale_items si2 JOIN product_variants pv2 ON si2.product_variant_id = pv2.id JOIN products p2 ON pv2.product_id = p2.id WHERE si2.sale_id = ct.reference_id AND p2.category_id = ?)
+          ))
+        )`;
+        params.push(catId, catId, catId, catId);
       }
     }
     if (category && category !== 'ALL') {

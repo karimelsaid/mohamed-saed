@@ -851,7 +851,8 @@ export class BookDetailsComponent implements OnInit, OnDestroy {
       brand: book.author || book.publisher || book.brand || 'karamawy',
       url: productUrl,
       rating: this.averageRating,
-      ratingCount: this.ratingCount
+      ratingCount: this.ratingCount,
+      isDigital: book.productType === 'digital' || book.productType === 'affiliate' || book.digitalDelivery === true
     });
 
     // Set Breadcrumb JSON-LD (Home → Category → Book)

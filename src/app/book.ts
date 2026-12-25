@@ -65,6 +65,7 @@ export interface Book {
   weight?: number;
   height?: number;
   productType?: 'physical' | 'digital' | 'bundle' | 'affiliate';
+  digitalDelivery?: boolean;
   amazonAsin?: string;
   affiliateLink?: string;
 }

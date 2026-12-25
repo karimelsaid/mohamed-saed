@@ -219,6 +219,10 @@ class DatabaseConnection {
           db.exec("ALTER TABLE sales ADD COLUMN booking_id INTEGER DEFAULT NULL;");
           logger.info('Added column booking_id to sales table');
         }
+        if (!salesCols.includes('customer_name')) {
+          db.exec("ALTER TABLE sales ADD COLUMN customer_name TEXT DEFAULT NULL;");
+          logger.info('Added column customer_name to sales table');
+        }
 
         const bItemCols2 = db.prepare("PRAGMA table_info(booking_items)").all().map(c => c.name);
         if (!bItemCols2.includes('quantity')) {

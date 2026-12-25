@@ -389,15 +389,22 @@ class PosSalesService {
       // 4. Generate unique sale number
       const saleNumber = `SALE-${toLocalDateCompact()}-${Date.now().toString().slice(-4)}`;
 
+      // لقطة اسم العميل وقت المعاملة — تظل ثابتة حتى لو اتغير الاسم في سجل العملاء
+      let saleCustName = null;
+      if (customer_id) {
+        const cr = tDb.prepare('SELECT name FROM customers WHERE id = ?').get(customer_id);
+        saleCustName = cr?.name ? String(cr.name).trim() : null;
+      }
+
       // 5. Insert Sale Header
       const saleRes = tDb.prepare(`
         INSERT INTO sales (
-          sale_number, customer_id, subtotal, discount, tax, total_amount, paid_amount,
+          sale_number, customer_id, customer_name, subtotal, discount, tax, total_amount, paid_amount,
           change_amount, payment_method, cash_session_id, cashier_name, created_at
         )
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now', 'localtime'))
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now', 'localtime'))
       `).run(
-        saleNumber, customer_id || null, calculatedSubtotal, overallDiscount,
+        saleNumber, customer_id || null, saleCustName, calculatedSubtotal, overallDiscount,
         taxAmount, finalTotal, paid, change, payment_method, cashSession.id,
         cashier_name ? String(cashier_name).trim() : null
       );
@@ -704,12 +711,17 @@ class PosSalesService {
       }
 
       // تحديث رأس الفاتورة
+      let updCustName = null;
+      if (newCustId) {
+        const cr = tDb.prepare('SELECT name FROM customers WHERE id = ?').get(newCustId);
+        updCustName = cr?.name ? String(cr.name).trim() : null;
+      }
       tDb.prepare(`
         UPDATE sales SET
-          customer_id = ?, subtotal = ?, discount = ?, tax = ?, total_amount = ?,
+          customer_id = ?, customer_name = ?, subtotal = ?, discount = ?, tax = ?, total_amount = ?,
           paid_amount = ?, change_amount = ?, payment_method = ?, cashier_name = ?
         WHERE id = ?
-      `).run(newCustId, calculatedSubtotal, overallDiscount, taxAmount, finalTotal, paid, change, payment_method, cashier_name ? String(cashier_name).trim() : null, sale_id);
+      `).run(newCustId, updCustName, calculatedSubtotal, overallDiscount, taxAmount, finalTotal, paid, change, payment_method, cashier_name ? String(cashier_name).trim() : null, sale_id);
 
       // =========================================================================
       // 5) إدراج الأصناف الجديدة وخصم المخزون
@@ -979,7 +991,7 @@ class PosSalesService {
   getSales({ search = '', limit = 50, offset = 0 } = {}) {
     let sql = `
       SELECT s.*,
-             c.name as customer_name,
+             COALESCE(NULLIF(s.customer_name, ''), c.name) as customer_name,
              c.phone as customer_phone,
              b.booking_number as linked_booking_number,
              b.final_amount as linked_booking_amount,
@@ -1020,7 +1032,7 @@ class PosSalesService {
 
   getSaleDetails(saleId) {
     const sale = this.dbConn.get(`
-      SELECT s.*, c.name as customer_name, c.phone as customer_phone, c.address as customer_address, c.national_id as customer_national_id
+      SELECT s.*, COALESCE(NULLIF(s.customer_name, ''), c.name) as customer_name, c.phone as customer_phone, c.address as customer_address, c.national_id as customer_national_id
       FROM sales s
       LEFT JOIN customers c ON s.customer_id = c.id
       WHERE s.id = ?

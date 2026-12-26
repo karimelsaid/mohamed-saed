@@ -2571,7 +2571,7 @@
   const pageContent = document.getElementById('page-content');
   const unlockedPagesSession = new Set();
   let cachedAppSettings = null;
-  let currentAppVersion = '1.0.26';
+  let currentAppVersion = '1.0.27';
 
   const PAGE_TITLES = {
     dashboard: 'لوحة التحكم',
@@ -2586,6 +2586,7 @@
     'sales-records': 'سجل فواتير المبيعات',
     sales_records: 'سجل فواتير المبيعات',
     finance: 'الخزينة والمالية',
+    employees: 'الموظفين والرواتب',
     tasks: 'المهام اليومية والتنبيهات',
     reports: 'التقارير المحاسبية والإحصائيات',
     developer: 'عن المطور والدعم الفني'
@@ -4525,6 +4526,32 @@
     enableDeposit: true,
     rentalDays: 3,
 
+    // يفتح نافذة واتساب دورة الحياة فوراً، وعند إغلاقها يعيد رسم نافذة الحجوزات
+    // بالتبويبات المتبقية — النافذة الأم لا تُفقد أبداً أثناء العمل
+    _openLifecycleWhatsAppKeepingWorkspace(bookingId, type) {
+      // رمز نافذة الحجز الحالية — لو ظل هو النشط بعد التريگر يعني الواتساب لم يفتح
+      const wsToken = window.AppModal ? window.AppModal.activeModal : null;
+      Promise.resolve(window._triggerLifecycleWhatsApp?.(bookingId, type))
+        .catch(() => { })
+        .finally(() => {
+          const waitAndReopen = () => {
+            if (!this.isOpen) return; // النافذة أُغلقت نهائياً — لا حاجة للاسترجاع
+            const active = window.AppModal ? window.AppModal.activeModal : null;
+            if (active === wsToken) return; // الواتساب لم يفتح — لا شيء يُسترجع
+            if (active) {
+              // مودال الواتساب (أو أي نافذة أخرى) ما زال مفتوحاً — انتظر إغلاقه
+              setTimeout(waitAndReopen, 800);
+              return;
+            }
+            // لا مودال مفتوح: لو نافذة الواتساب استبدلت محتوى الحجوزات أعد رسمها
+            if ((this.tabs || []).length === 0) return;
+            if (!this.getActiveTab()) this.activeTabId = this.tabs[0].id;
+            this.renderWorkspaceModal();
+          };
+          setTimeout(waitAndReopen, 500);
+        });
+    },
+
     async loadResources() {
       try {
         const safeInvoke = async (channel, payload = {}) => {
@@ -4536,7 +4563,7 @@
           }
         };
 
-        const [unitsRes, variantsRes, qProdRes, custRes, polRes, catRes, whRes, sizesRes, colorsRes] = await Promise.all([
+        const [unitsRes, variantsRes, qProdRes, custRes, polRes, catRes, whRes, sizesRes, colorsRes, empRes] = await Promise.all([
           safeInvoke('inventory:get-suit-units', {}),
           safeInvoke('inventory:get-product-variants', {}),
           safeInvoke('inventory:get-quantity-products', {}),
@@ -4545,7 +4572,8 @@
           safeInvoke('admin:get-categories', {}),
           safeInvoke('admin:get-warehouses', {}),
           safeInvoke('admin:get-sizes', {}),
-          safeInvoke('admin:get-colors', {})
+          safeInvoke('admin:get-colors', {}),
+          safeInvoke('finance:get-employees', {})
         ]);
 
         const extractList = (res) => {
@@ -4569,6 +4597,7 @@
         this.warehouses = extractList(whRes);
         this.sizes = extractList(sizesRes);
         this.colors = extractList(colorsRes);
+        this.employees = extractList(empRes).filter(e => e.is_active !== 0);
         this.policies = polRes?.data || {};
         this.enableDeposit = this.policies.enableSecurityDeposit !== false && String(this.policies.enableSecurityDeposit) !== '0';
         this.rentalDays = Number(this.policies.defaultRentalDays) > 0 ? Number(this.policies.defaultRentalDays) : 3;
@@ -4592,9 +4621,14 @@
         seq: seq,
         title: title || `حجز جديد #${seq}`,
         customer: null, // { id, name, phone, code }
+        custSearchQuery: '',
+        showNewCust: false,
+        newCustName: '',
+        newCustPhone: '',
         pickupDate: today,
         returnDate: this.calcReturnDate(today),
         paymentMethod: 'CASH',
+        employeeId: null,
         contractNotes: '',
         items: [],
         discount: 0,
@@ -4676,6 +4710,7 @@
           pickupDate: b.pickup_date,
           returnDate: b.return_due_date,
           paymentMethod: b.payments?.[0]?.payment_method || 'CASH',
+          employeeId: b.employee_id || null,
           contractNotes: b.notes || '',
           items: (b.items || []).map(it => ({
             unit_id: it.suit_unit_id || null,
@@ -4720,7 +4755,7 @@
         onBeforeClose: () => {
           // منع إغلاق النافذة وفيه تبويبات حجز غير مكتملة — مع إمكانية التأكيد على الإغلاق
           this.saveActiveTabFromDom();
-          const dirtyTabs = (this.tabs || []).filter(t => t.isEditMode || t.customer || (t.items && t.items.length > 0));
+          const dirtyTabs = (this.tabs || []).filter(t => t.isEditMode || t.customer || (t.items && t.items.length > 0) || t.newCustName || t.newCustPhone);
           if (dirtyTabs.length === 0) return true;
           const names = dirtyTabs.slice(0, 4).map(t => `• ${t.title}`).join('\n');
           const more = dirtyTabs.length > 4 ? `\n• ... و ${dirtyTabs.length - 4} تبويب آخر` : '';
@@ -4755,8 +4790,9 @@
 
                   <!-- Customer Live Search Input -->
                   <div id="cbk-search-container" style="position: relative;">
-                    <input type="text" id="cbk-cust-search" class="form-control" placeholder="🔍 اكتب اسم العميل أو رقم الهاتف للبحث الفوري..." autocomplete="off" style="font-size: 13px;">
-                    <div id="cbk-cust-dropdown" style="display: none; position: absolute; top: calc(100% + 4px); left: 0; right: 0; background: var(--bg-surface); border: 1px solid var(--color-gold-500); border-radius: 8px; max-height: 220px; overflow-y: auto; z-index: 1000; box-shadow: 0 10px 30px rgba(0,0,0,0.5);"></div>
+                    <input type="text" id="cbk-cust-search" class="form-control" placeholder="🔍 اكتب اسم العميل أو رقم الهاتف — العميل المسجل يظهر بإضافة ✓ والجديد يظهر بخيار الإضافة..." autocomplete="off" style="font-size: 13px;">
+                    <div id="cbk-cust-exists-hint" style="display: none; margin-top: 4px; font-size: 11px; color: var(--color-success); font-weight: 600;"></div>
+                    <div id="cbk-cust-dropdown" style="display: none; position: absolute; top: calc(100% + 4px); left: 0; right: 0; background: var(--bg-surface); border: 1px solid var(--color-gold-500); border-radius: 8px; max-height: 260px; overflow-y: auto; z-index: 1000; box-shadow: 0 10px 30px rgba(0,0,0,0.5);"></div>
                   </div>
 
                   <!-- Selected Customer Card -->
@@ -4775,6 +4811,10 @@
 
                   <!-- Inline New Customer Form -->
                   <div id="cbk-new-cust-fields" style="display: none; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; padding: 10px; background: var(--bg-app); border: 1px dashed var(--color-gold-500); border-radius: 8px;">
+                    <div style="grid-column: 1 / -1; display: flex; justify-content: space-between; align-items: center; gap: 8px;">
+                      <span id="cbk-new-cust-hint" style="font-size: 11px; color: var(--text-secondary); line-height: 1.5;"></span>
+                      <button type="button" id="btn-cbk-save-new-cust" class="btn-primary-action" style="padding: 5px 16px; font-size: 12px; font-weight: 700; white-space: nowrap;" data-no-autoclose>💾 حفظ العميل واختياره</button>
+                    </div>
                     <div>
                       <label class="form-label" style="font-size: 11px;">الاسم ثلاثي *</label>
                       <input type="text" id="cbk-new-name" class="form-control" placeholder="اسم العميل...">
@@ -4809,6 +4849,14 @@
                         <option value="VODAFONE_CASH">📱 محفظة إلكترونية (فودافون كاش)</option>
                         <option value="BANK_TRANSFER">🏦 تحويل بنكي مباشر</option>
                       </select>
+                    </div>
+                    <div class="form-group" style="margin: 0;">
+                      <label class="form-label" style="font-size: 12px; font-weight: 600;">الموظف المسؤول عن الحجز 👤</label>
+                      <select id="cbk-employee" class="form-control" style="font-size: 12px;">
+                        <option value="">— بدون تحديد موظف —</option>
+                        ${(this.employees || []).map(e => `<option value="${e.id}">${e.name}${e.job_title ? ' — ' + e.job_title : ''}</option>`).join('')}
+                      </select>
+                      <small style="color: var(--text-secondary); font-size: 10px; display: block; margin-top: 2px;">يُستخدم لحساب عمولة الموظف من هذا الحجز</small>
                     </div>
                     <div class="form-group" style="margin: 0;">
                       <label class="form-label" style="font-size: 12px; font-weight: 600;">ملاحظات عامة على العقد</label>
@@ -5037,7 +5085,9 @@
       } else if (rDateInput && rDateInput.value) {
         tab.returnDate = rDateInput.value;
       }
+      const empSelectInput = document.getElementById('cbk-employee');
       if (payMethodInput) tab.paymentMethod = payMethodInput.value;
+      if (empSelectInput) tab.employeeId = empSelectInput.value ? Number(empSelectInput.value) : null;
       if (notesInput) tab.contractNotes = notesInput.value;
       if (discInput) tab.discount = Number(discInput.value) || 0;
       if (saleDiscInput) tab.saleDiscount = Number(saleDiscInput.value) || 0;
@@ -5117,11 +5167,22 @@
         if (newCustFields) newCustFields.style.display = 'none';
       }
 
-      // مسح حقول "عميل جديد سريع" — منع تسرّب اسم/هاتف تبويب لآخر عند التبديل
+      // مسح/استرجاع حقول "عميل جديد سريع" — كل تبويب له حالته المستقلة
       const newNameEl = document.getElementById('cbk-new-name');
       const newPhoneEl = document.getElementById('cbk-new-phone');
-      if (newNameEl) newNameEl.value = '';
-      if (newPhoneEl) newPhoneEl.value = '';
+      const newCustHint = document.getElementById('cbk-new-cust-hint');
+      const toggleBtn = document.getElementById('btn-cbk-toggle-new-cust');
+      if (newNameEl) newNameEl.value = tab.newCustName || '';
+      if (newPhoneEl) newPhoneEl.value = tab.newCustPhone || '';
+      if (newCustFields) newCustFields.style.display = tab.showNewCust ? 'grid' : 'none';
+      if (toggleBtn) toggleBtn.textContent = tab.showNewCust ? '✕ إخفاء حقول العميل الجديد' : '+ تسجيل عميل جديد سريع';
+      this._updateNewCustHint(tab);
+
+      // استرجاع نص البحث لكل تبويب
+      const searchEl = document.getElementById('cbk-cust-search');
+      if (searchEl) searchEl.value = tab.custSearchQuery || '';
+      const existsHint = document.getElementById('cbk-cust-exists-hint');
+      if (existsHint) existsHint.style.display = 'none';
 
       // Dates
       const pDateInput = document.getElementById('cbk-pickup-date');
@@ -5131,8 +5192,10 @@
 
       // Payment & Notes
       const payMethodInput = document.getElementById('cbk-payment-method');
+      const empSelectInput = document.getElementById('cbk-employee');
       const notesInput = document.getElementById('cbk-contract-notes');
       if (payMethodInput) payMethodInput.value = tab.paymentMethod || 'CASH';
+      if (empSelectInput) empSelectInput.value = tab.employeeId || '';
       if (notesInput) notesInput.value = tab.contractNotes || '';
 
       // Discount & Advance
@@ -6130,13 +6193,51 @@
         this.openAddSaleProductModal();
       });
 
-      // Customer Search Logic
+      // Customer Search Logic — بحث موحّد: العملاء المسجلون + خيار إضافة الجديد + تظليل الموجود
       const custSearchInput = document.getElementById('cbk-cust-search');
       const custDropdown = document.getElementById('cbk-cust-dropdown');
+      const custExistsHint = document.getElementById('cbk-cust-exists-hint');
       const btnToggleNewCust = document.getElementById('btn-cbk-toggle-new-cust');
       const newCustFields = document.getElementById('cbk-new-cust-fields');
       const btnChangeCust = document.getElementById('btn-cbk-change-cust');
       const newCustNameInput = document.getElementById('cbk-new-name');
+      const newCustPhoneInput = document.getElementById('cbk-new-phone');
+      const btnSaveNewCust = document.getElementById('btn-cbk-save-new-cust');
+      const newCustHint = document.getElementById('cbk-new-cust-hint');
+
+      const _escAttr = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
+
+      // يحدد إن كان النص المدخل يطابق عميلاً موجوداً (اسم أو هاتف مُطبَّع) — للتظليل والتلميح
+      const _matchExistingCustomer = (query) => {
+        const q = String(query || '').trim();
+        if (!q) return null;
+        const qLow = q.toLowerCase();
+        const qNorm = this._normCustPhone(q);
+        return this.customers.find(c => {
+          if (String(c.name || '').trim().toLowerCase() === qLow) return true;
+          if (qNorm.length >= 10 && this._normCustPhone(c.phone) === qNorm) return true;
+          if (String(c.code || '').toLowerCase() === qLow) return true;
+          return false;
+        }) || null;
+      };
+
+      const _updateExistsIndicator = (query) => {
+        const exact = _matchExistingCustomer(query);
+        if (custExistsHint) {
+          if (exact) {
+            custExistsHint.innerHTML = `✓ عميل مسجل: <strong>${_escAttr(exact.name)}</strong> — ${window.UiUtils ? window.UiUtils.formatPhone(exact.phone) : _escAttr(exact.phone)}`;
+            custExistsHint.style.display = 'block';
+            custExistsHint.style.color = 'var(--color-success)';
+          } else {
+            custExistsHint.style.display = 'none';
+          }
+        }
+        if (custSearchInput) {
+          custSearchInput.style.borderColor = exact ? 'var(--color-success)' : '';
+          custSearchInput.style.boxShadow = exact ? '0 0 0 1px var(--color-success)' : '';
+        }
+        return exact;
+      };
 
       const renderCustDropdown = (query = '') => {
         if (!custDropdown) return;
@@ -6146,18 +6247,27 @@
           return String(c.name || '').toLowerCase().includes(q) || String(c.phone || '').includes(q) || String(c.code || '').toLowerCase().includes(q);
         }).slice(0, 15);
 
-        if (matches.length === 0) {
-          custDropdown.innerHTML = '<div style="padding: 12px; text-align: center; color: var(--text-secondary); font-size: 12px;">لا يوجد عميل مطابق. يمكنك تسجيل عميل جديد سريع.</div>';
+        const rawQuery = String(query || '').trim();
+        const addNewHtml = rawQuery ? `
+          <div class="cbk-cust-add-new" data-action="add-new" style="padding: 10px 12px; cursor: pointer; display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 700; color: var(--color-gold-400); background: rgba(212,175,55,0.06); border-top: 1px dashed var(--color-gold-500);">
+            <span style="font-size: 16px;">➕</span>
+            <span>إضافة "${_escAttr(rawQuery)}" كعميل جديد</span>
+          </div>` : '';
+
+        if (matches.length === 0 && !rawQuery) {
+          custDropdown.innerHTML = '<div style="padding: 12px; text-align: center; color: var(--text-secondary); font-size: 12px;">اكتب اسم العميل أو رقم الهاتف للبحث — أو اضغط "تسجيل عميل جديد سريع".</div>';
         } else {
-          custDropdown.innerHTML = matches.map(c => `
-            <div class="cbk-cust-option" data-id="${c.id}" data-name="${c.name}" data-phone="${c.phone}" data-code="${c.code || ''}" style="padding: 8px 12px; border-bottom: 1px solid var(--border-color); cursor: pointer; display: flex; justify-content: space-between; align-items: center; font-size: 13px;">
+          custDropdown.innerHTML = (matches.length
+            ? matches.map(c => `
+            <div class="cbk-cust-option" data-id="${c.id}" data-name="${_escAttr(c.name)}" data-phone="${_escAttr(c.phone)}" data-code="${_escAttr(c.code || '')}" style="padding: 8px 12px; border-bottom: 1px solid var(--border-color); cursor: pointer; display: flex; justify-content: space-between; align-items: center; font-size: 13px;">
               <div>
-                <strong>${c.name}</strong>
-                <span style="font-size: 11px; color: var(--text-secondary); margin-right: 8px;">${window.UiUtils ? window.UiUtils.formatPhone(c.phone) : c.phone}</span>
+                <strong>${_escAttr(c.name)}</strong>
+                <span style="font-size: 11px; color: var(--text-secondary); margin-right: 8px;" dir="ltr">${window.UiUtils ? window.UiUtils.formatPhone(c.phone) : _escAttr(c.phone)}</span>
               </div>
-              <span class="badge badge-info" style="font-size: 10px;">${c.code || 'عميل'}</span>
+              <span class="badge badge-info" style="font-size: 10px;">${_escAttr(c.code || 'عميل')}</span>
             </div>
-          `).join('');
+          `).join('')
+            : '<div style="padding: 10px 12px; font-size: 12px; color: var(--text-secondary);">لا يوجد عميل مطابق بالاسم أو الهاتف.</div>') + addNewHtml;
 
           custDropdown.querySelectorAll('.cbk-cust-option').forEach(opt => {
             opt.addEventListener('click', () => {
@@ -6169,6 +6279,8 @@
                   phone: opt.dataset.phone,
                   code: opt.dataset.code
                 };
+                tab.custSearchQuery = '';
+                tab.showNewCust = false;
                 tab.title = (tab.isEditMode ? '✏️ ' : '👤 ') + opt.dataset.name;
                 this.updateTabsStripDom();
               }
@@ -6176,13 +6288,32 @@
               this.populateDomFromActiveTab();
             });
           });
+
+          custDropdown.querySelector('.cbk-cust-add-new')?.addEventListener('click', () => {
+            const tab = this.getActiveTab();
+            const val = rawQuery;
+            const isPhoneLike = this._normCustPhone(val).length >= 10;
+            if (tab) {
+              tab.showNewCust = true;
+              tab.newCustPhone = isPhoneLike ? this._normCustPhone(val) : '';
+              tab.newCustName = isPhoneLike ? '' : val;
+            }
+            if (custDropdown) custDropdown.style.display = 'none';
+            this.populateDomFromActiveTab();
+            if (isPhoneLike) newCustNameInput?.focus(); else newCustPhoneInput?.focus();
+          });
         }
         custDropdown.style.display = 'block';
       };
 
       if (custSearchInput) {
         custSearchInput.addEventListener('focus', () => renderCustDropdown(custSearchInput.value));
-        custSearchInput.addEventListener('input', (e) => renderCustDropdown(e.target.value));
+        custSearchInput.addEventListener('input', (e) => {
+          const tab = this.getActiveTab();
+          if (tab) tab.custSearchQuery = e.target.value;
+          _updateExistsIndicator(e.target.value);
+          renderCustDropdown(e.target.value);
+        });
       }
 
       // Close dropdown on outside click
@@ -6203,22 +6334,41 @@
         this.populateDomFromActiveTab();
       });
 
-      // Toggle New Customer
+      // Toggle New Customer — حالة مستقلة لكل تبويب
       btnToggleNewCust?.addEventListener('click', () => {
-        if (!newCustFields) return;
-        const isHidden = newCustFields.style.display === 'none';
-        newCustFields.style.display = isHidden ? 'grid' : 'none';
-        btnToggleNewCust.textContent = isHidden ? '✕ إخفاء حقول العميل الجديد' : '+ تسجيل عميل جديد سريع';
+        const tab = this.getActiveTab();
+        if (tab) tab.showNewCust = !tab.showNewCust;
+        this.populateDomFromActiveTab();
+        if (tab?.showNewCust) newCustNameInput?.focus();
       });
 
-      // Live update tab title as user types customer name
+      // حفظ حالة مسودة العميل الجديد داخل التبويب النشط
       newCustNameInput?.addEventListener('input', (e) => {
         const tab = this.getActiveTab();
+        if (tab) {
+          tab.newCustName = e.target.value;
+          tab.showNewCust = true;
+          this._updateNewCustHint(tab);
+        }
+        // Live update tab title as user types customer name
         if (tab && !tab.customer) {
           const val = e.target.value.trim();
           tab.title = val ? ((tab.isEditMode ? '✏️ ' : '👤 ') + val) : (tab.isEditMode ? (`✏️ حجز #${tab.editingBookingNumber}`) : (`حجز جديد #${tab.seq}`));
           this.updateTabsStripDom();
         }
+      });
+      newCustPhoneInput?.addEventListener('input', (e) => {
+        const tab = this.getActiveTab();
+        if (tab) {
+          tab.newCustPhone = e.target.value;
+          tab.showNewCust = true;
+          this._updateNewCustHint(tab);
+        }
+      });
+
+      // زر حفظ العميل الجديد واختياره للتبويب الحالي
+      btnSaveNewCust?.addEventListener('click', () => {
+        this.saveNewCustomerForTab();
       });
 
       // Pickup Date & Auto Return Calculation
@@ -6720,6 +6870,95 @@
       });
     },
 
+    _normCustPhone(phone) {
+      let p = String(phone || '').replace(/\D/g, '');
+      if (p.startsWith('0020') && p.length === 14) p = p.slice(4);
+      else if (p.startsWith('20') && p.length === 12) p = p.slice(2);
+      if (p.length === 10 && p.startsWith('1')) p = '0' + p;
+      return p;
+    },
+
+    _findCustomerByPhone(phone) {
+      const norm = this._normCustPhone(phone);
+      if (!norm) return null;
+      return this.customers.find(c => this._normCustPhone(c.phone) === norm) || null;
+    },
+
+    // تلميح أسفل حقول العميل الجديد: يوضح إن كان الهاتف مسجلاً باسم آخر
+    _updateNewCustHint(tab) {
+      const hint = document.getElementById('cbk-new-cust-hint');
+      if (!hint) return;
+      const nameEl = document.getElementById('cbk-new-name');
+      const phoneEl = document.getElementById('cbk-new-phone');
+      const name = (nameEl?.value || tab?.newCustName || '').trim();
+      const phone = phoneEl?.value || tab?.newCustPhone || '';
+      const existing = this._findCustomerByPhone(phone);
+      if (existing && name && existing.name && existing.name.trim() !== name) {
+        hint.innerHTML = `⚠️ الرقم مسجل باسم <strong>"${existing.name}"</strong> — الحجز هيُسجَّل بالاسم الجديد كاسم بديل على هذا العقد فقط.`;
+        hint.style.color = 'var(--color-warning)';
+      } else if (existing) {
+        hint.innerHTML = `✓ الرقم مسجل بالفعل باسم <strong>"${existing.name}"</strong> — سيُستخدم نفس العميل.`;
+        hint.style.color = 'var(--color-success)';
+      } else if (name && this._normCustPhone(phone).length === 11) {
+        hint.textContent = 'سيتم إنشاء عميل جديد بهذا الاسم ورقم الهاتف.';
+        hint.style.color = 'var(--text-secondary)';
+      } else {
+        hint.textContent = '';
+      }
+    },
+
+    // زر "حفظ العميل واختياره" — يحفظ/يجده الآن ويختاره للتبويب الحالي فقط
+    async saveNewCustomerForTab() {
+      const tab = this.getActiveTab();
+      if (!tab) return;
+      const nameEl = document.getElementById('cbk-new-name');
+      const phoneEl = document.getElementById('cbk-new-phone');
+      const name = (nameEl?.value || '').trim();
+      const phoneRaw = (phoneEl?.value || '').trim();
+
+      if (!name) { AppToast.error('اكتب اسم العميل أولاً.'); nameEl?.focus(); return; }
+      const normPhone = this._normCustPhone(phoneRaw);
+      if (normPhone.length !== 11 || !normPhone.startsWith('01')) {
+        AppToast.error('رقم الهاتف يجب أن يكون 11 رقماً ويبدأ بـ 01.');
+        phoneEl?.focus();
+        return;
+      }
+
+      const existing = this._findCustomerByPhone(normPhone);
+      try {
+        if (existing) {
+          // نفس الرقم: نربط التبويب بالعميل الموجود — لو الاسم مختلف يُحفظ كـ alias على الحجز
+          tab.customer = {
+            id: existing.id,
+            name: name || existing.name,
+            phone: existing.phone || normPhone,
+            code: existing.code || ''
+          };
+          if (!this.customers.find(c => String(c.id) === String(existing.id))) {
+            this.customers.push({ id: existing.id, name: existing.name, phone: existing.phone, code: existing.code });
+          }
+        } else {
+          const cRes = await _invokeStrict('customers:create', { name, phone: normPhone });
+          const cid = cRes?.data?.id || cRes?.id;
+          tab.customer = { id: cid, name, phone: normPhone, code: cRes?.data?.code || cRes?.code || '' };
+          this.customers.push({ id: cid, name, phone: normPhone, code: tab.customer.code });
+        }
+      } catch (err) {
+        AppToast.error(`فشل حفظ العميل: ${err.message}`);
+        return;
+      }
+
+      // تصفير مسودة العميل الجديد لهذا التبويب فقط
+      tab.showNewCust = false;
+      tab.newCustName = '';
+      tab.newCustPhone = '';
+      tab.custSearchQuery = '';
+      tab.title = (tab.isEditMode ? '✏️ ' : '👤 ') + tab.customer.name;
+      this.updateTabsStripDom();
+      this.populateDomFromActiveTab();
+      AppToast.success(`تم حفظ العميل "${tab.customer.name}" واختياره لهذا الحجز ✅`);
+    },
+
     async saveActiveBooking() {
       this.saveActiveTabFromDom();
       const tab = this.getActiveTab();
@@ -6763,9 +7002,13 @@
                     <p>والاسم المدخل: <strong>"${custName}"</strong></p>
                   </div>`,
                 footerHtml: `
-                  <button class="btn-secondary" id="cbk-cust-old" style="padding: 8px 16px;">👤 استخدام "${String(existingCust.name).slice(0, 18)}"</button>
-                  <button class="btn-primary-action" id="cbk-cust-new" style="padding: 8px 16px;">📝 استخدام "${String(custName).slice(0, 18)}"</button>`,
-                width: '480px'
+                  <button class="btn-secondary" id="cbk-cust-old" style="padding: 8px 16px;" data-no-autoclose>👤 استخدام "${String(existingCust.name).slice(0, 18)}"</button>
+                  <button class="btn-primary-action" id="cbk-cust-new" style="padding: 8px 16px;" data-no-autoclose>📝 استخدام "${String(custName).slice(0, 18)}"</button>`,
+                width: '480px',
+                onClose: () => {
+                  // إعادة رسم نافذة الحجز بعد إغلاق مودال الاختيار — المودال الواحد كان يستبدلها
+                  if (this.isOpen) this.renderWorkspaceModal();
+                }
               });
               document.getElementById('cbk-cust-old')?.addEventListener('click', () => { AppModal.close(); resolve('old'); });
               document.getElementById('cbk-cust-new')?.addEventListener('click', () => { AppModal.close(); resolve('new'); });
@@ -6894,6 +7137,7 @@
         deposit_paid: 0,
         items_summary: itemsSummary,
         payment_method: tab.paymentMethod,
+        employee_id: tab.employeeId || null,
         notes: tab.contractNotes
       };
 
@@ -6937,7 +7181,7 @@
         }
 
         // Remove saved tab and filter out empty / untouched draft tabs
-        this.tabs = (this.tabs || []).filter(t => t.id !== tab.id && (t.customer?.id || (t.items && t.items.length > 0)));
+        this.tabs = (this.tabs || []).filter(t => t.id !== tab.id && (t.customer?.id || (t.items && t.items.length > 0) || t.newCustName || t.newCustPhone));
 
         if (this.tabs.length > 0) {
           setTimeout(() => {
@@ -6972,10 +7216,11 @@
         else if (curPage === 'suits') renderSuitsPage();
         else if (curPage === 'finance') renderFinancePage();
 
-        // Trigger WhatsApp booking confirmation message (only when a rental booking was created)
+        // فتح رسالة تأكيد الواتساب فوراً — وعند إغلاقها تعود نافذة الحجوزات
+        // بالتبويبات المتبقية تلقائياً
         const bkId = res?.data?.bookingId || res?.bookingId || (isSaleOnly ? null : tab.editingBookingId);
         if (!tab.isEditMode && bkId) {
-          window._triggerLifecycleWhatsApp?.(bkId, 'BOOKING_CONFIRMATION');
+          this._openLifecycleWhatsAppKeepingWorkspace(bkId, 'BOOKING_CONFIRMATION');
         }
       } catch (err) {
         AppToast.error(err.message || 'فشل حفظ الحجز');
@@ -7023,6 +7268,8 @@
       renderBookingsPage();
     } else if (page === 'finance') {
       renderFinancePage();
+    } else if (page === 'employees') {
+      renderEmployeesPage();
     } else if (page === 'tasks') {
       renderTasksPage();
     } else if (page === 'reports') {
@@ -7041,17 +7288,24 @@
 
     try {
       // Fetch data
-      const [alertsRes, bookingsRes, salesRes, sessionRes] = await Promise.all([
+      const todayForAtt = toLocalDateStr();
+      const [alertsRes, bookingsRes, salesRes, sessionRes, empRes, attRes] = await Promise.all([
         electronApi.invoke('tasks:get-alerts').catch(() => ({ data: {} })),
         electronApi.invoke('booking:get-list').catch(() => ({ data: [] })),
         electronApi.invoke('sales:get-list').catch(() => ({ data: [] })),
-        electronApi.invoke('finance:get-cash-session').catch(() => ({ data: null }))
+        electronApi.invoke('finance:get-cash-session').catch(() => ({ data: null })),
+        electronApi.invoke('finance:get-employees', {}).catch(() => ({ data: [] })),
+        electronApi.invoke('finance:get-attendance', { date: todayForAtt }).catch(() => ({ data: [] }))
       ]);
       const alerts = alertsRes?.data || {};
       const bookings = bookingsRes?.data || [];
       const sales = salesRes?.data || [];
       const session = sessionRes?.data;
-      const today = toLocalDateStr();
+      const employees = empRes?.data || (Array.isArray(empRes) ? empRes : []);
+      const attRows = attRes?.data || (Array.isArray(attRes) ? attRes : []);
+      const attMap = {};
+      attRows.forEach(a => { attMap[a.employee_id] = a.status; });
+      const today = todayForAtt;
 
     // Compute stats
     const todaySales = sales.filter(s => (s.created_at || '').startsWith(today));
@@ -7124,6 +7378,36 @@
           </div>
         </div>
       </div>
+
+      ${(() => {
+        const activeEmps = (employees || []).filter(e => e.is_active !== 0);
+        if (activeEmps.length === 0) return '';
+        const chips = activeEmps.map(e => {
+          const st = attMap[e.id];
+          const badge = st === 'PRESENT' ? '<span class="badge badge-success" style="font-size:10px;">حاضر</span>'
+            : st === 'ABSENT' ? '<span class="badge badge-danger" style="font-size:10px;">غائب</span>'
+            : '<span class="badge badge-warning" style="font-size:10px;">—</span>';
+          return `<div style="display:flex;align-items:center;gap:8px;background:var(--bg-app);border:1px solid var(--border-color);border-radius:8px;padding:8px 12px;">
+            <div style="flex:1;min-width:0;">
+              <div style="font-size:12px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${e.name}</div>
+              <div style="font-size:10px;color:var(--text-muted);">${e.job_title || ''}</div>
+            </div>
+            ${badge}
+            <button class="btn-secondary" style="padding:3px 9px;font-size:10px;" onclick="window._markAttendance(${e.id},'PRESENT')" title="تسجيل حضور">✓</button>
+            <button class="btn-secondary" style="padding:3px 9px;font-size:10px;color:var(--color-danger);" onclick="window._markAttendance(${e.id},'ABSENT')" title="تسجيل غياب">✗</button>
+          </div>`;
+        }).join('');
+        return `
+      <div class="table-card" style="margin-bottom:20px;">
+        <div class="table-header" style="display:flex;justify-content:space-between;align-items:center;">
+          <h3 style="margin:0;">👔 حضور وغياب الموظفين — اليوم</h3>
+          <a href="#employees" class="btn-secondary" style="padding:5px 12px;font-size:11px;">إدارة الموظفين ←</a>
+        </div>
+        <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:8px;padding:4px 0;">
+          ${chips}
+        </div>
+      </div>`;
+      })()}
 
       <div class="table-card">
         <div class="table-header">
@@ -9022,6 +9306,21 @@
     const protectedPages = Array.isArray(security.protectedPages) ? security.protectedPages : [];
     cachedAppSettings = res.data;
 
+    // --- أدوات توقيت 12 ساعة (صباحاً/مساءً) لجدولة رسائل الواتساب ---
+    const _waTo12 = (h24) => { const h = ((Number(h24) % 24) + 24) % 24; return { h: h % 12 === 0 ? 12 : h % 12, pm: h >= 12 }; };
+    const _waHourOptions = (selH) => {
+      let o = '';
+      for (let i = 1; i <= 12; i++) o += `<option value="${i}" ${Number(selH) === i ? 'selected' : ''}>${i}</option>`;
+      return o;
+    };
+    const _waPeriodOptions = (selPm) => `
+      <option value="am" ${!selPm ? 'selected' : ''}>صباحاً</option>
+      <option value="pm" ${selPm ? 'selected' : ''}>مساءً</option>`;
+    const _waTo24 = (h12, pm) => (Number(h12) % 12) + (pm ? 12 : 0);
+    let waTplSchedule = {};
+    try { waTplSchedule = whatsapp.waTplSchedule ? JSON.parse(whatsapp.waTplSchedule) : {}; } catch (_) { waTplSchedule = {}; }
+    const _wsv = (k, d) => { const v = parseInt(whatsapp[k], 10); return Number.isFinite(v) ? v : d; };
+
     pageContent.innerHTML = `
       <div style="margin-bottom: 24px;">
         <h2 style="font-size: 20px; font-weight: 700;">⚙️ إعدادات النظام العامة (Settings)</h2>
@@ -9216,6 +9515,10 @@
                   <input type="checkbox" value="tasks" class="page-pin-checkbox" ${protectedPages.includes('tasks') ? 'checked' : ''}>
                   <span>📋 المهام والتنبيهات</span>
                 </label>
+                <label style="display: flex; align-items: center; gap: 8px; font-size: 12px; cursor: pointer;">
+                  <input type="checkbox" value="employees" class="page-pin-checkbox" ${protectedPages.includes('employees') ? 'checked' : ''}>
+                  <span>👔 الموظفين والرواتب</span>
+                </label>
               </div>
             </div>
 
@@ -9258,50 +9561,80 @@
           </div>
         </div>
 
-        <!-- Notification Types Checkboxes -->
-        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; margin-bottom: 16px;">
-          <label style="display: flex; align-items: center; gap: 8px; font-size: 12px; cursor: pointer; background: var(--bg-app); padding: 10px 12px; border-radius: 6px; border: 1px solid var(--border-color);">
-            <input type="checkbox" id="set-wa-auto-returns" ${whatsapp.autoSendReturns !== false ? 'checked' : ''} style="width: 16px; height: 16px; accent-color: #10B981;">
-            <span>📅 تذكير بمواعيد إرجاع البدل (اليوم وغداً)</span>
-          </label>
-          <label style="display: flex; align-items: center; gap: 8px; font-size: 12px; cursor: pointer; background: var(--bg-app); padding: 10px 12px; border-radius: 6px; border: 1px solid var(--border-color);">
-            <input type="checkbox" id="set-wa-auto-overdue" ${whatsapp.autoSendOverdue !== false ? 'checked' : ''} style="width: 16px; height: 16px; accent-color: #10B981;">
-            <span>⚠️ تنبيهات عاجلة للبدل المتأخرة عن الإرجاع</span>
-          </label>
-          <label style="display: flex; align-items: center; gap: 8px; font-size: 12px; cursor: pointer; background: var(--bg-app); padding: 10px 12px; border-radius: 6px; border: 1px solid var(--border-color);">
-            <input type="checkbox" id="set-wa-auto-pickups" ${whatsapp.autoSendPickups !== false ? 'checked' : ''} style="width: 16px; height: 16px; accent-color: #10B981;">
-            <span>📦 تذكير بمواعيد استلام البدل (يوم الاستلام)</span>
-          </label>
-          <label style="display: flex; align-items: center; gap: 8px; font-size: 12px; cursor: pointer; background: var(--bg-app); padding: 10px 12px; border-radius: 6px; border: 1px solid var(--border-color);">
-            <input type="checkbox" id="set-wa-auto-preparation" ${whatsapp.autoSendPreparation !== false ? 'checked' : ''} style="width: 16px; height: 16px; accent-color: #10B981;">
-            <span>⏳ تنبيه تأخير تجهيز البدلة عن موعد الاستلام</span>
-          </label>
-
-        </div>
-
-        <!-- إعدادات توقيت الرسائل التلقائية -->
+        <!-- جدولة مواعيد كل قالب رسالة — يوم الأسبوع + الساعة 12 ساعة / تأخير بعد الحدث -->
         <div style="background: var(--bg-app); border: 1px solid var(--border-color); border-radius: 8px; padding: 12px 16px; margin-bottom: 16px;">
-          <div style="font-size: 12px; font-weight: 700; color: var(--color-gold-400); margin-bottom: 10px;">⏰ التحكم في مواعيد الإرسال التلقائي</div>
-          <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; font-size: 12px;">
-            <div>
-              <label class="form-label" style="font-size: 11px;">تذكير الإرجاع قبل الموعد بـ (يوم)</label>
-              <input type="number" id="set-wa-reminder-days" class="form-control" min="0" max="30" value="${whatsapp.reminderDaysBefore !== undefined ? whatsapp.reminderDaysBefore : 1}" style="padding: 6px 10px; font-size: 13px;">
-              <small style="color: var(--text-muted); font-size: 10px;">0 = يوم الاستحقاق فقط</small>
-            </div>
-            <div>
-              <label class="form-label" style="font-size: 11px;">إعادة تنبيه المتأخرات كل (ساعة)</label>
-              <input type="number" id="set-wa-overdue-hours" class="form-control" min="1" max="720" value="${whatsapp.overdueRepeatHours !== undefined ? whatsapp.overdueRepeatHours : 24}" style="padding: 6px 10px; font-size: 13px;">
-            </div>
-            <div>
-              <label class="form-label" style="font-size: 11px;">نافذة الإرسال من (ساعة 0-23)</label>
-              <input type="number" id="set-wa-send-start" class="form-control" min="0" max="23" value="${whatsapp.sendWindowStart !== undefined ? whatsapp.sendWindowStart : 0}" style="padding: 6px 10px; font-size: 13px;">
-            </div>
-            <div>
-              <label class="form-label" style="font-size: 11px;">إلى (ساعة 0-23)</label>
-              <input type="number" id="set-wa-send-end" class="form-control" min="0" max="23" value="${whatsapp.sendWindowEnd !== undefined ? whatsapp.sendWindowEnd : 23}" style="padding: 6px 10px; font-size: 13px;">
-              <small style="color: var(--text-muted); font-size: 10px;">0 → 23 = الإرسال طوال اليوم</small>
-            </div>
+          <div style="font-size: 12px; font-weight: 700; color: var(--color-gold-400); margin-bottom: 10px;">📅 موعد إرسال كل قالب — قوالب مجدولة يومياً + قوالب تلقائية بعد الحدث</div>
+
+          <div style="font-size: 11px; color: var(--text-muted); margin-bottom: 6px;">📌 قوالب تُرسل في يوم ووقت محددين كل أسبوع:</div>
+          <div style="display: flex; flex-direction: column; gap: 8px;">
+            ${[
+              { key: 'RETURN_REMINDER', label: '📅 تذكير مواعيد إرجاع البدل', defH: 10, extra: { label: 'قبل الموعد بـ', unit: 'يوم', def: 1, min: 0, max: 30 } },
+              { key: 'OVERDUE_ALERT', label: '⚠️ تنبيه المتأخرات عن الإرجاع', defH: 11, extra: { label: 'تكرار كل', unit: 'ساعة', def: 24, min: 1, max: 720 } },
+              { key: 'READY_FOR_PICKUP', label: '📦 تذكير استلام البدل (يوم الاستلام)', defH: 9 },
+              { key: 'PREPARATION_DELAY', label: '⏳ تنبيه تأخير تجهيز البدلة', defH: 12, defP: true },
+              { key: 'FITTING_REMINDER', label: '👔 تذكير موعد البروفة/القياس', defH: 10 }
+            ].map(t => {
+              const sc = waTplSchedule[t.key] || {};
+              const en = sc.enabled !== undefined ? sc.enabled !== false : true;
+              const day = sc.day !== undefined ? sc.day : 'DAILY';
+              const h24 = sc.hour !== undefined && sc.hour !== null && sc.hour !== '' ? Number(sc.hour) : (t.defP ? t.defH + 12 : t.defH);
+              const h12 = _waTo12(h24);
+              const extraVal = t.extra ? (sc[t.extra.id] !== undefined ? sc[t.extra.id] : t.extra.def) : null;
+              return `
+              <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap; background: rgba(255,255,255,0.02); border: 1px solid var(--border-color); border-radius: 8px; padding: 8px 12px;">
+                <label style="display: flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; min-width: 230px; cursor: pointer;">
+                  <input type="checkbox" id="wa-sch-${t.key}-on" ${en ? 'checked' : ''} style="width: 15px; height: 15px; accent-color: #10B981;">
+                  <span>${t.label}</span>
+                </label>
+                <select id="wa-sch-${t.key}-day" class="form-control" style="padding: 5px 8px; font-size: 12px; width: auto;">
+                  <option value="DAILY" ${day === 'DAILY' ? 'selected' : ''}>كل يوم</option>
+                  <option value="6" ${String(day) === '6' ? 'selected' : ''}>السبت</option>
+                  <option value="0" ${String(day) === '0' ? 'selected' : ''}>الأحد</option>
+                  <option value="1" ${String(day) === '1' ? 'selected' : ''}>الاثنين</option>
+                  <option value="2" ${String(day) === '2' ? 'selected' : ''}>الثلاثاء</option>
+                  <option value="3" ${String(day) === '3' ? 'selected' : ''}>الأربعاء</option>
+                  <option value="4" ${String(day) === '4' ? 'selected' : ''}>الخميس</option>
+                  <option value="5" ${String(day) === '5' ? 'selected' : ''}>الجمعة</option>
+                </select>
+                <span style="font-size: 11px; color: var(--text-muted);">الساعة:</span>
+                <select id="wa-sch-${t.key}-hour" class="form-control" style="padding: 5px 8px; font-size: 12px; width: auto;">${_waHourOptions(h12.h)}</select>
+                <select id="wa-sch-${t.key}-ampm" class="form-control" style="padding: 5px 8px; font-size: 12px; width: auto;">${_waPeriodOptions(h12.pm)}</select>
+                ${t.extra ? `
+                <span style="font-size: 11px; color: var(--text-muted);">${t.extra.label}</span>
+                <input type="number" id="wa-sch-${t.key}-${t.extra.id}" class="form-control" min="${t.extra.min}" max="${t.extra.max}" value="${extraVal}" style="padding: 5px 8px; font-size: 12px; width: 70px;">
+                <span style="font-size: 11px; color: var(--text-muted);">${t.extra.unit}</span>` : ''}
+              </div>`;
+            }).join('')}
           </div>
+
+          <div style="font-size: 11px; color: var(--text-muted); margin: 14px 0 6px;">⚡ قوالب تُرسل تلقائياً بعد مرور مدة محددة من حدوث الحدث (مثل: بعد إنشاء الحجز أو التسليم):</div>
+          <div style="display: flex; flex-direction: column; gap: 8px;">
+            ${[
+              { key: 'BOOKING_CONFIRMATION', label: '✅ تأكيد الحجز', hint: 'بعد إنشاء الحجز بـ', defH: 2 },
+              { key: 'PICKUP_HANDOVER', label: '🤝 رسالة التسليم', hint: 'بعد تسليم البدلة بـ', defH: 1 },
+              { key: 'POST_RETURN_THANKS', label: '💙 رسالة الشكر بعد الإرجاع', hint: 'بعد إتمام الإرجاع بـ', defH: 24 }
+            ].map(t => {
+              const sc = waTplSchedule[t.key] || {};
+              const en = sc.enabled !== undefined ? sc.enabled !== false : true;
+              const delay = sc.delayHours !== undefined && sc.delayHours !== null && sc.delayHours !== '' ? sc.delayHours : t.defH;
+              return `
+              <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap; background: rgba(255,255,255,0.02); border: 1px solid var(--border-color); border-radius: 8px; padding: 8px 12px;">
+                <label style="display: flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; min-width: 230px; cursor: pointer;">
+                  <input type="checkbox" id="wa-ev-${t.key}-on" ${en ? 'checked' : ''} style="width: 15px; height: 15px; accent-color: #10B981;">
+                  <span>${t.label}</span>
+                </label>
+                <span style="font-size: 11px; color: var(--text-muted);">${t.hint}</span>
+                <input type="number" id="wa-ev-${t.key}-delay" class="form-control" min="0" max="1440" value="${delay}" style="padding: 5px 8px; font-size: 12px; width: 70px;">
+                <span style="font-size: 11px; color: var(--text-muted);">ساعة</span>
+                <span style="font-size: 10px; color: var(--text-muted);">(يُرسل مرة واحدة فقط لكل حجز)</span>
+              </div>`;
+            }).join('')}
+          </div>
+
+          <small style="color: var(--text-muted); font-size: 10px; display: block; margin-top: 10px;">
+            💡 القوالب اليدوية (رسالة ترحيب VIP، العروض الخاصة، الرسائل المخصصة) تُرسل يدوياً فقط من نافذة واتساب — لا يوجد لها حدث تلقائي.
+            <br>⏱️ النظام يفحص المواعيد كل 30 دقيقة — الرسالة تُرسل في أول فحص بعد حلول موعدها. الرسائل المُرسلة يدوياً بنفس القالب لا تتكرر تلقائياً.
+          </small>
         </div>
 
         <!-- Action Buttons -->
@@ -9918,19 +10251,46 @@
     // Hook WhatsApp Automation Settings Save
     document.getElementById('btn-save-wa-settings')?.addEventListener('click', async () => {
       const isAuto = document.getElementById('set-wa-auto-alerts')?.checked || false;
+      // تحويل نوافذ 12 ساعة إلى 24 ساعة + بناء جدول مواعيد كل القوالب
+      const _h12 = (id) => parseInt(document.getElementById(id)?.value, 10) || 12;
+      const _pm = (id) => document.getElementById(id)?.value === 'pm';
+
+      // قوالب مجدولة يومياً: يوم الأسبوع + الساعة + إعدادات خاصة
+      const schedDefs = {
+        RETURN_REMINDER: { extra: 'daysBefore' },
+        OVERDUE_ALERT: { extra: 'repeatHours' }
+      };
+      const waSchedule = {};
+      for (const k of ['RETURN_REMINDER', 'OVERDUE_ALERT', 'READY_FOR_PICKUP', 'PREPARATION_DELAY', 'FITTING_REMINDER']) {
+        waSchedule[k] = {
+          enabled: document.getElementById(`wa-sch-${k}-on`)?.checked !== false,
+          day: document.getElementById(`wa-sch-${k}-day`)?.value || 'DAILY',
+          hour: (_h12(`wa-sch-${k}-hour`) % 12) + (_pm(`wa-sch-${k}-ampm`) ? 12 : 0)
+        };
+        const ex = schedDefs[k]?.extra;
+        if (ex) waSchedule[k][ex] = parseInt(document.getElementById(`wa-sch-${k}-${ex}`)?.value, 10);
+      }
+      // قوالب مؤجلة بعد الحدث: تفعيل + عدد ساعات التأخير
+      for (const k of ['BOOKING_CONFIRMATION', 'PICKUP_HANDOVER', 'POST_RETURN_THANKS']) {
+        waSchedule[k] = {
+          enabled: document.getElementById(`wa-ev-${k}-on`)?.checked !== false,
+          delayHours: parseInt(document.getElementById(`wa-ev-${k}-delay`)?.value, 10) || 0
+        };
+      }
+
       const waPayload = {
         autoSendAlerts: isAuto,
-        autoSendReturns: document.getElementById('set-wa-auto-returns')?.checked || false,
-        autoSendOverdue: document.getElementById('set-wa-auto-overdue')?.checked || false,
-        autoSendFittings: document.getElementById('set-wa-auto-fittings')?.checked || false,
-        autoSendPickups: document.getElementById('set-wa-auto-pickups')?.checked || false,
-        autoSendPreparation: document.getElementById('set-wa-auto-preparation')?.checked !== false,
-        reminderDaysBefore: parseInt(document.getElementById('set-wa-reminder-days')?.value, 10) || 0,
-        overdueRepeatHours: parseInt(document.getElementById('set-wa-overdue-hours')?.value, 10) || 24,
-        sendWindowStart: parseInt(document.getElementById('set-wa-send-start')?.value, 10) || 0,
-        sendWindowEnd: parseInt(document.getElementById('set-wa-send-end')?.value, 10)
+        autoSendReturns: waSchedule.RETURN_REMINDER?.enabled !== false,
+        autoSendOverdue: waSchedule.OVERDUE_ALERT?.enabled !== false,
+        autoSendFittings: waSchedule.FITTING_REMINDER?.enabled !== false,
+        autoSendPickups: waSchedule.READY_FOR_PICKUP?.enabled !== false,
+        autoSendPreparation: waSchedule.PREPARATION_DELAY?.enabled !== false,
+        reminderDaysBefore: waSchedule.RETURN_REMINDER?.daysBefore ?? _wsv('reminderDaysBefore', 1),
+        overdueRepeatHours: waSchedule.OVERDUE_ALERT?.repeatHours ?? _wsv('overdueRepeatHours', 24),
+        sendWindowStart: _wsv('sendWindowStart', 0),
+        sendWindowEnd: _wsv('sendWindowEnd', 23),
+        waTplSchedule: JSON.stringify(waSchedule)
       };
-      if (waPayload.sendWindowEnd === undefined || isNaN(waPayload.sendWindowEnd)) waPayload.sendWindowEnd = 23;
 
       await electronApi.invoke('settings:update', { whatsapp: waPayload });
       if (cachedAppSettings) cachedAppSettings.whatsapp = waPayload;
@@ -9959,7 +10319,7 @@
 
       try {
         if (window.AppToast) window.AppToast.info('جاري تشغيل محرك فحص وإرسال التنبيهات في الخلفية... 🚀');
-        const res = await electronApi.invoke('whatsapp:run-auto-alerts');
+        const res = await electronApi.invoke('whatsapp:run-auto-alerts', { manual: true });
         const data = res?.data || res || {};
 
         if (data.success) {
@@ -16400,8 +16760,16 @@
         <div class="form-group" style="margin-top: 16px; padding: 12px; background: rgba(239, 68, 68, 0.08); border-radius: 6px; border: 1px solid rgba(239, 68, 68, 0.3);">
           <label style="display: flex; align-items: center; gap: 8px; cursor: pointer; font-size: 13px; color: var(--text-primary); font-weight: 600;">
             <input type="checkbox" id="ret-remaining-paid" style="width: 18px; height: 18px; cursor: pointer;">
-            <span>✅ تأكيد تم سداد المتبقي (${window.UiUtils ? window.UiUtils.formatCurrency(remainingAmount) : remainingAmount + ' ج.م'}) نقداً بالكامل الآن</span>
+            <span>✅ تأكيد تم سداد المتبقي (${window.UiUtils ? window.UiUtils.formatCurrency(remainingAmount) : remainingAmount + ' ج.م'}) بالكامل الآن</span>
           </label>
+          <div class="form-group" id="ret-pay-method-group" style="margin-top: 10px; display: none;">
+            <label class="form-label" style="font-size: 12px;">طريقة سداد المتبقي</label>
+            <select id="ret-pay-method" class="form-control">
+              <option value="CASH">نقدي بالدرج (كاش)</option>
+              <option value="VISA_CARD">بطاقة دفع إلكتروني (POS)</option>
+              <option value="VODAFONE_CASH">محفظة إلكترونية (إنستاباي / فودافون)</option>
+            </select>
+          </div>
           <p style="font-size: 11px; color: var(--text-secondary); margin-top: 6px; margin-bottom: 0;">في حال عدم تحديد هذا الخيار، سيتم تسجيل المبلغ المتبقي كدين على العميل في صفحة مديونيات العملاء تلقائياً.</p>
         </div>
         ` : `
@@ -16417,6 +16785,15 @@
       `,
       width: '520px'
     });
+
+    // إظهار قائمة طريقة الدفع عند تأكيد سداد المتبقي
+    setTimeout(() => {
+      const cb = document.getElementById('ret-remaining-paid');
+      const grp = document.getElementById('ret-pay-method-group');
+      if (cb && grp) {
+        cb.addEventListener('change', () => { grp.style.display = cb.checked ? 'block' : 'none'; });
+      }
+    }, 50);
   };
 
   window._confirmReturn = async (bookingId) => {
@@ -16426,7 +16803,8 @@
     const notes = document.getElementById('ret-notes')?.value || 'تم الاستلام والفحص';
     const remainingPaidCheckbox = document.getElementById('ret-remaining-paid');
     const remainingPaid = remainingPaidCheckbox ? remainingPaidCheckbox.checked : false;
-    console.log('Return confirmation submitted:', { bookingId, actualDate, damageFee, notes, remainingPaid });
+    const retPayMethod = document.getElementById('ret-pay-method')?.value || 'CASH';
+    console.log('Return confirmation submitted:', { bookingId, actualDate, damageFee, notes, remainingPaid, retPayMethod });
 
     try {
       const res = await electronApi.invoke('booking:return', {
@@ -16434,7 +16812,8 @@
         actualReturnDate: actualDate,
         damageFee,
         inspectionNotes: notes,
-        remainingPaid
+        remainingPaid,
+        paymentMethod: retPayMethod
       });
 
       const data = res?.data || {};
@@ -18377,6 +18756,7 @@
         const salePayload = {
           customer_id: custId ? Number(custId) : null,
           cashier_name: cashierName,
+          employee_id: empId ? Number(empId) : null,
           items: posCart.map(i => {
             // سعر أقل من الكتالوج → نبعت السعر الأصلي والباقي يروح في خصم الفاتورة
             // سعر أعلى → نبعت سعر البيع مباشرة
@@ -18961,7 +19341,7 @@
         `<option value="${c.id}" ${Number(sale.customer_id) === Number(c.id) ? 'selected' : ''}>${esc(c.name)} (${esc(c.phone || '')})</option>`).join('');
 
       const empOptions = '<option value="">— بدون تحديد —</option>' + employees.map(e =>
-        `<option value="${esc(e.name)}" ${sale.cashier_name === e.name ? 'selected' : ''}>${esc(e.name)}${e.job_title ? ' — ' + esc(e.job_title) : ''}</option>`).join('');
+        `<option value="${e.id}" ${Number(sale.employee_id) === Number(e.id) || (!sale.employee_id && sale.cashier_name === e.name) ? 'selected' : ''}>${esc(e.name)}${e.job_title ? ' — ' + esc(e.job_title) : ''}</option>`).join('');
 
       const itemsRowsHtml = saleItems.map((it, idx) => {
         const isSuit = !!it.suit_unit_id;
@@ -19139,7 +19519,8 @@
           const res = await electronApi.invoke('sales:update', {
             sale_id: saleId,
             customer_id: document.getElementById('es-customer')?.value ? Number(document.getElementById('es-customer').value) : null,
-            cashier_name: document.getElementById('es-employee')?.value || null,
+            cashier_name: employees.find(e => String(e.id) === String(document.getElementById('es-employee')?.value))?.name || null,
+            employee_id: document.getElementById('es-employee')?.value ? Number(document.getElementById('es-employee').value) : null,
             payment_method: document.getElementById('es-paymethod')?.value || 'CASH',
             discount: Math.max(0, Number(document.getElementById('es-discount')?.value) || 0),
             paid_amount: Number(document.getElementById('es-paid')?.value) || 0,
@@ -22062,12 +22443,21 @@
       </div>
     `;
 
-    const [res, polRes] = await Promise.all([
+    const [res, polRes, waRes] = await Promise.all([
       electronApi.invoke('booking:get-list', { limit: 2000 }),
-      electronApi.invoke('admin:get-policies')
+      electronApi.invoke('admin:get-policies'),
+      electronApi.invoke('whatsapp:get-logs', { limit: 500 }).catch(() => null)
     ]);
 
     const bookings = res.data || [];
+
+    // آخر سجل واتساب لكل حجز (السجلات مرتبة الأحدث أولاً — أول ظهور لكل booking_id هو الأحدث)
+    const waLogByBooking = new Map();
+    const waLogs = Array.isArray(waRes?.data) ? waRes.data : (Array.isArray(waRes) ? waRes : []);
+    for (const lg of waLogs) {
+      const bid = Number(lg.booking_id);
+      if (bid && !waLogByBooking.has(bid)) waLogByBooking.set(bid, lg);
+    }
     const pol = polRes?.data || {};
     const enableDeposit = pol.enableSecurityDeposit !== false && String(pol.enableSecurityDeposit) !== '0';
     const today = toLocalDateStr();
@@ -22169,6 +22559,24 @@
       if (st === 'CANCELLED') return '<span class="badge badge-danger">ملغي ❌</span>';
       if (st === 'PREPARED') return '<span class="badge badge-warning">جاهز للتسليم 👔</span>';
       return '<span class="badge badge-warning">مؤكد ⏳</span>';
+    };
+
+    const waCellHtml = (b) => {
+      const log = waLogByBooking.get(Number(b.id));
+      if (!log) return '<span style="color: var(--text-muted); font-size: 11px;">—</span>';
+      const esc = (s) => String(s || '').replace(/"/g, '&quot;').replace(/</g, '&lt;');
+      const tip = esc(`${log.created_at || ''}${log.error_message ? ' — ' + log.error_message : ''}`);
+      const st = log.sent_status;
+      if (st === 'SENT') {
+        return `<span class="badge badge-success" style="font-size: 10px;" title="${tip}">✅ مُرسل</span>`;
+      }
+      if (st === 'FAILED') {
+        return `<span style="display: inline-flex; align-items: center; gap: 4px;">
+          <span class="badge badge-danger" style="font-size: 10px;" title="${tip}">❌ فشل</span>
+          <button type="button" class="btn-secondary" style="padding: 1px 6px; font-size: 10px; line-height: 1.4;" title="إعادة إرسال الرسالة" onclick="event.stopPropagation(); window._resendBookingWaLog && window._resendBookingWaLog(${Number(log.id)})">🔁</button>
+        </span>`;
+      }
+      return `<span class="badge" style="font-size: 10px; background: rgba(156,163,175,0.15); color: var(--text-secondary);" title="${tip}">🕐 ${esc(st || '—')}</span>`;
     };
 
     const paginate = (items, page) => {
@@ -22316,6 +22724,7 @@
                   <th>الباقي</th>
                   <th>التأمين ${enableDeposit ? '' : '<span style="font-size: 10px; color: var(--text-muted);">(معطل)</span>'}</th>
                   <th>الحالة</th>
+                  <th>واتساب</th>
                 </tr>
               </thead>
               <tbody id="bk-page-table-body">
@@ -22383,7 +22792,7 @@
       if (filtered.length === 0) {
         tableBody.innerHTML = `
           <tr>
-            <td colspan="11" style="text-align: center; padding: 36px; color: var(--text-secondary); font-size: 13px;">
+            <td colspan="12" style="text-align: center; padding: 36px; color: var(--text-secondary); font-size: 13px;">
               لا توجد حجوزات مطابقة للفلاتر الحالية.
             </td>
           </tr>
@@ -22433,6 +22842,7 @@
               `}
             </td>
             <td>${statusBadge(b.status)}</td>
+            <td>${waCellHtml(b)}</td>
           </tr>
         `;
       }).join('');
@@ -22697,6 +23107,26 @@
 
   window.renderBookingsPage = renderBookingsPage;
 
+  // إعادة إرسال رسالة واتساب فاشلة من جدول سجل الحجوزات
+  window._resendBookingWaLog = async (logId) => {
+    if (!logId) return;
+    try {
+      if (window.AppToast) window.AppToast.info('جاري إعادة إرسال الرسالة... ⏳');
+      const res = await electronApi.invoke('whatsapp:resend-log', { id: Number(logId) });
+      if (res?.success) {
+        if (window.AppToast) window.AppToast.success('تم إعادة إرسال الرسالة بنجاح! 💬✅');
+      } else {
+        const errText = typeof res?.error === 'object' ? (res.error?.message || 'فشل إعادة الإرسال.') : (res?.error || 'فشل إعادة الإرسال.');
+        if (window.AppToast) window.AppToast.error(errText);
+      }
+    } catch (err) {
+      if (window.AppToast) window.AppToast.error(err?.message || 'فشل إعادة الإرسال.');
+    }
+    if (typeof renderBookingsPage === 'function' && document.getElementById('page-content')?.innerHTML.includes('bk-page-table-body')) {
+      renderBookingsPage();
+    }
+  };
+
   // 14. TASKS, ALERTS & WHATSAPP INTEGRATION PAGE (المرحلة 10: المهام والتنبيهات)
   // =========================================================================
   let activeTasksFilter = 'ALL';
@@ -22952,7 +23382,7 @@
 
     document.getElementById('btn-run-auto-wa-tasks')?.addEventListener('click', async () => {
       try {
-        const res = await electronApi.invoke('whatsapp:run-auto-alerts');
+        const res = await electronApi.invoke('whatsapp:run-auto-alerts', { manual: true });
         const sent = res?.data?.sent || 0;
         const skipped = res?.data?.skipped || 0;
         AppToast.success(`تم إرسال ${sent} رسالة واتساب وتخطي ${skipped} رسالة 💬`);
@@ -23544,6 +23974,7 @@
     const storeName = (_settings?.store?.storeName || _settings?.store?.name || _settings?.storeName || 'محمد السعيد');
 
     return {
+      booking_id: b.id || b.booking_id || null,
       customer_name: b.customer_name || '',
       customer_phone: b.customer_phone || '',
       booking_number: b.booking_number || '',
@@ -23782,7 +24213,9 @@
           const sendRes = await electronApi.invoke('whatsapp:send-direct', {
             phone,
             message,
-            customerId: payload.customer_id || null
+            customerId: payload.customer_id || payload.customerId || null,
+            bookingId: payload.booking_id || payload.bookingId || null,
+            templateKey: payload.template_key || templateSelect?.value || null
           });
 
           if (sendRes?.success) {
@@ -24629,6 +25062,253 @@
       });
     } catch (err) {
       container.innerHTML = `<div class="state-container error-state"><p>حدث خطأ: ${err.message}</p></div>`;
+    }
+  }
+
+  // =========================================================================
+  // صفحة الموظفين والرواتب (HR): إدارة الموظفين + الحضور + كشف الرواتب والعمولات
+  // =========================================================================
+  const _hrCommissionLabels = { NONE: 'بدون عمولة', RENTAL: 'عمولة على الإيجار', SALE: 'عمولة على المبيعات', BOTH: 'عمولة على الإيجار + المبيعات' };
+
+  window._markAttendance = async (employeeId, status) => {
+    const workDate = window._hrAttendanceDate || toLocalDateStr();
+    try {
+      const res = await electronApi.invoke('finance:set-attendance', { employeeId: Number(employeeId), workDate, status });
+      if (res?.success === false) throw new Error(res?.error?.message || 'فشل تسجيل الحضور');
+      if (window.AppToast) window.AppToast.success(status === 'ABSENT' ? 'تم تسجيل الغياب 🚫' : 'تم تسجيل الحضور ✅');
+      if ((window.location.hash || '').replace('#', '') === 'employees') renderEmployeesPage();
+      else if ((window.location.hash || '').replace('#', '') === 'dashboard' || !window.location.hash) renderDashboard();
+    } catch (err) {
+      if (window.AppToast) window.AppToast.error(`فشل: ${err.message}`);
+    }
+  };
+
+  window._openEmployeePayrollModal = async (employeeId, employeeName) => {
+    const curMonth = (window._hrPayrollMonth || toLocalDateStr().slice(0, 7));
+    try {
+      const res = await electronApi.invoke('finance:get-employee-payroll', { employeeId: Number(employeeId), month: curMonth });
+      const d = res?.data || res;
+      if (!d || !d.employee) throw new Error('بيانات الموظف غير متوفرة.');
+      const fmt = (v) => window.UiUtils ? window.UiUtils.formatCurrency(v) : `${Number(v || 0).toLocaleString('ar-EG')} ج.م`;
+      const c = d.commission || {};
+      window.AppModal.open({
+        title: `💰 كشف رواتب وعمولات — ${d.employee.name}`,
+        width: '560px',
+        contentHtml: `
+          <div style="display:flex;gap:8px;align-items:center;margin-bottom:14px;">
+            <label style="font-size:12px;color:var(--text-secondary);">الشهر:</label>
+            <input type="month" id="hr-payroll-month" class="form-control" value="${d.month}" style="width:auto;padding:6px 10px;">
+            <button class="btn-secondary" id="hr-payroll-refresh" style="padding:6px 14px;font-size:12px;">عرض</button>
+          </div>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;font-size:13px;">
+            <div style="background:var(--bg-app);border:1px solid var(--border-color);border-radius:8px;padding:12px;">
+              <div style="color:var(--text-secondary);font-size:11px;">الراتب الثابت</div>
+              <div style="font-weight:800;font-size:16px;">${fmt(d.salaryFixed)}</div>
+            </div>
+            <div style="background:var(--bg-app);border:1px solid var(--border-color);border-radius:8px;padding:12px;">
+              <div style="color:var(--text-secondary);font-size:11px;">صافي المستحق (${d.month})</div>
+              <div style="font-weight:800;font-size:16px;color:var(--color-success);">${fmt(d.netSalary)}</div>
+            </div>
+            <div style="background:var(--bg-app);border:1px solid var(--border-color);border-radius:8px;padding:12px;">
+              <div style="color:var(--text-secondary);font-size:11px;">📅 حجوزات الإيجار (${d.rental.count})</div>
+              <div style="font-weight:700;">${fmt(d.rental.total)}</div>
+            </div>
+            <div style="background:var(--bg-app);border:1px solid var(--border-color);border-radius:8px;padding:12px;">
+              <div style="color:var(--text-secondary);font-size:11px;">🛍️ مبيعات (${d.sales.count})</div>
+              <div style="font-weight:700;">${fmt(d.sales.total)}</div>
+            </div>
+            <div style="background:var(--bg-app);border:1px solid var(--border-color);border-radius:8px;padding:12px;">
+              <div style="color:var(--text-secondary);font-size:11px;">💼 العمولة (${_hrCommissionLabels[c.type] || c.type}${c.percent ? ' — ' + c.percent + '%' : ''})</div>
+              <div style="font-weight:700;color:var(--color-gold-400);">${fmt(c.amount)} <small style="color:var(--text-muted);">(أساس: ${fmt(c.base)})</small></div>
+            </div>
+            <div style="background:var(--bg-app);border:1px solid var(--border-color);border-radius:8px;padding:12px;">
+              <div style="color:var(--text-secondary);font-size:11px;">📋 الحضور: ${d.attendance.presentDays} يوم / غياب: ${d.attendance.absentDays} يوم</div>
+              <div style="font-weight:700;color:${d.absenceDeduction.total > 0 ? 'var(--color-danger)' : 'inherit'};">خصم الغياب: −${fmt(d.absenceDeduction.total)}</div>
+            </div>
+          </div>
+          ${d.advancesRemaining > 0 ? `<div style="margin-top:12px;padding:10px;background:rgba(245,158,11,0.08);border:1px solid rgba(245,158,11,0.3);border-radius:8px;font-size:12px;color:var(--color-warning);">⚠️ سلف مفتوحة متبقية: <strong>${fmt(d.advancesRemaining)}</strong> — تُخصم من الراتب عند التسوية إن رغبت.</div>` : ''}`,
+        footerHtml: `<button class="btn-secondary" onclick="AppModal.close()">إغلاق</button>`
+      });
+      document.getElementById('hr-payroll-refresh')?.addEventListener('click', async () => {
+        window._hrPayrollMonth = document.getElementById('hr-payroll-month')?.value || curMonth;
+        AppModal.close();
+        window._openEmployeePayrollModal(employeeId, employeeName);
+      });
+    } catch (err) {
+      if (window.AppToast) window.AppToast.error(`فشل تحميل كشف الرواتب: ${err.message}`);
+    }
+  };
+
+  window._openEmployeeEditModal = (emp) => {
+    const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    const isNew = !emp || !emp.id;
+    window.AppModal.open({
+      title: isNew ? '👔 إضافة موظف جديد' : `✏️ تعديل بيانات — ${emp.name}`,
+      width: '520px',
+      contentHtml: `
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+          <div style="grid-column:1/-1;">
+            <label class="form-label">اسم الموظف *</label>
+            <input type="text" id="hr-emp-name" class="form-control" value="${esc(emp?.name || '')}" placeholder="الاسم ثلاثي">
+          </div>
+          <div>
+            <label class="form-label">رقم الهاتف</label>
+            <input type="text" id="hr-emp-phone" class="form-control" value="${esc(emp?.phone || '')}" placeholder="01xxxxxxxxx">
+          </div>
+          <div>
+            <label class="form-label">المسمى الوظيفي</label>
+            <input type="text" id="hr-emp-job" class="form-control" value="${esc(emp?.job_title || '')}" placeholder="مثال: كاشير / مسؤول توصيل">
+          </div>
+          <div>
+            <label class="form-label">💰 الراتب الثابت الشهري (ج.م)</label>
+            <input type="number" id="hr-emp-salary" class="form-control" min="0" step="0.5" value="${Number(emp?.salary_fixed || 0)}">
+          </div>
+          <div>
+            <label class="form-label">🚫 خصم الغياب اليومي (ج.م)</label>
+            <input type="number" id="hr-emp-absence" class="form-control" min="0" step="0.5" value="${Number(emp?.absence_deduction || 0)}">
+          </div>
+          <div style="grid-column:1/-1;">
+            <label class="form-label">💼 العمولة — تُحسب على إجمالي</label>
+            <select id="hr-emp-comm-type" class="form-control">
+              ${Object.entries(_hrCommissionLabels).map(([v, l]) => `<option value="${v}" ${(emp?.commission_type || 'NONE') === v ? 'selected' : ''}>${l}</option>`).join('')}
+            </select>
+          </div>
+          <div>
+            <label class="form-label">📊 نسبة العمولة (%)</label>
+            <input type="number" id="hr-emp-comm-pct" class="form-control" min="0" max="100" step="0.5" value="${Number(emp?.commission_percent || 0)}">
+            <small style="color:var(--text-muted);font-size:10px;">مثال: 5 = 5% من إجمالي المبيعات/الإيجار</small>
+          </div>
+          <div style="display:flex;align-items:flex-end;">
+            <label style="display:flex;align-items:center;gap:8px;font-size:13px;cursor:pointer;">
+              <input type="checkbox" id="hr-emp-active" ${emp?.is_active !== 0 ? 'checked' : ''} style="width:16px;height:16px;accent-color:#10B981;">
+              <span>نشط (يظهر في قوائم الاختيار والحضور)</span>
+            </label>
+          </div>
+        </div>`,
+      footerHtml: `
+        <button class="btn-secondary" onclick="AppModal.close()">إلغاء</button>
+        <button class="btn-primary-action" id="hr-emp-save">${isNew ? '➕ حفظ الموظف' : '💾 حفظ التعديلات'}</button>`
+    });
+    document.getElementById('hr-emp-save')?.addEventListener('click', async () => {
+      const name = document.getElementById('hr-emp-name')?.value.trim();
+      if (!name) { if (window.AppToast) window.AppToast.warning('اسم الموظف مطلوب.'); return; }
+      const payload = {
+        employeeId: emp?.id,
+        name,
+        phone: document.getElementById('hr-emp-phone')?.value.trim() || '',
+        jobTitle: document.getElementById('hr-emp-job')?.value.trim() || '',
+        salaryFixed: Number(document.getElementById('hr-emp-salary')?.value) || 0,
+        absenceDeduction: Number(document.getElementById('hr-emp-absence')?.value) || 0,
+        commissionType: document.getElementById('hr-emp-comm-type')?.value || 'NONE',
+        commissionPercent: Number(document.getElementById('hr-emp-comm-pct')?.value) || 0,
+        isActive: document.getElementById('hr-emp-active')?.checked !== false
+      };
+      try {
+        const res = isNew
+          ? await electronApi.invoke('finance:create-employee', payload)
+          : await electronApi.invoke('finance:update-employee', payload);
+        if (res?.success === false) throw new Error(res?.error?.message || 'فشل الحفظ');
+        if (window.AppToast) window.AppToast.success(isNew ? `تم إضافة الموظف "${name}" ✅` : 'تم حفظ بيانات الموظف ✅');
+        AppModal.close();
+        if ((window.location.hash || '').replace('#', '') === 'employees') renderEmployeesPage();
+      } catch (err) {
+        if (window.AppToast) window.AppToast.error(`فشل: ${err.message}`);
+      }
+    });
+  };
+
+  async function renderEmployeesPage() {
+    const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    pageContent.innerHTML = '<div class="state-container loading-state"><div class="spinner"></div><p>جاري تحميل بيانات الموظفين...</p></div>';
+    try {
+      const attDate = window._hrAttendanceDate || toLocalDateStr();
+      const [empRes, attRes] = await Promise.all([
+        electronApi.invoke('finance:get-employees', { includeInactive: true }).catch(() => null),
+        electronApi.invoke('finance:get-attendance', { date: attDate }).catch(() => null)
+      ]);
+      const employees = (empRes?.data || (Array.isArray(empRes) ? empRes : []));
+      const attRows = (attRes?.data || (Array.isArray(attRes) ? attRes : []));
+      const attMap = {};
+      attRows.forEach(a => { attMap[a.employee_id] = a; });
+      const fmt = (v) => window.UiUtils ? window.UiUtils.formatCurrency(v) : `${Number(v || 0).toLocaleString('ar-EG')} ج.م`;
+      const activeEmps = employees.filter(e => e.is_active !== 0);
+      const todayStr = toLocalDateStr();
+
+      const attRowsHtml = activeEmps.length === 0
+        ? '<tr><td colspan="5" style="text-align:center;padding:24px;color:var(--text-secondary);">لا يوجد موظفون نشطون — أضف موظفاً من زر «+ موظف جديد» بالأسفل.</td></tr>'
+        : activeEmps.map(e => {
+          const att = attMap[e.id];
+          const st = att?.status || null;
+          return `<tr>
+            <td><strong>${esc(e.name)}</strong></td>
+            <td style="font-size:12px;color:var(--text-secondary);">${esc(e.job_title || '—')}</td>
+            <td>${st === 'PRESENT' ? '<span class="badge badge-success">✅ حاضر</span>' : st === 'ABSENT' ? '<span class="badge badge-danger">🚫 غائب</span>' : '<span class="badge badge-warning">⏳ لم يُسجَّل</span>'}</td>
+            <td style="font-size:11px;color:var(--text-muted);">${att?.created_at ? esc(String(att.created_at).slice(11, 16)) : '—'}</td>
+            <td style="white-space:nowrap;">
+              <button class="btn-primary-action" style="padding:4px 12px;font-size:11px;${st === 'PRESENT' ? 'opacity:.5;' : ''}" onclick="window._markAttendance(${e.id},'PRESENT')">✅ حاضر</button>
+              <button class="btn-secondary" style="padding:4px 12px;font-size:11px;color:var(--color-danger);${st === 'ABSENT' ? 'opacity:.5;' : ''}" onclick="window._markAttendance(${e.id},'ABSENT')">🚫 غائب</button>
+            </td>
+          </tr>`;
+        }).join('');
+
+      const empRowsHtml = employees.length === 0
+        ? '<tr><td colspan="8" style="text-align:center;padding:30px;color:var(--text-secondary);">لا يوجد موظفون مسجلون بعد.</td></tr>'
+        : employees.map(e => {
+          const cType = String(e.commission_type || 'NONE');
+          const commTxt = cType === 'NONE' ? '—' : `${_hrCommissionLabels[cType] || cType}${Number(e.commission_percent) ? ` (${e.commission_percent}%)` : ''}`;
+          return `<tr style="${e.is_active === 0 ? 'opacity:.55;' : ''}">
+            <td><strong>${esc(e.name)}</strong>${e.is_active === 0 ? ' <span class="badge badge-warning" style="font-size:10px;">موقوف</span>' : ''}</td>
+            <td style="font-size:12px;">${esc(e.job_title || '—')}</td>
+            <td style="font-size:12px;color:var(--text-secondary);">${esc(e.phone || '—')}</td>
+            <td style="font-weight:700;">${fmt(e.salary_fixed)}</td>
+            <td style="font-size:11px;">${commTxt}</td>
+            <td style="font-weight:700;color:${Number(e.absence_deduction) > 0 ? 'var(--color-danger)' : 'inherit'};">${Number(e.absence_deduction) > 0 ? '−' + fmt(e.absence_deduction) : '—'}</td>
+            <td style="white-space:nowrap;">
+              <button class="btn-secondary" style="padding:4px 10px;font-size:11px;" onclick='window._openEmployeePayrollModal(${e.id}, "${String(e.name).replace(/"/g, '&quot;')}")'>💰 كشف راتب</button>
+              <button class="btn-secondary" style="padding:4px 10px;font-size:11px;" onclick='window._openEmployeeEditModal(${JSON.stringify(e).replace(/'/g, "&#39;")})'>✏️ تعديل</button>
+            </td>
+          </tr>`;
+        }).join('');
+
+      pageContent.innerHTML = `
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:18px;flex-wrap:wrap;gap:10px;">
+          <div>
+            <h2 style="font-size:20px;font-weight:700;margin:0;">👔 الموظفون والرواتب</h2>
+            <p style="color:var(--text-secondary);font-size:13px;margin:4px 0 0;">إدارة الموظفين — الرواتب الثابتة، العمولات على الإيجار/المبيعات، خصم الغياب، والحضور اليومي.</p>
+          </div>
+          <button class="btn-primary-action" id="btn-hr-add-emp" style="padding:9px 18px;font-size:13px;">➕ موظف جديد</button>
+        </div>
+
+        <div class="table-card" style="margin-bottom:20px;">
+          <div class="table-header" style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
+            <h3 style="margin:0;">📋 حضور وغياب اليوم</h3>
+            <div style="display:flex;align-items:center;gap:8px;">
+              <span style="font-size:12px;color:var(--text-secondary);">التاريخ:</span>
+              <input type="date" id="hr-att-date" class="form-control" value="${attDate}" style="width:auto;padding:5px 10px;font-size:12px;">
+            </div>
+          </div>
+          <table class="app-table">
+            <thead><tr><th>الموظف</th><th>الوظيفة</th><th>الحالة</th><th>وقت التسجيل</th><th>إجراء</th></tr></thead>
+            <tbody>${attRowsHtml}</tbody>
+          </table>
+        </div>
+
+        <div class="table-card">
+          <div class="table-header"><h3 style="margin:0;">👥 سجل الموظفين (${employees.length})</h3></div>
+          <table class="app-table">
+            <thead><tr><th>الاسم</th><th>الوظيفة</th><th>الهاتف</th><th>الراتب الثابت</th><th>العمولة</th><th>خصم الغياب/يوم</th><th>إجراءات</th></tr></thead>
+            <tbody>${empRowsHtml}</tbody>
+          </table>
+        </div>`;
+
+      document.getElementById('btn-hr-add-emp')?.addEventListener('click', () => window._openEmployeeEditModal(null));
+      document.getElementById('hr-att-date')?.addEventListener('change', (e) => {
+        window._hrAttendanceDate = e.target.value || todayStr;
+        renderEmployeesPage();
+      });
+    } catch (err) {
+      console.error('renderEmployeesPage error:', err);
+      pageContent.innerHTML = `<div class="state-container error-state" style="padding:40px;text-align:center;"><h3>تعذر تحميل صفحة الموظفين</h3><p style="color:var(--text-secondary);">${err.message}</p><button class="btn-accent-action" onclick="renderEmployeesPage()">إعادة المحاولة 🔄</button></div>`;
     }
   }
 

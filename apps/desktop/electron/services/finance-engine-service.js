@@ -2,7 +2,7 @@ const { dbConnection } = require('../database/connection');
 const { TransactionHelper } = require('../database/transaction-helper');
 const { FinanceRepository } = require('../database/repositories/finance-repo');
 const { logger } = require('../logging/logger');
-const { toLocalDateCompact, toLocalDateTime } = require('../utils/local-time');
+const { toLocalDate, toLocalDateCompact, toLocalDateTime } = require('../utils/local-time');
 
 class FinanceEngineService {
   constructor(dbConn = dbConnection, financeRepo = null) {
@@ -417,6 +417,22 @@ class FinanceEngineService {
   syncMissingRecords() {
     try {
       const db = this.dbConn.getDb();
+      // تنظيف حركات وهمية سابقة: حركات IN أُنشئت خطأً من دفعات ديون لم تُستلم فعلياً
+      // (sync القديم كان يحوّل CUSTOMER_DEBT/SETTLED_DEBT إلى حركات خزينة — تُطابق بالتوقيت+المبلغ+المرجع)
+      try {
+        db.prepare(`
+          DELETE FROM cash_transactions
+          WHERE transaction_type = 'IN'
+            AND EXISTS (
+              SELECT 1 FROM payments p
+              WHERE p.payment_type IN ('CUSTOMER_DEBT', 'SETTLED_DEBT')
+                AND p.reference_type = cash_transactions.reference_type
+                AND p.reference_id = cash_transactions.reference_id
+                AND p.amount = cash_transactions.amount
+                AND p.created_at = cash_transactions.created_at
+            )
+        `).run();
+      } catch (_) {}
       // Sync any missing payments from payments table
       const missingPayments = db.prepare(`
         SELECT p.*, b.booking_number
@@ -424,6 +440,7 @@ class FinanceEngineService {
         LEFT JOIN bookings b ON p.reference_type = 'BOOKING' AND p.reference_id = b.id
         LEFT JOIN cash_transactions ct ON ct.reference_type = p.reference_type AND ct.reference_id = p.reference_id AND ct.amount = p.amount
         WHERE ct.id IS NULL AND p.amount > 0
+          AND p.payment_type NOT IN ('CUSTOMER_DEBT', 'SETTLED_DEBT')
       `).all();
 
       if (missingPayments && missingPayments.length > 0) {
@@ -1068,16 +1085,21 @@ class FinanceEngineService {
     return this.dbConn.all(sql);
   }
 
-  createEmployee({ name, phone = '', jobTitle = '' }) {
+  createEmployee({ name, phone = '', jobTitle = '', salaryFixed = 0, commissionType = 'NONE', commissionPercent = 0, absenceDeduction = 0 }) {
     const cleanName = String(name || '').trim();
     if (!cleanName) throw new Error('اسم الموظف حقل إلزامي.');
 
     const existing = this.dbConn.get('SELECT id FROM employees WHERE name = ? COLLATE NOCASE', [cleanName]);
     if (existing) return { id: existing.id, name: cleanName, duplicate: true };
 
+    const cType = ['NONE', 'RENTAL', 'SALE', 'BOTH'].includes(String(commissionType || 'NONE').toUpperCase())
+      ? String(commissionType).toUpperCase() : 'NONE';
     const res = this.dbConn.run(
-      'INSERT INTO employees (name, phone, job_title) VALUES (?, ?, ?)',
-      [cleanName, String(phone || '').trim(), String(jobTitle || '').trim()]
+      'INSERT INTO employees (name, phone, job_title, salary_fixed, commission_type, commission_percent, absence_deduction) VALUES (?, ?, ?, ?, ?, ?, ?)',
+      [cleanName, String(phone || '').trim(), String(jobTitle || '').trim(),
+       Math.max(0, Number(salaryFixed) || 0), cType,
+       Math.min(100, Math.max(0, Number(commissionPercent) || 0)),
+       Math.max(0, Number(absenceDeduction) || 0)]
     );
     return { id: res.lastInsertRowid, name: cleanName, duplicate: false };
   }
@@ -1320,6 +1342,170 @@ class FinanceEngineService {
         paymentMethod: cleanMethod
       };
     });
+  }
+
+  // =========================================================================
+  // 7. PAYROLL, COMMISSION & ATTENDANCE (الرواتب والعمولات والحضور)
+  // =========================================================================
+
+  /**
+   * تحديث بيانات موظف: الاسم/الهاتف/المسمى + الراتب الثابت + نوع و نسبة العمولة + خصم الغياب
+   */
+  updateEmployee(employeeId, data = {}) {
+    const emp = this.dbConn.get('SELECT * FROM employees WHERE id = ?', [employeeId]);
+    if (!emp) throw new Error('الموظف غير موجود.');
+
+    const name = data.name !== undefined ? String(data.name || '').trim() : emp.name;
+    if (!name) throw new Error('اسم الموظف حقل إلزامي.');
+
+    const commissionType = ['NONE', 'RENTAL', 'SALE', 'BOTH'].includes(String(data.commissionType || emp.commission_type || 'NONE').toUpperCase())
+      ? String(data.commissionType || emp.commission_type || 'NONE').toUpperCase()
+      : 'NONE';
+
+    const upd = this.dbConn.run(`
+      UPDATE employees SET
+        name = ?, phone = ?, job_title = ?,
+        salary_fixed = ?, commission_type = ?, commission_percent = ?, absence_deduction = ?,
+        is_active = ?
+      WHERE id = ?
+    `, [
+      name,
+      data.phone !== undefined ? String(data.phone || '').trim() : (emp.phone || ''),
+      data.jobTitle !== undefined ? String(data.jobTitle || '').trim() : (emp.job_title || ''),
+      Math.max(0, Number(data.salaryFixed ?? emp.salary_fixed) || 0),
+      commissionType,
+      Math.min(100, Math.max(0, Number(data.commissionPercent ?? emp.commission_percent) || 0)),
+      Math.max(0, Number(data.absenceDeduction ?? emp.absence_deduction) || 0),
+      data.isActive !== undefined ? (data.isActive ? 1 : 0) : (emp.is_active ?? 1),
+      employeeId
+    ]);
+    return { success: true, employeeId };
+  }
+
+  /**
+   * تسجيل حضور/غياب موظف ليوم معين (upsert — يوم واحد = سجل واحد)
+   */
+  setAttendance({ employeeId, workDate, status = 'PRESENT', notes = '' }) {
+    const emp = this.dbConn.get('SELECT id, name FROM employees WHERE id = ?', [employeeId]);
+    if (!emp) throw new Error('الموظف غير موجود.');
+    const cleanStatus = String(status).toUpperCase() === 'ABSENT' ? 'ABSENT' : 'PRESENT';
+    const dateStr = String(workDate || '').trim();
+    if (!dateStr) throw new Error('تاريخ الحضور مطلوب.');
+
+    this.dbConn.run(`
+      INSERT INTO employee_attendance (employee_id, work_date, status, notes, created_at)
+      VALUES (?, ?, ?, ?, datetime('now', 'localtime'))
+      ON CONFLICT(employee_id, work_date) DO UPDATE SET status = excluded.status, notes = excluded.notes
+    `, [employeeId, dateStr, cleanStatus, String(notes || '').trim()]);
+
+    return { success: true, employeeId, workDate: dateStr, status: cleanStatus };
+  }
+
+  /**
+   * جلب حضور يوم معين لكل الموظفين (أو موظف محدد)
+   */
+  getAttendance({ date = null, employeeId = null } = {}) {
+    const todayStr = toLocalDate();
+    const d = date || todayStr;
+    let sql = `
+      SELECT a.id, a.employee_id, a.work_date, a.status, a.notes, a.created_at,
+             e.name AS employee_name, e.phone AS employee_phone, e.job_title AS employee_job,
+             e.is_active
+      FROM employee_attendance a
+      JOIN employees e ON a.employee_id = e.id
+      WHERE a.work_date = ?
+    `;
+    const params = [d];
+    if (employeeId) { sql += ' AND a.employee_id = ?'; params.push(employeeId); }
+    sql += ' ORDER BY e.name COLLATE NOCASE ASC';
+    return this.dbConn.all(sql, params);
+  }
+
+  /**
+   * ملخص حضور فترة (للتقارير): عدد أيام الحضور والغياب لكل موظف
+   */
+  getAttendanceSummary({ from = null, to = null } = {}) {
+    const todayStr = toLocalDate();
+    const f = from || todayStr.slice(0, 8) + '01';
+    const t = to || todayStr;
+    return this.dbConn.all(`
+      SELECT a.employee_id,
+             e.name AS employee_name,
+             SUM(CASE WHEN a.status = 'PRESENT' THEN 1 ELSE 0 END) AS present_days,
+             SUM(CASE WHEN a.status = 'ABSENT' THEN 1 ELSE 0 END) AS absent_days
+      FROM employee_attendance a
+      JOIN employees e ON a.employee_id = e.id
+      WHERE a.work_date >= ? AND a.work_date <= ?
+      GROUP BY a.employee_id
+      ORDER BY e.name COLLATE NOCASE ASC
+    `, [f, t]);
+  }
+
+  /**
+   * كشف رواتب موظف لشهر معين: راتب ثابت + عمولة (إيجار/مبيعات/كلاهما) − خصومات الغياب − السلف المتبقية
+   */
+  getEmployeePayroll(employeeId, { month = null } = {}) {
+    const emp = this.dbConn.get('SELECT * FROM employees WHERE id = ?', [employeeId]);
+    if (!emp) throw new Error('الموظف غير موجود.');
+
+    const monthStr = month && /^\d{4}-\d{2}$/.test(month) ? month : toLocalDate().slice(0, 7);
+
+    // إجماليات الإيجار المنسوبة للموظف (الحجوزات غير الملغاة)
+    const rental = this.dbConn.get(`
+      SELECT COUNT(*) AS cnt, COALESCE(SUM(final_amount), 0) AS total
+      FROM bookings
+      WHERE employee_id = ? AND status != 'CANCELLED'
+        AND strftime('%Y-%m', created_at) = ?
+    `, [employeeId, monthStr]) || { cnt: 0, total: 0 };
+
+    // إجماليات المبيعات المنسوبة للموظف
+    const sales = this.dbConn.get(`
+      SELECT COUNT(*) AS cnt, COALESCE(SUM(total_amount), 0) AS total
+      FROM sales
+      WHERE employee_id = ? AND strftime('%Y-%m', created_at) = ?
+    `, [employeeId, monthStr]) || { cnt: 0, total: 0 };
+
+    const cType = String(emp.commission_type || 'NONE').toUpperCase();
+    const pct = Number(emp.commission_percent) || 0;
+    let commissionBase = 0;
+    let commissionBaseLabel = '';
+    if (cType === 'RENTAL' || cType === 'BOTH') { commissionBase += Number(rental.total); commissionBaseLabel = 'إيجار'; }
+    if (cType === 'SALE' || cType === 'BOTH') { commissionBase += Number(sales.total); commissionBaseLabel = commissionBaseLabel ? 'إيجار + مبيعات' : 'مبيعات'; }
+    const commission = commissionBase * (pct / 100);
+
+    // الحضور والغياب خلال الشهر
+    const att = this.dbConn.get(`
+      SELECT
+        SUM(CASE WHEN status = 'PRESENT' THEN 1 ELSE 0 END) AS present_days,
+        SUM(CASE WHEN status = 'ABSENT' THEN 1 ELSE 0 END) AS absent_days
+      FROM employee_attendance
+      WHERE employee_id = ? AND strftime('%Y-%m', work_date) = ?
+    `, [employeeId, monthStr]) || { present_days: 0, absent_days: 0 };
+    const absentDays = Number(att.absent_days) || 0;
+    const absenceDeductionTotal = absentDays * (Number(emp.absence_deduction) || 0);
+
+    // السلف المتبقية
+    const adv = this.dbConn.get(`
+      SELECT COALESCE(SUM(amount - paid_amount), 0) AS remaining
+      FROM employee_advances
+      WHERE employee_id = ? AND status = 'OPEN'
+    `, [employeeId]) || { remaining: 0 };
+
+    const salaryFixed = Number(emp.salary_fixed) || 0;
+    const netSalary = salaryFixed + commission - absenceDeductionTotal;
+
+    return {
+      employee: emp,
+      month: monthStr,
+      rental: { count: Number(rental.cnt) || 0, total: Number(rental.total) || 0 },
+      sales: { count: Number(sales.cnt) || 0, total: Number(sales.total) || 0 },
+      commission: { type: cType, percent: pct, base: commissionBase, baseLabel: commissionBaseLabel, amount: commission },
+      attendance: { presentDays: Number(att.present_days) || 0, absentDays },
+      absenceDeduction: { perDay: Number(emp.absence_deduction) || 0, total: absenceDeductionTotal },
+      advancesRemaining: Number(adv.remaining) || 0,
+      salaryFixed,
+      netSalary
+    };
   }
 }
 

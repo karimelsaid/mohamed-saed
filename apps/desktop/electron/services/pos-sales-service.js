@@ -241,6 +241,7 @@ class PosSalesService {
     paid_amount = 0,
     payment_method = 'CASH',
     cashier_name = null,
+    employee_id = null,
     warehouse_id = 1,
     notes = ''
   }) {
@@ -400,13 +401,14 @@ class PosSalesService {
       const saleRes = tDb.prepare(`
         INSERT INTO sales (
           sale_number, customer_id, customer_name, subtotal, discount, tax, total_amount, paid_amount,
-          change_amount, payment_method, cash_session_id, cashier_name, created_at
+          change_amount, payment_method, cash_session_id, cashier_name, employee_id, created_at
         )
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now', 'localtime'))
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now', 'localtime'))
       `).run(
         saleNumber, customer_id || null, saleCustName, calculatedSubtotal, overallDiscount,
         taxAmount, finalTotal, paid, change, payment_method, cashSession.id,
-        cashier_name ? String(cashier_name).trim() : null
+        cashier_name ? String(cashier_name).trim() : null,
+        employee_id ? Number(employee_id) : null
       );
       const saleId = saleRes.lastInsertRowid;
 
@@ -531,7 +533,8 @@ class PosSalesService {
     tax = 0,
     paid_amount,
     payment_method = 'CASH',
-    cashier_name = null
+    cashier_name = null,
+    employee_id = undefined
   }) {
     if (!sale_id) throw new Error('معرف الفاتورة مطلوب.');
     if (!items || items.length === 0) throw new Error('لا يمكن حفظ فاتورة بدون أصناف.');
@@ -719,9 +722,11 @@ class PosSalesService {
       tDb.prepare(`
         UPDATE sales SET
           customer_id = ?, customer_name = ?, subtotal = ?, discount = ?, tax = ?, total_amount = ?,
-          paid_amount = ?, change_amount = ?, payment_method = ?, cashier_name = ?
+          paid_amount = ?, change_amount = ?, payment_method = ?, cashier_name = ?,
+          employee_id = COALESCE(?, employee_id)
         WHERE id = ?
-      `).run(newCustId, updCustName, calculatedSubtotal, overallDiscount, taxAmount, finalTotal, paid, change, payment_method, cashier_name ? String(cashier_name).trim() : null, sale_id);
+      `).run(newCustId, updCustName, calculatedSubtotal, overallDiscount, taxAmount, finalTotal, paid, change, payment_method, cashier_name ? String(cashier_name).trim() : null,
+        employee_id === undefined ? null : (employee_id ? Number(employee_id) : null), sale_id);
 
       // =========================================================================
       // 5) إدراج الأصناف الجديدة وخصم المخزون

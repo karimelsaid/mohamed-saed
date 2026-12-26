@@ -249,7 +249,7 @@ class WhatsappDirectService {
   /**
    * إرسال رسالة واتساب صامتة ومباشرة في الخلفية تدعم جميع الأجهزة ولغات واتساب
    */
-  async sendMessage({ phone, message, customerId = null }) {
+  async sendMessage({ phone, message, customerId = null, bookingId = null, templateKey = null }) {
     if (!phone) throw new Error('رقم الهاتف مطلوب.');
     if (!message || !message.trim()) throw new Error('نص الرسالة مطلوب.');
 
@@ -264,7 +264,7 @@ class WhatsappDirectService {
     const status = await this.getStatus();
     if (!status.isReady) {
       const notReadyErr = new Error('واتساب غير متصل على هذا الجهاز. يرجى مسح باركود الربط أولاً من زر (ربط واتساب) بالأعلى.');
-      this._logSendAttempt({ phone: cleanPhone, message, customerId, sentStatus: 'FAILED', errorMessage: notReadyErr.message });
+      this._logSendAttempt({ phone: cleanPhone, message, customerId, bookingId, templateKey, sentStatus: 'FAILED', errorMessage: notReadyErr.message });
       throw notReadyErr;
     }
 
@@ -296,7 +296,7 @@ class WhatsappDirectService {
     // منع التداخل إذا كان هناك إرسال متزامن عبر طابور تسلسلي
     if (this.isSending) {
       return new Promise((resolve, reject) => {
-        this.sendQueue.push({ phone, message, customerId, resolve, reject });
+        this.sendQueue.push({ phone, message, customerId, bookingId, templateKey, resolve, reject });
       });
     }
 
@@ -447,7 +447,7 @@ class WhatsappDirectService {
       logger.info(`WhatsApp message successfully sent to +${cleanPhone}!`);
 
       // تسجيل العملية في سجل رسائل الواتساب + مركز الإشعارات
-      this._logSendAttempt({ phone: cleanPhone, message, customerId, sentStatus: 'SENT' });
+      this._logSendAttempt({ phone: cleanPhone, message, customerId, bookingId, templateKey, sentStatus: 'SENT' });
 
       return {
         success: true,
@@ -455,7 +455,7 @@ class WhatsappDirectService {
         timestamp: toLocalDateTime()
       };
     } catch (sendErr) {
-      this._logSendAttempt({ phone: cleanPhone, message, customerId, sentStatus: 'FAILED', errorMessage: sendErr.message });
+      this._logSendAttempt({ phone: cleanPhone, message, customerId, bookingId, templateKey, sentStatus: 'FAILED', errorMessage: sendErr.message });
       throw sendErr;
     } finally {
       this.isSending = false;
@@ -470,7 +470,7 @@ class WhatsappDirectService {
   /**
    * تسجيل محاولة إرسال واتساب في notification_logs + إشعار في مركز الإشعارات
    */
-  _logSendAttempt({ phone, message, customerId = null, sentStatus = 'SENT', errorMessage = null }) {
+  _logSendAttempt({ phone, message, customerId = null, bookingId = null, templateKey = null, sentStatus = 'SENT', errorMessage = null }) {
     try {
       const db = this.dbConn.getDb();
       const safeMsg = String(message || '').slice(0, 2000);
@@ -484,14 +484,14 @@ class WhatsappDirectService {
       if (existing) {
         db.prepare(`
           UPDATE notification_logs
-          SET sent_status = ?, error_message = ?, created_at = datetime('now', 'localtime')
+          SET sent_status = ?, error_message = ?, booking_id = COALESCE(?, booking_id), template_key = COALESCE(?, template_key), created_at = datetime('now', 'localtime')
           WHERE id = ?
-        `).run(sentStatus, errorMessage || null, existing.id);
+        `).run(sentStatus, errorMessage || null, bookingId || null, templateKey || null, existing.id);
       } else {
         db.prepare(`
-          INSERT INTO notification_logs (customer_id, channel, phone, message_template, sent_status, error_message, created_at)
-          VALUES (?, 'WHATSAPP', ?, ?, ?, ?, datetime('now', 'localtime'))
-        `).run(customerId || null, phone, safeMsg, sentStatus, errorMessage || null);
+          INSERT INTO notification_logs (customer_id, channel, phone, message_template, sent_status, error_message, booking_id, template_key, created_at)
+          VALUES (?, 'WHATSAPP', ?, ?, ?, ?, ?, ?, datetime('now', 'localtime'))
+        `).run(customerId || null, phone, safeMsg, sentStatus, errorMessage || null, bookingId || null, templateKey || null);
       }
       // ملاحظة: سجل الواتساب يُعرض في قائمة الواتساب المخصصة فقط — لا إشعارات في مركز الإشعارات
     } catch (logErr) {
@@ -504,7 +504,7 @@ class WhatsappDirectService {
    */
   getLogs({ limit = 100 } = {}) {
     return this.dbConn.all(`
-      SELECT nl.id, nl.customer_id, nl.phone, nl.message_template, nl.sent_status, nl.error_message, nl.created_at,
+      SELECT nl.id, nl.customer_id, nl.phone, nl.message_template, nl.sent_status, nl.error_message, nl.created_at, nl.booking_id, nl.template_key,
              c.name AS customer_name, c.phone AS customer_phone_db
       FROM notification_logs nl
       LEFT JOIN customers c ON nl.customer_id = c.id
@@ -531,7 +531,7 @@ class WhatsappDirectService {
    */
   async resendLog(logId) {
     const log = this.dbConn.get(`
-      SELECT id, customer_id, phone, message_template, sent_status
+      SELECT id, customer_id, phone, message_template, sent_status, booking_id, template_key
       FROM notification_logs WHERE id = ? AND channel = 'WHATSAPP'
     `, [logId]);
     if (!log) throw new Error('سجل الرسالة غير موجود.');
@@ -544,7 +544,9 @@ class WhatsappDirectService {
     return this.sendMessage({
       phone: log.phone,
       message: log.message_template,
-      customerId: log.customer_id
+      customerId: log.customer_id,
+      bookingId: log.booking_id || null,
+      templateKey: log.template_key || null
     });
   }
 

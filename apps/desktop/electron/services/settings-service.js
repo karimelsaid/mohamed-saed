@@ -231,6 +231,7 @@ class SettingsService {
       overdueRepeatHours: 24, // إعادة تنبيه المتأخرات كل عدد الساعات المحدد
       sendWindowStart: 0,     // بداية نافذة الإرسال التلقائي (ساعة 0-23)
       sendWindowEnd: 23,      // نهاية نافذة الإرسال التلقائي (ساعة 0-23)
+      waTplSchedule: null,    // JSON: { TPL_KEY: { enabled, day:'DAILY'|0-6, hour:0-23 } } — موعد إرسال كل قالب
       batchDelaySeconds: 120  // الفاصل الزمني بين الرسائل في الإرسال الجماعي (بالثواني)
     };
 

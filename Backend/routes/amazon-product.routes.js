@@ -22,10 +22,15 @@ router.post('/products/bulk/status', authMiddleware, amazonCatalogController.bul
 router.post('/products/bulk/sync', authMiddleware, amazonCatalogController.syncAll);
 router.post('/products/bulk/price', authMiddleware, amazonCatalogController.bulkUpdatePrice);
 router.post('/products/bulk/quantity', authMiddleware, amazonCatalogController.bulkUpdateQuantity);
+router.get('/catalog/bulk-job/latest', authMiddleware, amazonCatalogController.getLatestBulkJob);
+router.get('/catalog/bulk-job/:jobId', authMiddleware, amazonCatalogController.getBulkJobStatus);
+router.post('/catalog/bulk-job/:jobId/resume', authMiddleware, amazonCatalogController.resumeBulkJob);
+router.post('/catalog/bulk-job/:jobId/dismiss', authMiddleware, amazonCatalogController.dismissBulkJob);
 router.post('/catalog/sync-deleted', authMiddleware, amazonCatalogController.syncDeletedListings);
 router.post('/catalog/scan-suppressed', authMiddleware, amazonCatalogController.scanSuppressedListings);
 router.post('/products/:id/fix-image', authMiddleware, amazonCatalogController.fixSuppressedImage);
 router.post('/catalog/remove/:id', authMiddleware, amazonCatalogController.removeFromCatalog);
+router.post('/catalog/bulk-remove', authMiddleware, amazonCatalogController.bulkRemoveFromCatalog);
 
 // Public route for Amazon to download images as JPEG
 router.get('/image-proxy', amazonProductController.imageProxy);

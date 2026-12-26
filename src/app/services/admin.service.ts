@@ -245,22 +245,62 @@ export class AdminService {
     );
   }
 
-  bulkUpdateAmazonPrice(productIds: string[], adjustmentType: string, adjustmentValue: number): Observable<any> {
+  bulkUpdateAmazonPrice(
+    productIds: string[],
+    adjustmentType: string,
+    adjustmentValue: number,
+    options?: { scope?: 'selected' | 'all' | 'filtered'; copyType?: string; category?: string }
+  ): Observable<any> {
     return this.http.post(`${environment.apiBaseUrl}/amazon/products/bulk/price`, {
       productIds,
       adjustmentType,
-      adjustmentValue
+      adjustmentValue,
+      scope: options?.scope || 'selected',
+      copyType: options?.copyType,
+      category: options?.category
     }, this.getAuthHeaders()).pipe(
       catchError(this.handleError)
     );
   }
 
-  bulkUpdateAmazonQuantity(productIds: string[], adjustmentType: string, adjustmentValue: number): Observable<any> {
+  bulkUpdateAmazonQuantity(
+    productIds: string[],
+    adjustmentType: string,
+    adjustmentValue: number,
+    options?: { scope?: 'selected' | 'all' | 'filtered'; copyType?: string; category?: string }
+  ): Observable<any> {
     return this.http.post(`${environment.apiBaseUrl}/amazon/products/bulk/quantity`, {
       productIds,
       adjustmentType,
-      adjustmentValue
+      adjustmentValue,
+      scope: options?.scope || 'selected',
+      copyType: options?.copyType,
+      category: options?.category
     }, this.getAuthHeaders()).pipe(
+      catchError(this.handleError)
+    );
+  }
+
+  getAmazonBulkJobStatus(jobId: string): Observable<any> {
+    return this.http.get(`${environment.apiBaseUrl}/amazon/catalog/bulk-job/${jobId}`, this.getAuthHeaders()).pipe(
+      catchError(this.handleError)
+    );
+  }
+
+  getLatestAmazonBulkJob(): Observable<any> {
+    return this.http.get(`${environment.apiBaseUrl}/amazon/catalog/bulk-job/latest`, this.getAuthHeaders()).pipe(
+      catchError(this.handleError)
+    );
+  }
+
+  resumeAmazonBulkJob(jobId: string): Observable<any> {
+    return this.http.post(`${environment.apiBaseUrl}/amazon/catalog/bulk-job/${jobId}/resume`, {}, this.getAuthHeaders()).pipe(
+      catchError(this.handleError)
+    );
+  }
+
+  dismissAmazonBulkJob(jobId: string): Observable<any> {
+    return this.http.post(`${environment.apiBaseUrl}/amazon/catalog/bulk-job/${jobId}/dismiss`, {}, this.getAuthHeaders()).pipe(
       catchError(this.handleError)
     );
   }
@@ -285,6 +325,12 @@ export class AdminService {
 
   removeAmazonProductFromCatalog(productId: string): Observable<any> {
     return this.http.post(`${environment.apiBaseUrl}/amazon/catalog/remove/${productId}`, {}, this.getAuthHeaders()).pipe(
+      catchError(this.handleError)
+    );
+  }
+
+  bulkRemoveAmazonProductsFromCatalog(productIds: string[]): Observable<any> {
+    return this.http.post(`${environment.apiBaseUrl}/amazon/catalog/bulk-remove`, { productIds }, this.getAuthHeaders()).pipe(
       catchError(this.handleError)
     );
   }

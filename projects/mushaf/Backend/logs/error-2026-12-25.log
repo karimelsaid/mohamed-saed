@@ -1,0 +1,3 @@
+{"level":"error","message":"MongoDB Fallback: Database queries failed or timed out. Falling back to Excel-only data:","service":"kenouz-backend","timestamp":"2026-12-25 18:16:25"}
+{"level":"error","message":"MongoDB Fallback: Database queries failed or timed out. Falling back to Excel-only data:","service":"kenouz-backend","timestamp":"2026-12-25 20:44:32"}
+{"level":"error","message":"MongoDB Fallback: Database queries failed or timed out. Falling back to Excel-only data:","service":"kenouz-backend","timestamp":"2026-12-25 21:07:54"}

@@ -57,7 +57,7 @@ const productSchema = new mongoose.Schema({
   amazonAccountId: { type: mongoose.Schema.Types.ObjectId, ref: 'AmazonAccount' },
   amazonStatus: {
     type: String,
-    enum: ['pending', 'pending_asin', 'incomplete', 'publishing', 'published', 'retry', 'failed', 'suppressed', 'deleted'],
+    enum: ['pending', 'pending_asin', 'incomplete', 'publishing', 'published', 'retry', 'failed', 'suppressed', 'deleted', 'not_applicable'],
     default: 'pending'
   },
   amazonLastError: { type: String },
@@ -83,6 +83,7 @@ productSchema.post('save', async function(doc, next) {
     doc.status === 'approved' &&
     doc.amazonStatus === 'pending' &&
     doc.productType === 'physical' &&
+    !doc.merchantName &&
     (doc.isModified('status') || doc.isModified('amazonStatus')) &&
     !doc.amazonSyncInProgress
   ) {

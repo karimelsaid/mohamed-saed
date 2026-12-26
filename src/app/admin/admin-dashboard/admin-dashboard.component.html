@@ -1,429 +1,539 @@
 <!-- Main Layout Container -->
-<div class="flex flex-col md:flex-row min-h-screen bg-gray-100 dark:bg-gray-900 rtl mt-[70px] md:mt-32" dir="rtl">
+<div class="flex min-h-screen bg-[#F6F8FB] dark:bg-[#0A1220] text-slate-900 dark:text-slate-100 rtl" dir="rtl">
 
   <!-- Sidebar -->
-  <aside [ngClass]="{'translate-x-0': showSidebar, '-translate-x-full md:translate-x-0': !showSidebar}"
-    class="fixed md:sticky top-[70px] md:top-32 inset-y-0 right-0 z-30 w-64 bg-white/90 dark:bg-gray-800/90 backdrop-blur-xl border-l border-gray-200 dark:border-gray-700 transform transition-transform duration-300 ease-in-out shadow-2xl flex flex-col h-[calc(100vh-70px)] md:h-[calc(100vh-8rem)]">
+  <aside
+    [ngClass]="{'translate-x-0': showSidebar, 'translate-x-full lg:translate-x-0': !showSidebar}"
+    class="fixed lg:sticky top-0 right-0 z-50 w-72 shrink-0 h-[100dvh] lg:h-screen bg-white dark:bg-slate-950 border-l border-slate-200 dark:border-slate-800 transform transition-transform duration-300 ease-out flex flex-col shadow-xl lg:shadow-none">
 
-    <!-- Sidebar Header (Logo/Title) -->
-    <div
-      class="sidebar-header h-16 flex items-center justify-center border-b border-gray-100 dark:border-gray-700 bg-blue-600 dark:bg-blue-900">
-      <h1 class="text-xl font-bold text-white flex items-center gap-2">
-        <fa-icon [icon]="['fas', 'check-circle']" class="text-yellow-400"></fa-icon>
-        <span>لوحة التحكم</span>
-      </h1>
+    <!-- Sidebar Header (Brand & Mobile Close) -->
+    <div class="sidebar-header h-16 px-4 flex items-center justify-between border-b border-slate-200 dark:border-slate-800 bg-brand-700 text-white shrink-0">
+      <div class="flex items-center gap-3 min-w-0">
+        <div class="w-9 h-9 rounded-xl bg-white/10 border border-white/15 flex items-center justify-center shrink-0 overflow-hidden">
+          <img src="/karamawy.png" alt="كرماوي" class="w-7 h-7 object-contain" onerror="this.style.display='none'">
+        </div>
+        <div class="min-w-0">
+          <h1 class="text-base font-bold leading-tight truncate">كرماوي</h1>
+          <p class="text-[11px] text-slate-300 leading-tight truncate">لوحة إدارة المنصة</p>
+        </div>
+      </div>
+      <button type="button" (click)="showSidebar = false" aria-label="إغلاق القائمة الجانبية"
+        class="lg:hidden w-8 h-8 rounded-lg flex items-center justify-center text-slate-200 hover:bg-white/10 transition-colors">
+        <fa-icon [icon]="['fas', 'times']" class="text-sm"></fa-icon>
+      </button>
     </div>
 
     <!-- Navigation Items -->
-    <nav
-      class="flex-1 overflow-y-auto py-4 px-2 space-y-1 scrollbar-thin scrollbar-thumb-gray-300 dark:scrollbar-thumb-gray-600 pb-28 md:pb-4">
+    <nav class="admin-sidebar-scroll flex-1 overflow-y-auto py-4 px-3 space-y-1.5">
 
-      <button *ngIf="hasPermission('dashboard')" (click)="switchView('dashboard'); showSidebar = false"
-        [class]="currentView === 'dashboard' ? 'bg-blue-50 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400' : 'text-gray-600 dark:text-gray-400 hover:bg-gray-50 dark:hover:bg-gray-700/50'"
-        class="w-full flex items-center gap-3 px-4 py-3 rounded-xl transition-all font-medium">
-        <fa-icon [icon]="['fas', 'home']" class="text-lg"></fa-icon>
-        <span>الرئيسية</span>
+      <!-- Core -->
+      <button *ngIf="hasPermission('dashboard')" (click)="switchView('dashboard')"
+        [ngClass]="currentView === 'dashboard' ? 'bg-brand-700 text-white shadow-sm' : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-900 hover:text-slate-900 dark:hover:text-slate-100'"
+        class="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl transition-colors text-sm font-semibold">
+        <span class="w-5 text-center shrink-0"><fa-icon [icon]="['fas', 'home']"></fa-icon></span>
+        <span class="truncate">الرئيسية</span>
       </button>
 
-      <button *ngIf="isAdmin || hasPermission('partnership') || hasPermission('partnerDashboard')" (click)="switchView('partnership'); showSidebar = false"
-        [class]="currentView === 'partnership' ? 'bg-blue-50 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400' : 'text-gray-600 dark:text-gray-400 hover:bg-gray-50 dark:hover:bg-gray-700/50'"
-        class="w-full flex items-center gap-3 px-4 py-3 rounded-xl transition-all font-medium">
-        <fa-icon [icon]="['fas', 'handshake']" class="text-lg text-[var(--knooz-gold)]"></fa-icon>
-        <span>نظام الشراكة</span>
+      <button *ngIf="isAdmin || hasPermission('partnership') || hasPermission('partnerDashboard')" (click)="switchView('partnership')"
+        [ngClass]="currentView === 'partnership' ? 'bg-brand-700 text-white shadow-sm' : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-900 hover:text-slate-900 dark:hover:text-slate-100'"
+        class="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl transition-colors text-sm font-semibold">
+        <span class="w-5 text-center shrink-0 text-accent-500"><fa-icon [icon]="['fas', 'handshake']"></fa-icon></span>
+        <span class="truncate">نظام الشراكة</span>
       </button>
 
-      <div *ngIf="hasAnyPermissionInGroup(['orders', 'products', 'addProduct', 'ebooks', 'promotions', 'promotionDates', 'bourseSettings'])" class="sidebar-nav-category pt-4 pb-2 px-4 text-xs font-bold text-gray-400 uppercase tracking-wider">المتجر</div>
-
-      <button *ngIf="hasPermission('orders')" (click)="switchView('orders'); showSidebar = false"
-        [class]="currentView === 'orders' ? 'bg-blue-50 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400' : 'text-gray-600 dark:text-gray-400 hover:bg-gray-50 dark:hover:bg-gray-700/50'"
-        class="w-full flex items-center gap-3 px-4 py-3 rounded-xl transition-all font-medium">
-        <fa-icon [icon]="['fas', 'shopping-cart']"></fa-icon>
-        <span>الطلبات</span>
-        <span class="mr-auto bg-red-100 text-red-600 py-0.5 px-2 rounded-full text-xs"
-          *ngIf="totalOrders > 0">{{totalOrders}}</span>
-      </button>
-
-      <button *ngIf="hasPermission('products')" (click)="switchView('products'); showSidebar = false"
-        [class]="currentView === 'products' ? 'bg-blue-50 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400' : 'text-gray-600 dark:text-gray-400 hover:bg-gray-50 dark:hover:bg-gray-700/50'"
-        class="w-full flex items-center gap-3 px-4 py-3 rounded-xl transition-all font-medium">
-        <fa-icon [icon]="['fas', 'edit']"></fa-icon>
-        <span>المنتجات</span>
-      </button>
-
-      <button *ngIf="hasPermission('products')" (click)="switchView('categories'); showSidebar = false"
-        [class]="currentView === 'categories' ? 'bg-blue-50 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400' : 'text-gray-600 dark:text-gray-400 hover:bg-gray-50 dark:hover:bg-gray-700/50'"
-        class="w-full flex items-center gap-3 px-4 py-3 rounded-xl transition-all font-medium">
-        <fa-icon [icon]="['fas', 'list']"></fa-icon>
-        <span>إدارة التصنيفات</span>
-      </button>
-
-      <button *ngIf="hasPermission('addProduct')" (click)="switchView('addProduct'); showSidebar = false"
-        [class]="currentView === 'addProduct' ? 'bg-blue-50 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400' : 'text-gray-600 dark:text-gray-400 hover:bg-gray-50 dark:hover:bg-gray-700/50'"
-        class="w-full flex items-center gap-3 px-4 py-3 rounded-xl transition-all font-medium">
-        <fa-icon [icon]="['fas', 'plus']"></fa-icon>
-        <span>إضافة منتج</span>
-      </button>
-
-      <button *ngIf="hasPermission('ebooks')" (click)="switchView('ebooks'); showSidebar = false"
-        [class]="currentView === 'ebooks' ? 'bg-blue-50 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400' : 'text-gray-600 dark:text-gray-400 hover:bg-gray-50 dark:hover:bg-gray-700/50'"
-        class="w-full flex items-center gap-3 px-4 py-3 rounded-xl transition-all font-medium">
-        <fa-icon [icon]="['fas', 'book-open']"></fa-icon>
-        <span>الكتب الإلكترونية</span>
-      </button>
-
-      <button *ngIf="hasPermission('promotions')" (click)="switchView('promotions'); showSidebar = false"
-        [class]="currentView === 'promotions' ? 'bg-blue-50 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400' : 'text-gray-600 dark:text-gray-400 hover:bg-gray-50 dark:hover:bg-gray-700/50'"
-        class="w-full flex items-center gap-3 px-4 py-3 rounded-xl transition-all font-medium">
-        <fa-icon [icon]="['fas', 'gift']"></fa-icon>
-        <span>إدارة العروض والترويج</span>
-      </button>
-
-      <button *ngIf="hasPermission('promotionDates')" (click)="switchView('promotionDates'); showSidebar = false"
-        [class]="currentView === 'promotionDates' ? 'bg-blue-50 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400' : 'text-gray-600 dark:text-gray-400 hover:bg-gray-50 dark:hover:bg-gray-700/50'"
-        class="w-full flex items-center gap-3 px-4 py-3 rounded-xl transition-all font-medium">
-        <fa-icon [icon]="['fas', 'calendar-alt']"></fa-icon>
-        <span>إدارة تواريخ العروض</span>
-      </button>
-
-      <button *ngIf="hasPermission('bourseSettings')" (click)="switchView('bourseSettings'); showSidebar = false"
-        [class]="currentView === 'bourseSettings' ? 'bg-blue-50 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400' : 'text-gray-600 dark:text-gray-400 hover:bg-gray-50 dark:hover:bg-gray-700/50'"
-        class="w-full flex items-center gap-3 px-4 py-3 rounded-xl transition-all font-medium">
-        <fa-icon [icon]="['fas', 'chart-line']"></fa-icon>
-        <span>إعدادات البورصة 📈</span>
-      </button>
-
-
-      <div *ngIf="hasAnyPermissionInGroup(['merchants', 'staff', 'merchantOrders', 'productApproval', 'productManagement'])" class="sidebar-nav-category pt-4 pb-2 px-4 text-xs font-bold text-gray-400 uppercase tracking-wider">دور النشر & المستخدمين</div>
-
-      <button *ngIf="hasPermission('merchants')" (click)="switchView('merchants'); showSidebar = false"
-        [class]="currentView === 'merchants' ? 'bg-blue-50 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400' : 'text-gray-600 dark:text-gray-400 hover:bg-gray-50 dark:hover:bg-gray-700/50'"
-        class="w-full flex items-center gap-3 px-4 py-3 rounded-xl transition-all font-medium">
-        <fa-icon [icon]="['fas', 'users']"></fa-icon>
-        <span>إدارة دور النشر</span>
-      </button>
-
-      <button *ngIf="currentUserRole === 'admin'" (click)="switchView('staff'); showSidebar = false"
-        [class]="currentView === 'staff' ? 'bg-blue-50 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400' : 'text-gray-600 dark:text-gray-400 hover:bg-gray-50 dark:hover:bg-gray-700/50'"
-        class="w-full flex items-center gap-3 px-4 py-3 rounded-xl transition-all font-medium">
-        <fa-icon [icon]="['fas', 'user-shield']"></fa-icon>
-        <span>إدارة الموظفين 🛡️</span>
-      </button>
-
-      <button *ngIf="hasPermission('merchantOrders')" (click)="switchView('merchantOrders'); showSidebar = false"
-        [class]="currentView === 'merchantOrders' ? 'bg-blue-50 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400' : 'text-gray-600 dark:text-gray-400 hover:bg-gray-50 dark:hover:bg-gray-700/50'"
-        class="w-full flex items-center gap-3 px-4 py-3 rounded-xl transition-all font-medium">
-        <fa-icon [icon]="['fas', 'store']"></fa-icon>
-        <span>طلبات دور النشر</span>
-      </button>
-
-      <button *ngIf="hasPermission('productApproval')" (click)="switchView('productApproval'); showSidebar = false"
-        [class]="currentView === 'productApproval' ? 'bg-blue-50 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400' : 'text-gray-600 dark:text-gray-400 hover:bg-gray-50 dark:hover:bg-gray-700/50'"
-        class="w-full flex items-center gap-3 px-4 py-3 rounded-xl transition-all font-medium">
-        <fa-icon [icon]="['fas', 'check-circle']"></fa-icon>
-        <span>موافقة المنتجات</span>
-      </button>
-
-      <button *ngIf="hasPermission('products')" (click)="switchView('productManagement'); showSidebar = false"
-        [class]="currentView === 'productManagement' ? 'bg-blue-50 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400' : 'text-gray-600 dark:text-gray-400 hover:bg-gray-50 dark:hover:bg-gray-700/50'"
-        class="w-full flex items-center gap-3 px-4 py-3 rounded-xl transition-all font-medium">
-        <fa-icon [icon]="['fab', 'amazon']"></fa-icon>
-        <span>إدارة المنتجات (Amazon)</span>
-      </button>
-
-      <button *ngIf="hasPermission('products')" (click)="switchView('amazonDiagnostics'); showSidebar = false"
-        [class]="currentView === 'amazonDiagnostics' ? 'bg-blue-50 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400' : 'text-gray-600 dark:text-gray-400 hover:bg-gray-50 dark:hover:bg-gray-700/50'"
-        class="w-full flex items-center gap-3 px-4 py-3 rounded-xl transition-all font-medium">
-        <fa-icon [icon]="['fas', 'stethoscope']"></fa-icon>
-        <span>تشخيصات أمازون (Diagnostics)</span>
-      </button>
-
-      <button *ngIf="hasPermission('orders') || hasPermission('products')" (click)="switchView('amazonOrders'); showSidebar = false"
-        [class]="currentView === 'amazonOrders' ? 'bg-amber-50 dark:bg-amber-900/30 text-amber-600 dark:text-amber-400 font-bold' : 'text-gray-600 dark:text-gray-400 hover:bg-gray-50 dark:hover:bg-gray-700/50'"
-        class="w-full flex items-center gap-3 px-4 py-3 rounded-xl transition-all font-medium">
-        <fa-icon [icon]="['fas', 'truck']"></fa-icon>
-        <span>طلبات أمازون والشحن</span>
-      </button>
-
-      <button *ngIf="hasPermission('products')" (click)="switchView('amazonAccounts'); showSidebar = false"
-        [class]="currentView === 'amazonAccounts' ? 'bg-blue-50 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400' : 'text-gray-600 dark:text-gray-400 hover:bg-gray-50 dark:hover:bg-gray-700/50'"
-        class="w-full flex items-center gap-3 px-4 py-3 rounded-xl transition-all font-medium">
-        <fa-icon [icon]="['fas', 'key']"></fa-icon>
-        <span>حسابات أمازون والربط</span>
-      </button>
-
-      <button *ngIf="hasPermission('merchants')" (click)="switchView('merchantAmazonLink'); showSidebar = false"
-        [class]="currentView === 'merchantAmazonLink' ? 'bg-blue-50 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400' : 'text-gray-600 dark:text-gray-400 hover:bg-gray-50 dark:hover:bg-gray-700/50'"
-        class="w-full flex items-center gap-3 px-4 py-3 rounded-xl transition-all font-medium">
-        <fa-icon [icon]="['fas', 'link']"></fa-icon>
-        <span>ربط حساب أمازون (OAuth)</span>
-      </button>
-
-      <div *ngIf="hasAnyPermissionInGroup(['shippingSettings', 'youtubeManager'])" class="sidebar-nav-category pt-4 pb-2 px-4 text-xs font-bold text-gray-400 uppercase tracking-wider">إعدادات الشحن والمحتوى</div>
-
-      <button *ngIf="hasPermission('shippingSettings')" (click)="switchView('shippingSettings'); showSidebar = false"
-        [class]="currentView === 'shippingSettings' ? 'bg-blue-50 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400' : 'text-gray-600 dark:text-gray-400 hover:bg-gray-50 dark:hover:bg-gray-700/50'"
-        class="w-full flex items-center gap-3 px-4 py-3 rounded-xl transition-all font-medium">
-        <fa-icon [icon]="['fas', 'truck']" class="text-blue-500"></fa-icon>
-        <span>إعدادات الشحن</span>
-      </button>
-
-      <button *ngIf="hasPermission('automation')" (click)="switchView('youtubeManager'); showSidebar = false"
-        [class]="currentView === 'youtubeManager' ? 'bg-red-50 dark:bg-red-900/30 text-red-600 dark:text-red-400' : 'text-gray-600 dark:text-gray-400 hover:bg-gray-50 dark:hover:bg-gray-700/50'"
-        class="w-full flex items-center gap-3 px-4 py-3 rounded-xl transition-all font-medium">
-        <svg viewBox="0 0 24 24" fill="currentColor" width="16" height="16" class="text-red-500"><path d="M23.498 6.186a3.016 3.016 0 0 0-2.122-2.136C19.505 3.545 12 3.545 12 3.545s-7.505 0-9.377.505A3.017 3.017 0 0 0 .502 6.186C0 8.07 0 12 0 12s0 3.93.502 5.814a3.016 3.016 0 0 0 2.122 2.136c1.871.505 9.376.505 9.376.505s7.505 0 9.377-.505a3.015 3.015 0 0 0 2.122-2.136C24 15.93 24 12 24 12s0-3.93-.502-5.814zM9.545 15.568V8.432L15.818 12l-6.273 3.568z"/></svg>
-        <span>فيديوهات اليوتيوب</span>
-      </button>
-
-      <button *ngIf="hasPermission('userHierarchy')" (click)="switchView('userHierarchy'); showSidebar = false"
-        [class]="currentView === 'userHierarchy' ? 'bg-blue-50 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400' : 'text-gray-600 dark:text-gray-400 hover:bg-gray-50 dark:hover:bg-gray-700/50'"
-        class="w-full flex items-center gap-3 px-4 py-3 rounded-xl transition-all font-medium">
-        <fa-icon [icon]="['fas', 'sitemap']"></fa-icon>
-        <span>إدارة المستخدمين</span>
-      </button>
-
-      <button *ngIf="hasPermission('marketers')" (click)="switchView('marketers'); showSidebar = false"
-        [class]="currentView === 'marketers' ? 'bg-blue-50 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400' : 'text-gray-600 dark:text-gray-400 hover:bg-gray-50 dark:hover:bg-gray-700/50'"
-        class="w-full flex items-center gap-3 px-4 py-3 rounded-xl transition-all font-medium">
-        <fa-icon [icon]="['fas', 'bullhorn']"></fa-icon>
-        <span>إدارة المسوقين 📣</span>
-      </button>
-
-      <div *ngIf="hasAnyPermissionInGroup(['userIntelligence', 'community', 'readerFeedback'])" class="sidebar-nav-category pt-4 pb-2 px-4 text-xs font-bold text-gray-400 uppercase tracking-wider">المحتوى والمجتمع</div>
-
-      <button *ngIf="hasPermission('userIntelligence')" (click)="switchView('userIntelligence'); showSidebar = false"
-        [class]="currentView === 'userIntelligence' ? 'bg-blue-50 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400' : 'text-gray-600 dark:text-gray-400 hover:bg-gray-50 dark:hover:bg-gray-700/50'"
-        class="w-full flex items-center gap-3 px-4 py-3 rounded-xl transition-all font-medium">
-        <fa-icon [icon]="['fas', 'chart-bar']"></fa-icon>
-        <span>ذكاء المستخدمين 🔥</span>
-      </button>
-
-      <button *ngIf="hasPermission('community')" (click)="switchView('community'); showSidebar = false"
-        [class]="currentView === 'community' ? 'bg-blue-50 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400' : 'text-gray-600 dark:text-gray-400 hover:bg-gray-50 dark:hover:bg-gray-700/50'"
-        class="w-full flex items-center gap-3 px-4 py-3 rounded-xl transition-all font-medium">
-        <fa-icon [icon]="['fas', 'users']"></fa-icon>
-        <span>إدارة المجتمع</span>
-      </button>
-
-      <button *ngIf="hasPermission('readerFeedback')" (click)="switchView('readerFeedback'); showSidebar = false"
-        [class]="currentView === 'readerFeedback' ? 'bg-blue-50 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400' : 'text-gray-600 dark:text-gray-400 hover:bg-gray-50 dark:hover:bg-gray-700/50'"
-        class="w-full flex items-center gap-3 px-4 py-3 rounded-xl transition-all font-medium">
-        <fa-icon [icon]="['fas', 'comment-dots']"></fa-icon>
-        <span>ملاحظات القراء</span>
-      </button>
-
-      <div *ngIf="hasAnyPermissionInGroup(['gamificationControl', 'notifications'])" class="sidebar-nav-category pt-4 pb-2 px-4 text-xs font-bold text-gray-400 uppercase tracking-wider">إعدادات المنصة</div>
-
-      <button *ngIf="hasPermission('gamificationControl')" (click)="switchView('gamificationControl'); showSidebar = false"
-        [class]="currentView === 'gamificationControl' ? 'bg-blue-50 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400' : 'text-gray-600 dark:text-gray-400 hover:bg-gray-50 dark:hover:bg-gray-700/50'"
-        class="w-full flex items-center gap-3 px-4 py-3 rounded-xl transition-all font-medium">
-        <fa-icon [icon]="['fas', 'sliders-h']"></fa-icon>
-        <span>غرفة التحكم (Gamification) 🎮</span>
-      </button>
-
-      <button *ngIf="hasPermission('notifications')" (click)="switchView('notifications'); showSidebar = false"
-        [class]="currentView === 'notifications' ? 'bg-blue-50 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400' : 'text-gray-600 dark:text-gray-400 hover:bg-gray-50 dark:hover:bg-gray-700/50'"
-        class="w-full flex items-center gap-3 px-4 py-3 rounded-xl transition-all font-medium">
-        <fa-icon [icon]="['fas', 'bell']"></fa-icon>
-        <span>مركز الإشعارات 🔔</span>
-      </button>
-
-      <div *ngIf="hasAnyPermissionInGroup(['urgencyRequests', 'requestedBooks', 'salesRegistration', 'salesHistory', 'shortagesReport', 'printOrders', 'printingSettings', 'freeShippingRules', 'amazonCalculator', 'subscriptionControl', 'specialOffers', 'mobileVersion', 'paymentRequests', 'readerFeedback'])" class="sidebar-nav-category pt-4 pb-2 px-4 text-xs font-bold text-gray-400 uppercase tracking-wider">أدوات & تقارير</div>
-
-      <button *ngIf="hasPermission('urgencyRequests')" (click)="switchView('urgencyRequests'); showSidebar = false"
-        [class]="currentView === 'urgencyRequests' ? 'bg-blue-50 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400' : 'text-gray-600 dark:text-gray-400 hover:bg-gray-50 dark:hover:bg-gray-700/50'"
-        class="w-full flex items-center gap-3 px-4 py-3 rounded-xl transition-all font-medium">
-        <fa-icon [icon]="['fas', 'exclamation-triangle']"></fa-icon>
-        <span>طلبات الطوارئ</span>
-      </button>
-
-      <button *ngIf="hasPermission('requestedBooks')" (click)="switchView('requestedBooks'); showSidebar = false"
-        [class]="currentView === 'requestedBooks' ? 'bg-blue-50 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400' : 'text-gray-600 dark:text-gray-400 hover:bg-gray-50 dark:hover:bg-gray-700/50'"
-        class="w-full flex items-center gap-3 px-4 py-3 rounded-xl transition-all font-medium">
-        <fa-icon [icon]="['fas', 'book']"></fa-icon>
-        <span>اقتراحات الكتب</span>
-      </button>
-
-      <button *ngIf="hasPermission('salesRegistration')" (click)="switchView('salesRegistration'); showSidebar = false"
-        [class]="currentView === 'salesRegistration' ? 'bg-blue-50 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400' : 'text-gray-600 dark:text-gray-400 hover:bg-gray-50 dark:hover:bg-gray-700/50'"
-        class="w-full flex items-center gap-3 px-4 py-3 rounded-xl transition-all font-medium">
-        <fa-icon [icon]="['fas', 'cart-plus']"></fa-icon>
-        <span>تسجيل مبيعات خارجية</span>
-      </button>
-
-      <button *ngIf="hasPermission('salesHistory')" (click)="switchView('salesHistory'); showSidebar = false"
-        [class]="currentView === 'salesHistory' ? 'bg-blue-50 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400' : 'text-gray-600 dark:text-gray-400 hover:bg-gray-50 dark:hover:bg-gray-700/50'"
-        class="w-full flex items-center gap-3 px-4 py-3 rounded-xl transition-all font-medium">
-        <fa-icon [icon]="['fas', 'history']"></fa-icon>
-        <span>سجل المبيعات والعملاء</span>
-      </button>
-
-      <button *ngIf="hasPermission('shortagesReport')" (click)="switchView('shortagesReport'); showSidebar = false"
-        [class]="currentView === 'shortagesReport' ? 'bg-blue-50 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400' : 'text-gray-600 dark:text-gray-400 hover:bg-gray-50 dark:hover:bg-gray-700/50'"
-        class="w-full flex items-center gap-3 px-4 py-3 rounded-xl transition-all font-medium">
-        <fa-icon [icon]="['fas', 'chart-bar']"></fa-icon>
-        <span>تقرير النواقص</span>
-      </button>
-
-      <button *ngIf="hasPermission('printOrders')" (click)="switchView('printOrders'); showSidebar = false"
-        [class]="currentView === 'printOrders' ? 'bg-blue-50 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400' : 'text-gray-600 dark:text-gray-400 hover:bg-gray-50 dark:hover:bg-gray-700/50'"
-        class="w-full flex items-center gap-3 px-4 py-3 rounded-xl transition-all font-medium">
-        <fa-icon [icon]="['fas', 'print']"></fa-icon>
-        <span>طلبات الطباعة</span>
-      </button>
-
-      <button *ngIf="hasPermission('printingSettings')" (click)="switchView('printingSettings'); showSidebar = false"
-        [class]="currentView === 'printingSettings' ? 'bg-blue-50 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400' : 'text-gray-600 dark:text-gray-400 hover:bg-gray-50 dark:hover:bg-gray-700/50'"
-        class="w-full flex items-center gap-3 px-4 py-3 rounded-xl transition-all font-medium">
-        <fa-icon [icon]="['fas', 'cog']"></fa-icon>
-        <span>إعدادات الطباعة</span>
-      </button>
-
-      <button *ngIf="hasPermission('freeShippingRules')" (click)="switchView('freeShippingRules'); showSidebar = false"
-        [class]="currentView === 'freeShippingRules' ? 'bg-blue-50 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400' : 'text-gray-600 dark:text-gray-400 hover:bg-gray-50 dark:hover:bg-gray-700/50'"
-        class="w-full flex items-center gap-3 px-4 py-3 rounded-xl transition-all font-medium">
-        <fa-icon [icon]="['fas', 'truck']"></fa-icon>
-        <span>مصاريف الشحن</span>
-      </button>
-
-      <button *ngIf="hasPermission('amazonCalculator')" (click)="switchView('amazonCalculator'); showSidebar = false"
-        [class]="currentView === 'amazonCalculator' ? 'bg-blue-50 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400' : 'text-gray-600 dark:text-gray-400 hover:bg-gray-50 dark:hover:bg-gray-700/50'"
-        class="w-full flex items-center gap-3 px-4 py-3 rounded-xl transition-all font-medium">
-        <fa-icon [icon]="['fab', 'amazon']"></fa-icon>
-        <span>حاسبة أمازون</span>
-      </button>
-
-      <button *ngIf="hasPermission('subscriptionControl')" (click)="switchView('subscriptionControl'); showSidebar = false"
-        [class]="currentView === 'subscriptionControl' ? 'bg-blue-50 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400' : 'text-gray-600 dark:text-gray-400 hover:bg-gray-50 dark:hover:bg-gray-700/50'"
-        class="w-full flex items-center gap-3 px-4 py-3 rounded-xl transition-all font-medium">
-        <fa-icon [icon]="['fas', 'crown']"></fa-icon>
-        <span>إدارة الاشتراكات</span>
-      </button>
-
-      <button *ngIf="hasPermission('specialOffers')" (click)="switchView('specialOffers'); showSidebar = false"
-        [class]="currentView === 'specialOffers' ? 'bg-blue-50 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400' : 'text-gray-600 dark:text-gray-400 hover:bg-gray-50 dark:hover:bg-gray-700/50'"
-        class="w-full flex items-center gap-3 px-4 py-3 rounded-xl transition-all font-medium">
-        <fa-icon [icon]="['fas', 'gift']"></fa-icon>
-        <span>إدارة العروض الخاصة (Emails)</span>
-      </button>
-
-      <button *ngIf="hasPermission('mobileVersion')" (click)="switchView('mobileVersion'); showSidebar = false"
-        [class]="currentView === 'mobileVersion' ? 'bg-blue-50 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400' : 'text-gray-600 dark:text-gray-400 hover:bg-gray-50 dark:hover:bg-gray-700/50'"
-        class="w-full flex items-center gap-3 px-4 py-3 rounded-xl transition-all font-medium">
-        <fa-icon [icon]="['fas', 'mobile-alt']"></fa-icon>
-        <span>إعدادات التطبيق</span>
-      </button>
-
-      <button *ngIf="hasPermission('paymentRequests')" (click)="switchView('paymentRequests'); showSidebar = false"
-        [class]="currentView === 'paymentRequests' ? 'bg-blue-50 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400' : 'text-gray-600 dark:text-gray-400 hover:bg-gray-50 dark:hover:bg-gray-700/50'"
-        class="w-full flex items-center gap-3 px-4 py-3 rounded-xl transition-all font-medium">
-        <fa-icon [icon]="['fas', 'money-bill-wave']"></fa-icon>
-        <span>طلبات الدفع</span>
-      </button>
-
-      <div *ngIf="hasAnyPermissionInGroup(['automation', 'aiControlCenter', 'newsletter'])" class="sidebar-nav-category pt-4 pb-2 px-4 text-xs font-bold text-gray-400 uppercase tracking-wider">الذكاء الاصطناعي والاتصالات</div>
-
-      <button *ngIf="hasPermission('automation')" (click)="switchView('automation'); showSidebar = false"
-        [class]="currentView === 'automation' ? 'bg-blue-50 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400' : 'text-gray-600 dark:text-gray-400 hover:bg-gray-50 dark:hover:bg-gray-700/50'"
-        class="w-full flex items-center gap-3 px-4 py-3 rounded-xl transition-all font-medium">
-        <fa-icon [icon]="['fas', 'robot']" class="text-lg"></fa-icon>
-        <span>نظام الأتمتة والذكاء 🤖</span>
-      </button>
-
-      <button *ngIf="hasPermission('automation')" (click)="switchView('aiControlCenter'); showSidebar = false"
-        [class]="currentView === 'aiControlCenter' ? 'bg-blue-50 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400' : 'text-gray-600 dark:text-gray-400 hover:bg-gray-50 dark:hover:bg-gray-700/50'"
-        class="w-full flex items-center gap-3 px-4 py-3 rounded-xl transition-all font-medium">
-        <fa-icon [icon]="['fas', 'microchip']" class="text-lg"></fa-icon>
-        <span>AI Control Center 🧠</span>
-      </button>
-
-      <button *ngIf="hasPermission('newsletter')" (click)="switchView('newsletter'); showSidebar = false"
-        [class]="currentView === 'newsletter' ? 'bg-blue-50 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400' : 'text-gray-600 dark:text-gray-400 hover:bg-gray-50 dark:hover:bg-gray-700/50'"
-        class="w-full flex items-center gap-3 px-4 py-3 rounded-xl transition-all font-medium">
-        <fa-icon [icon]="['fas', 'paper-plane']"></fa-icon>
-        <span>القائمة البريدية</span>
-      </button>
-
-      <button *ngIf="hasPermission('homeContent')" (click)="switchView('homeContent'); showSidebar = false"
-        [class]="currentView === 'homeContent' ? 'bg-blue-50 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400' : 'text-gray-600 dark:text-gray-400 hover:bg-gray-50 dark:hover:bg-gray-700/50'"
-        class="w-full flex items-center gap-3 px-4 py-3 rounded-xl transition-all font-medium">
-        <fa-icon [icon]="['fas', 'star']"></fa-icon>
-        <span>محتوى الصفحة الرئيسية</span>
-      </button>
-
-      <button *ngIf="hasPermission('backups')" (click)="switchView('backups'); showSidebar = false"
-        [class]="currentView === 'backups' ? 'bg-blue-50 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400' : 'text-gray-600 dark:text-gray-400 hover:bg-gray-50 dark:hover:bg-gray-700/50'"
-        class="w-full flex items-center gap-3 px-4 py-3 rounded-xl transition-all font-medium">
-        <fa-icon [icon]="['fas', 'database']"></fa-icon>
-        <span>النسخ الاحتياطي</span>
-      </button>
-
-      <!-- Community Management Removed as it is now integrated into Orders -->
-
-
-    </nav>
-  </aside>
-
-  <!-- Overlay for Mobile Sidebar -->
-  <div *ngIf="showSidebar" class="fixed inset-0 bg-black/50 z-20 md:hidden" (click)="showSidebar = false"></div>
-
-  <!-- Main Content Area -->
-  <main class="flex-1 flex flex-col h-full overflow-hidden bg-gray-100 dark:bg-gray-900">
-
-    <!-- Top Toolbar (Mobile Toggle & User Info) -->
-    <header
-      class="h-16 bg-white dark:bg-gray-800 border-b border-gray-200 dark:border-gray-700 flex items-center justify-between px-4 shrink-0 shadow-sm z-20">
-      <div class="flex items-center gap-4 flex-1 max-w-2xl px-4">
-        <button (click)="showSidebar = !showSidebar"
-          class="md:hidden text-gray-600 dark:text-gray-300 p-2 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-700">
-          <fa-icon [icon]="['fas', 'bars']" class="text-xl"></fa-icon>
+      <!-- Group: Store & Catalog -->
+      <div *ngIf="hasAnyPermissionInGroup(['orders', 'products', 'addProduct', 'ebooks', 'promotions', 'promotionDates', 'bourseSettings'])" class="pt-3">
+        <button type="button" (click)="toggleSidebarGroup('catalog')"
+          class="sidebar-nav-category w-full flex items-center justify-between px-3 py-1.5 text-[11px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider hover:text-slate-600 dark:hover:text-slate-300 transition-colors">
+          <span>المتجر والمنتجات</span>
+          <fa-icon [icon]="['fas', isSidebarGroupOpen('catalog') ? 'chevron-up' : 'chevron-down']" class="text-[10px]"></fa-icon>
         </button>
 
-        <!-- Dynamic Header Title -->
-        <h2
-          class="text-lg font-bold text-gray-800 dark:text-white hidden lg:block whitespace-nowrap overflow-hidden text-ellipsis">
-          {{ viewTitles[currentView] || 'نظرة عامة' }}
-        </h2>
+        <div *ngIf="isSidebarGroupOpen('catalog')" class="mt-1 space-y-1">
+          <button *ngIf="hasPermission('orders')" (click)="switchView('orders')"
+            [ngClass]="currentView === 'orders' ? 'bg-brand-700 text-white shadow-sm' : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-900 hover:text-slate-900 dark:hover:text-slate-100'"
+            class="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl transition-colors text-sm font-medium">
+            <span class="w-5 text-center shrink-0"><fa-icon [icon]="['fas', 'shopping-cart']"></fa-icon></span>
+            <span class="truncate">الطلبات</span>
+            <span *ngIf="totalOrders > 0"
+              [ngClass]="currentView === 'orders' ? 'bg-accent-500 text-white' : 'bg-accent-50 text-accent-600 dark:bg-accent-500/15 dark:text-accent-400'"
+              class="mr-auto py-0.5 px-2 rounded-full text-[11px] font-bold">{{totalOrders}}</span>
+          </button>
 
-        <!-- Global Navigation Search -->
-        <div class="relative flex-1 hidden sm:block group">
+          <button *ngIf="hasPermission('products')" (click)="switchView('products')"
+            [ngClass]="currentView === 'products' ? 'bg-brand-700 text-white shadow-sm' : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-900 hover:text-slate-900 dark:hover:text-slate-100'"
+            class="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl transition-colors text-sm font-medium">
+            <span class="w-5 text-center shrink-0"><fa-icon [icon]="['fas', 'edit']"></fa-icon></span>
+            <span class="truncate">المنتجات</span>
+          </button>
+
+          <button *ngIf="hasPermission('products')" (click)="switchView('categories')"
+            [ngClass]="currentView === 'categories' ? 'bg-brand-700 text-white shadow-sm' : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-900 hover:text-slate-900 dark:hover:text-slate-100'"
+            class="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl transition-colors text-sm font-medium">
+            <span class="w-5 text-center shrink-0"><fa-icon [icon]="['fas', 'list']"></fa-icon></span>
+            <span class="truncate">إدارة التصنيفات</span>
+          </button>
+
+          <button *ngIf="hasPermission('addProduct')" (click)="switchView('addProduct')"
+            [ngClass]="currentView === 'addProduct' ? 'bg-brand-700 text-white shadow-sm' : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-900 hover:text-slate-900 dark:hover:text-slate-100'"
+            class="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl transition-colors text-sm font-medium">
+            <span class="w-5 text-center shrink-0"><fa-icon [icon]="['fas', 'plus']"></fa-icon></span>
+            <span class="truncate">إضافة منتج</span>
+          </button>
+
+          <button *ngIf="hasPermission('ebooks')" (click)="switchView('ebooks')"
+            [ngClass]="currentView === 'ebooks' ? 'bg-brand-700 text-white shadow-sm' : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-900 hover:text-slate-900 dark:hover:text-slate-100'"
+            class="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl transition-colors text-sm font-medium">
+            <span class="w-5 text-center shrink-0"><fa-icon [icon]="['fas', 'book-open']"></fa-icon></span>
+            <span class="truncate">الكتب الإلكترونية</span>
+          </button>
+
+          <button *ngIf="hasPermission('promotions')" (click)="switchView('promotions')"
+            [ngClass]="currentView === 'promotions' ? 'bg-brand-700 text-white shadow-sm' : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-900 hover:text-slate-900 dark:hover:text-slate-100'"
+            class="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl transition-colors text-sm font-medium">
+            <span class="w-5 text-center shrink-0"><fa-icon [icon]="['fas', 'gift']"></fa-icon></span>
+            <span class="truncate">إدارة العروض والترويج</span>
+          </button>
+
+          <button *ngIf="hasPermission('promotionDates')" (click)="switchView('promotionDates')"
+            [ngClass]="currentView === 'promotionDates' ? 'bg-brand-700 text-white shadow-sm' : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-900 hover:text-slate-900 dark:hover:text-slate-100'"
+            class="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl transition-colors text-sm font-medium">
+            <span class="w-5 text-center shrink-0"><fa-icon [icon]="['fas', 'calendar-alt']"></fa-icon></span>
+            <span class="truncate">إدارة تواريخ العروض</span>
+          </button>
+
+          <button *ngIf="hasPermission('bourseSettings')" (click)="switchView('bourseSettings')"
+            [ngClass]="currentView === 'bourseSettings' ? 'bg-brand-700 text-white shadow-sm' : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-900 hover:text-slate-900 dark:hover:text-slate-100'"
+            class="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl transition-colors text-sm font-medium">
+            <span class="w-5 text-center shrink-0"><fa-icon [icon]="['fas', 'chart-line']"></fa-icon></span>
+            <span class="truncate">إعدادات البورصة</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Group: Merchants, Staff & Amazon -->
+      <div *ngIf="hasAnyPermissionInGroup(['merchants', 'staff', 'merchantOrders', 'productApproval', 'productManagement'])" class="pt-3">
+        <button type="button" (click)="toggleSidebarGroup('users')"
+          class="sidebar-nav-category w-full flex items-center justify-between px-3 py-1.5 text-[11px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider hover:text-slate-600 dark:hover:text-slate-300 transition-colors">
+          <span>التجار وأمازون والموظفين</span>
+          <fa-icon [icon]="['fas', isSidebarGroupOpen('users') ? 'chevron-up' : 'chevron-down']" class="text-[10px]"></fa-icon>
+        </button>
+
+        <div *ngIf="isSidebarGroupOpen('users')" class="mt-1 space-y-1">
+          <button *ngIf="hasPermission('merchants')" (click)="switchView('merchants')"
+            [ngClass]="currentView === 'merchants' ? 'bg-brand-700 text-white shadow-sm' : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-900 hover:text-slate-900 dark:hover:text-slate-100'"
+            class="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl transition-colors text-sm font-medium">
+            <span class="w-5 text-center shrink-0"><fa-icon [icon]="['fas', 'users']"></fa-icon></span>
+            <span class="truncate">إدارة دور النشر والتجار</span>
+          </button>
+
+          <button *ngIf="currentUserRole === 'admin'" (click)="switchView('staff')"
+            [ngClass]="currentView === 'staff' ? 'bg-brand-700 text-white shadow-sm' : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-900 hover:text-slate-900 dark:hover:text-slate-100'"
+            class="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl transition-colors text-sm font-medium">
+            <span class="w-5 text-center shrink-0"><fa-icon [icon]="['fas', 'user-shield']"></fa-icon></span>
+            <span class="truncate">إدارة الموظفين</span>
+          </button>
+
+          <button *ngIf="hasPermission('merchantOrders')" (click)="switchView('merchantOrders')"
+            [ngClass]="currentView === 'merchantOrders' ? 'bg-brand-700 text-white shadow-sm' : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-900 hover:text-slate-900 dark:hover:text-slate-100'"
+            class="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl transition-colors text-sm font-medium">
+            <span class="w-5 text-center shrink-0"><fa-icon [icon]="['fas', 'store']"></fa-icon></span>
+            <span class="truncate">طلبات التجار</span>
+          </button>
+
+          <button *ngIf="hasPermission('productApproval')" (click)="switchView('productApproval')"
+            [ngClass]="currentView === 'productApproval' ? 'bg-brand-700 text-white shadow-sm' : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-900 hover:text-slate-900 dark:hover:text-slate-100'"
+            class="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl transition-colors text-sm font-medium">
+            <span class="w-5 text-center shrink-0"><fa-icon [icon]="['fas', 'check-circle']"></fa-icon></span>
+            <span class="truncate">موافقة المنتجات</span>
+          </button>
+
+          <button *ngIf="hasPermission('products')" (click)="switchView('productManagement')"
+            [ngClass]="currentView === 'productManagement' ? 'bg-brand-700 text-white shadow-sm' : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-900 hover:text-slate-900 dark:hover:text-slate-100'"
+            class="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl transition-colors text-sm font-medium">
+            <span class="w-5 text-center shrink-0"><fa-icon [icon]="['fab', 'amazon']"></fa-icon></span>
+            <span class="truncate">إدارة المنتجات (Amazon)</span>
+          </button>
+
+          <button *ngIf="hasPermission('products')" (click)="switchView('amazonDiagnostics')"
+            [ngClass]="currentView === 'amazonDiagnostics' ? 'bg-brand-700 text-white shadow-sm' : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-900 hover:text-slate-900 dark:hover:text-slate-100'"
+            class="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl transition-colors text-sm font-medium">
+            <span class="w-5 text-center shrink-0"><fa-icon [icon]="['fas', 'stethoscope']"></fa-icon></span>
+            <span class="truncate">تشخيصات أمازون</span>
+          </button>
+
+          <button *ngIf="hasPermission('orders') || hasPermission('products')" (click)="switchView('amazonOrders')"
+            [ngClass]="currentView === 'amazonOrders' ? 'bg-brand-700 text-white shadow-sm' : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-900 hover:text-slate-900 dark:hover:text-slate-100'"
+            class="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl transition-colors text-sm font-medium">
+            <span class="w-5 text-center shrink-0"><fa-icon [icon]="['fas', 'truck']"></fa-icon></span>
+            <span class="truncate">طلبات أمازون والشحن</span>
+          </button>
+
+          <button *ngIf="hasPermission('products')" (click)="switchView('amazonAccounts')"
+            [ngClass]="currentView === 'amazonAccounts' ? 'bg-brand-700 text-white shadow-sm' : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-900 hover:text-slate-900 dark:hover:text-slate-100'"
+            class="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl transition-colors text-sm font-medium">
+            <span class="w-5 text-center shrink-0"><fa-icon [icon]="['fas', 'key']"></fa-icon></span>
+            <span class="truncate">حسابات أمازون والربط</span>
+          </button>
+
+          <button *ngIf="hasPermission('merchants')" (click)="switchView('merchantAmazonLink')"
+            [ngClass]="currentView === 'merchantAmazonLink' ? 'bg-brand-700 text-white shadow-sm' : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-900 hover:text-slate-900 dark:hover:text-slate-100'"
+            class="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl transition-colors text-sm font-medium">
+            <span class="w-5 text-center shrink-0"><fa-icon [icon]="['fas', 'link']"></fa-icon></span>
+            <span class="truncate">ربط حساب أمازون (OAuth)</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Group: Shipping, Marketing & Community -->
+      <div *ngIf="hasAnyPermissionInGroup(['shippingSettings', 'youtubeManager', 'userHierarchy', 'marketers', 'userIntelligence', 'community', 'readerFeedback'])" class="pt-3">
+        <button type="button" (click)="toggleSidebarGroup('content')"
+          class="sidebar-nav-category w-full flex items-center justify-between px-3 py-1.5 text-[11px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider hover:text-slate-600 dark:hover:text-slate-300 transition-colors">
+          <span>الشحن والمستخدمون والمحتوى</span>
+          <fa-icon [icon]="['fas', isSidebarGroupOpen('content') ? 'chevron-up' : 'chevron-down']" class="text-[10px]"></fa-icon>
+        </button>
+
+        <div *ngIf="isSidebarGroupOpen('content')" class="mt-1 space-y-1">
+          <button *ngIf="hasPermission('shippingSettings')" (click)="switchView('shippingSettings')"
+            [ngClass]="currentView === 'shippingSettings' ? 'bg-brand-700 text-white shadow-sm' : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-900 hover:text-slate-900 dark:hover:text-slate-100'"
+            class="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl transition-colors text-sm font-medium">
+            <span class="w-5 text-center shrink-0"><fa-icon [icon]="['fas', 'truck']"></fa-icon></span>
+            <span class="truncate">إعدادات الشحن</span>
+          </button>
+
+          <button *ngIf="hasPermission('automation')" (click)="switchView('youtubeManager')"
+            [ngClass]="currentView === 'youtubeManager' ? 'bg-brand-700 text-white shadow-sm' : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-900 hover:text-slate-900 dark:hover:text-slate-100'"
+            class="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl transition-colors text-sm font-medium">
+            <span class="w-5 flex items-center justify-center shrink-0">
+              <svg viewBox="0 0 24 24" fill="currentColor" width="16" height="16" [ngClass]="currentView === 'youtubeManager' ? 'text-white' : 'text-red-500'"><path d="M23.498 6.186a3.016 3.016 0 0 0-2.122-2.136C19.505 3.545 12 3.545 12 3.545s-7.505 0-9.377.505A3.017 3.017 0 0 0 .502 6.186C0 8.07 0 12 0 12s0 3.93.502 5.814a3.016 3.016 0 0 0 2.122 2.136c1.871.505 9.376.505 9.376.505s7.505 0 9.377-.505a3.015 3.015 0 0 0 2.122-2.136C24 15.93 24 12 24 12s0-3.93-.502-5.814zM9.545 15.568V8.432L15.818 12l-6.273 3.568z"/></svg>
+            </span>
+            <span class="truncate">فيديوهات اليوتيوب</span>
+          </button>
+
+          <button *ngIf="hasPermission('userHierarchy')" (click)="switchView('userHierarchy')"
+            [ngClass]="currentView === 'userHierarchy' ? 'bg-brand-700 text-white shadow-sm' : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-900 hover:text-slate-900 dark:hover:text-slate-100'"
+            class="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl transition-colors text-sm font-medium">
+            <span class="w-5 text-center shrink-0"><fa-icon [icon]="['fas', 'sitemap']"></fa-icon></span>
+            <span class="truncate">إدارة المستخدمين</span>
+          </button>
+
+          <button *ngIf="hasPermission('marketers')" (click)="switchView('marketers')"
+            [ngClass]="currentView === 'marketers' ? 'bg-brand-700 text-white shadow-sm' : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-900 hover:text-slate-900 dark:hover:text-slate-100'"
+            class="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl transition-colors text-sm font-medium">
+            <span class="w-5 text-center shrink-0"><fa-icon [icon]="['fas', 'bullhorn']"></fa-icon></span>
+            <span class="truncate">إدارة المسوقين</span>
+          </button>
+
+          <button *ngIf="hasPermission('userIntelligence')" (click)="switchView('userIntelligence')"
+            [ngClass]="currentView === 'userIntelligence' ? 'bg-brand-700 text-white shadow-sm' : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-900 hover:text-slate-900 dark:hover:text-slate-100'"
+            class="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl transition-colors text-sm font-medium">
+            <span class="w-5 text-center shrink-0"><fa-icon [icon]="['fas', 'chart-bar']"></fa-icon></span>
+            <span class="truncate">ذكاء المستخدمين</span>
+          </button>
+
+          <button *ngIf="hasPermission('community')" (click)="switchView('community')"
+            [ngClass]="currentView === 'community' ? 'bg-brand-700 text-white shadow-sm' : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-900 hover:text-slate-900 dark:hover:text-slate-100'"
+            class="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl transition-colors text-sm font-medium">
+            <span class="w-5 text-center shrink-0"><fa-icon [icon]="['fas', 'users']"></fa-icon></span>
+            <span class="truncate">إدارة المجتمع</span>
+          </button>
+
+          <button *ngIf="hasPermission('readerFeedback')" (click)="switchView('readerFeedback')"
+            [ngClass]="currentView === 'readerFeedback' ? 'bg-brand-700 text-white shadow-sm' : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-900 hover:text-slate-900 dark:hover:text-slate-100'"
+            class="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl transition-colors text-sm font-medium">
+            <span class="w-5 text-center shrink-0"><fa-icon [icon]="['fas', 'comment-dots']"></fa-icon></span>
+            <span class="truncate">ملاحظات القراء</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Group: Platform Settings & Tools -->
+      <div *ngIf="hasAnyPermissionInGroup(['gamificationControl', 'notifications', 'urgencyRequests', 'requestedBooks', 'salesRegistration', 'salesHistory', 'shortagesReport', 'printOrders', 'printingSettings', 'freeShippingRules', 'amazonCalculator', 'subscriptionControl', 'specialOffers', 'mobileVersion', 'paymentRequests'])" class="pt-3">
+        <button type="button" (click)="toggleSidebarGroup('platform')"
+          class="sidebar-nav-category w-full flex items-center justify-between px-3 py-1.5 text-[11px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider hover:text-slate-600 dark:hover:text-slate-300 transition-colors">
+          <span>الإعدادات والأدوات والتقارير</span>
+          <fa-icon [icon]="['fas', isSidebarGroupOpen('platform') ? 'chevron-up' : 'chevron-down']" class="text-[10px]"></fa-icon>
+        </button>
+
+        <div *ngIf="isSidebarGroupOpen('platform')" class="mt-1 space-y-1">
+          <button *ngIf="hasPermission('gamificationControl')" (click)="switchView('gamificationControl')"
+            [ngClass]="currentView === 'gamificationControl' ? 'bg-brand-700 text-white shadow-sm' : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-900 hover:text-slate-900 dark:hover:text-slate-100'"
+            class="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl transition-colors text-sm font-medium">
+            <span class="w-5 text-center shrink-0"><fa-icon [icon]="['fas', 'sliders-h']"></fa-icon></span>
+            <span class="truncate">غرفة التحكم والنقاط</span>
+          </button>
+
+          <button *ngIf="hasPermission('notifications')" (click)="switchView('notifications')"
+            [ngClass]="currentView === 'notifications' ? 'bg-brand-700 text-white shadow-sm' : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-900 hover:text-slate-900 dark:hover:text-slate-100'"
+            class="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl transition-colors text-sm font-medium">
+            <span class="w-5 text-center shrink-0"><fa-icon [icon]="['fas', 'bell']"></fa-icon></span>
+            <span class="truncate">مركز الإشعارات</span>
+          </button>
+
+          <button *ngIf="hasPermission('urgencyRequests')" (click)="switchView('urgencyRequests')"
+            [ngClass]="currentView === 'urgencyRequests' ? 'bg-brand-700 text-white shadow-sm' : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-900 hover:text-slate-900 dark:hover:text-slate-100'"
+            class="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl transition-colors text-sm font-medium">
+            <span class="w-5 text-center shrink-0"><fa-icon [icon]="['fas', 'exclamation-triangle']"></fa-icon></span>
+            <span class="truncate">طلبات الطوارئ</span>
+          </button>
+
+          <button *ngIf="hasPermission('requestedBooks')" (click)="switchView('requestedBooks')"
+            [ngClass]="currentView === 'requestedBooks' ? 'bg-brand-700 text-white shadow-sm' : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-900 hover:text-slate-900 dark:hover:text-slate-100'"
+            class="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl transition-colors text-sm font-medium">
+            <span class="w-5 text-center shrink-0"><fa-icon [icon]="['fas', 'book']"></fa-icon></span>
+            <span class="truncate">اقتراحات الكتب</span>
+          </button>
+
+          <button *ngIf="hasPermission('salesRegistration')" (click)="switchView('salesRegistration')"
+            [ngClass]="currentView === 'salesRegistration' ? 'bg-brand-700 text-white shadow-sm' : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-900 hover:text-slate-900 dark:hover:text-slate-100'"
+            class="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl transition-colors text-sm font-medium">
+            <span class="w-5 text-center shrink-0"><fa-icon [icon]="['fas', 'cart-plus']"></fa-icon></span>
+            <span class="truncate">تسجيل مبيعات خارجية</span>
+          </button>
+
+          <button *ngIf="hasPermission('salesHistory')" (click)="switchView('salesHistory')"
+            [ngClass]="currentView === 'salesHistory' ? 'bg-brand-700 text-white shadow-sm' : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-900 hover:text-slate-900 dark:hover:text-slate-100'"
+            class="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl transition-colors text-sm font-medium">
+            <span class="w-5 text-center shrink-0"><fa-icon [icon]="['fas', 'history']"></fa-icon></span>
+            <span class="truncate">سجل المبيعات والعملاء</span>
+          </button>
+
+          <button *ngIf="hasPermission('shortagesReport')" (click)="switchView('shortagesReport')"
+            [ngClass]="currentView === 'shortagesReport' ? 'bg-brand-700 text-white shadow-sm' : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-900 hover:text-slate-900 dark:hover:text-slate-100'"
+            class="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl transition-colors text-sm font-medium">
+            <span class="w-5 text-center shrink-0"><fa-icon [icon]="['fas', 'chart-bar']"></fa-icon></span>
+            <span class="truncate">تقرير النواقص</span>
+          </button>
+
+          <button *ngIf="hasPermission('printOrders')" (click)="switchView('printOrders')"
+            [ngClass]="currentView === 'printOrders' ? 'bg-brand-700 text-white shadow-sm' : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-900 hover:text-slate-900 dark:hover:text-slate-100'"
+            class="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl transition-colors text-sm font-medium">
+            <span class="w-5 text-center shrink-0"><fa-icon [icon]="['fas', 'print']"></fa-icon></span>
+            <span class="truncate">طلبات الطباعة</span>
+          </button>
+
+          <button *ngIf="hasPermission('printingSettings')" (click)="switchView('printingSettings')"
+            [ngClass]="currentView === 'printingSettings' ? 'bg-brand-700 text-white shadow-sm' : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-900 hover:text-slate-900 dark:hover:text-slate-100'"
+            class="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl transition-colors text-sm font-medium">
+            <span class="w-5 text-center shrink-0"><fa-icon [icon]="['fas', 'cog']"></fa-icon></span>
+            <span class="truncate">إعدادات الطباعة</span>
+          </button>
+
+          <button *ngIf="hasPermission('freeShippingRules')" (click)="switchView('freeShippingRules')"
+            [ngClass]="currentView === 'freeShippingRules' ? 'bg-brand-700 text-white shadow-sm' : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-900 hover:text-slate-900 dark:hover:text-slate-100'"
+            class="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl transition-colors text-sm font-medium">
+            <span class="w-5 text-center shrink-0"><fa-icon [icon]="['fas', 'truck']"></fa-icon></span>
+            <span class="truncate">مصاريف الشحن</span>
+          </button>
+
+          <button *ngIf="hasPermission('amazonCalculator')" (click)="switchView('amazonCalculator')"
+            [ngClass]="currentView === 'amazonCalculator' ? 'bg-brand-700 text-white shadow-sm' : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-900 hover:text-slate-900 dark:hover:text-slate-100'"
+            class="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl transition-colors text-sm font-medium">
+            <span class="w-5 text-center shrink-0"><fa-icon [icon]="['fab', 'amazon']"></fa-icon></span>
+            <span class="truncate">حاسبة أمازون</span>
+          </button>
+
+          <button *ngIf="hasPermission('subscriptionControl')" (click)="switchView('subscriptionControl')"
+            [ngClass]="currentView === 'subscriptionControl' ? 'bg-brand-700 text-white shadow-sm' : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-900 hover:text-slate-900 dark:hover:text-slate-100'"
+            class="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl transition-colors text-sm font-medium">
+            <span class="w-5 text-center shrink-0"><fa-icon [icon]="['fas', 'crown']"></fa-icon></span>
+            <span class="truncate">إدارة الاشتراكات</span>
+          </button>
+
+          <button *ngIf="hasPermission('specialOffers')" (click)="switchView('specialOffers')"
+            [ngClass]="currentView === 'specialOffers' ? 'bg-brand-700 text-white shadow-sm' : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-900 hover:text-slate-900 dark:hover:text-slate-100'"
+            class="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl transition-colors text-sm font-medium">
+            <span class="w-5 text-center shrink-0"><fa-icon [icon]="['fas', 'gift']"></fa-icon></span>
+            <span class="truncate">العروض الخاصة بالبريد</span>
+          </button>
+
+          <button *ngIf="hasPermission('mobileVersion')" (click)="switchView('mobileVersion')"
+            [ngClass]="currentView === 'mobileVersion' ? 'bg-brand-700 text-white shadow-sm' : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-900 hover:text-slate-900 dark:hover:text-slate-100'"
+            class="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl transition-colors text-sm font-medium">
+            <span class="w-5 text-center shrink-0"><fa-icon [icon]="['fas', 'mobile-alt']"></fa-icon></span>
+            <span class="truncate">إعدادات التطبيق</span>
+          </button>
+
+          <button *ngIf="hasPermission('paymentRequests')" (click)="switchView('paymentRequests')"
+            [ngClass]="currentView === 'paymentRequests' ? 'bg-brand-700 text-white shadow-sm' : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-900 hover:text-slate-900 dark:hover:text-slate-100'"
+            class="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl transition-colors text-sm font-medium">
+            <span class="w-5 text-center shrink-0"><fa-icon [icon]="['fas', 'money-bill-wave']"></fa-icon></span>
+            <span class="truncate">طلبات الدفع</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Group: AI, Communications & System -->
+      <div *ngIf="hasAnyPermissionInGroup(['automation', 'aiControlCenter', 'newsletter', 'homeContent', 'backups'])" class="pt-3 pb-4">
+        <button type="button" (click)="toggleSidebarGroup('tech')"
+          class="sidebar-nav-category w-full flex items-center justify-between px-3 py-1.5 text-[11px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider hover:text-slate-600 dark:hover:text-slate-300 transition-colors">
+          <span>الذكاء الاصطناعي والنظام</span>
+          <fa-icon [icon]="['fas', isSidebarGroupOpen('tech') ? 'chevron-up' : 'chevron-down']" class="text-[10px]"></fa-icon>
+        </button>
+
+        <div *ngIf="isSidebarGroupOpen('tech')" class="mt-1 space-y-1">
+          <button *ngIf="hasPermission('automation')" (click)="switchView('automation')"
+            [ngClass]="currentView === 'automation' ? 'bg-brand-700 text-white shadow-sm' : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-900 hover:text-slate-900 dark:hover:text-slate-100'"
+            class="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl transition-colors text-sm font-medium">
+            <span class="w-5 text-center shrink-0"><fa-icon [icon]="['fas', 'robot']"></fa-icon></span>
+            <span class="truncate">نظام الأتمتة والذكاء</span>
+          </button>
+
+          <button *ngIf="hasPermission('automation')" (click)="switchView('aiControlCenter')"
+            [ngClass]="currentView === 'aiControlCenter' ? 'bg-brand-700 text-white shadow-sm' : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-900 hover:text-slate-900 dark:hover:text-slate-100'"
+            class="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl transition-colors text-sm font-medium">
+            <span class="w-5 text-center shrink-0"><fa-icon [icon]="['fas', 'microchip']"></fa-icon></span>
+            <span class="truncate">مركز تحكم الذكاء الاصطناعي</span>
+          </button>
+
+          <button *ngIf="hasPermission('newsletter')" (click)="switchView('newsletter')"
+            [ngClass]="currentView === 'newsletter' ? 'bg-brand-700 text-white shadow-sm' : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-900 hover:text-slate-900 dark:hover:text-slate-100'"
+            class="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl transition-colors text-sm font-medium">
+            <span class="w-5 text-center shrink-0"><fa-icon [icon]="['fas', 'paper-plane']"></fa-icon></span>
+            <span class="truncate">القائمة البريدية</span>
+          </button>
+
+          <button *ngIf="hasPermission('homeContent')" (click)="switchView('homeContent')"
+            [ngClass]="currentView === 'homeContent' ? 'bg-brand-700 text-white shadow-sm' : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-900 hover:text-slate-900 dark:hover:text-slate-100'"
+            class="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl transition-colors text-sm font-medium">
+            <span class="w-5 text-center shrink-0"><fa-icon [icon]="['fas', 'star']"></fa-icon></span>
+            <span class="truncate">محتوى الصفحة الرئيسية</span>
+          </button>
+
+          <button *ngIf="hasPermission('backups')" (click)="switchView('backups')"
+            [ngClass]="currentView === 'backups' ? 'bg-brand-700 text-white shadow-sm' : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-900 hover:text-slate-900 dark:hover:text-slate-100'"
+            class="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl transition-colors text-sm font-medium">
+            <span class="w-5 text-center shrink-0"><fa-icon [icon]="['fas', 'database']"></fa-icon></span>
+            <span class="truncate">النسخ الاحتياطي</span>
+          </button>
+        </div>
+      </div>
+
+    </nav>
+
+    <!-- Sidebar Footer -->
+    <div class="p-3 border-t border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/50 shrink-0">
+      <a routerLink="/Home" (click)="showSidebar = false"
+        class="w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-sm font-semibold text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:border-brand-400 hover:text-brand-700 dark:hover:text-white transition-colors">
+        <span class="flex items-center gap-2.5">
+          <fa-icon [icon]="['fas', 'store']" class="text-accent-500"></fa-icon>
+          <span>العودة إلى المتجر</span>
+        </span>
+        <fa-icon [icon]="['fas', 'arrow-right']" class="text-xs text-slate-400 rotate-180"></fa-icon>
+      </a>
+    </div>
+  </aside>
+
+  <!-- Overlay for Mobile/Tablet Sidebar -->
+  <div *ngIf="showSidebar" class="fixed inset-0 bg-slate-950/60 backdrop-blur-[2px] z-40 lg:hidden" (click)="showSidebar = false"></div>
+
+  <!-- Main Content Area -->
+  <main class="flex-1 min-w-0 flex flex-col min-h-screen bg-[#F6F8FB] dark:bg-[#0A1220]">
+
+    <!-- Top Toolbar -->
+    <header
+      class="sticky top-0 z-30 bg-white/95 dark:bg-slate-950/95 backdrop-blur-md border-b border-slate-200 dark:border-slate-800 px-3 sm:px-6 shrink-0">
+      <div class="h-16 flex items-center justify-between gap-3">
+        <!-- Right: Drawer Toggle + Current View Title -->
+        <div class="flex items-center gap-3 min-w-0">
+          <button type="button" (click)="showSidebar = !showSidebar"
+            aria-label="فتح القائمة الجانبية" [attr.aria-expanded]="showSidebar"
+            class="lg:hidden w-10 h-10 rounded-xl border border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-200 flex items-center justify-center hover:bg-slate-100 dark:hover:bg-slate-900 transition-colors shrink-0">
+            <fa-icon [icon]="['fas', 'bars']" class="text-base"></fa-icon>
+          </button>
+
+          <div class="min-w-0">
+            <div class="hidden sm:flex items-center gap-1.5 text-[11px] font-medium text-slate-400 dark:text-slate-500">
+              <span>لوحة التحكم</span>
+              <span>/</span>
+              <span class="text-accent-500 font-semibold">{{ isAdmin ? 'إدارة المنصة' : 'صلاحيات الفريق' }}</span>
+            </div>
+            <h2 class="text-base sm:text-lg font-bold text-slate-900 dark:text-white truncate">
+              {{ viewTitles[currentView] || 'نظرة عامة' }}
+            </h2>
+          </div>
+        </div>
+
+        <!-- Center: Global Command Search (Desktop) -->
+        <div class="relative flex-1 max-w-md hidden md:block group">
           <div
-            class="absolute inset-y-0 right-0 pr-3 flex items-center pointer-events-none text-gray-400 group-focus-within:text-blue-500 transition-colors">
-            <fa-icon [icon]="['fas', 'search']"></fa-icon>
+            class="absolute inset-y-0 right-0 pr-3.5 flex items-center pointer-events-none text-slate-400 group-focus-within:text-brand-700 dark:group-focus-within:text-accent-400 transition-colors">
+            <fa-icon [icon]="['fas', 'search']" class="text-sm"></fa-icon>
           </div>
           <input type="text" [(ngModel)]="navSearchTerm" (focus)="showNavResults = true"
-            placeholder="ابحث عن قسم أو أداة (مثلاً: منتجات، طباعة...)"
-            class="block w-full pr-10 pl-3 py-2 bg-gray-100 dark:bg-gray-700/50 border-none rounded-xl text-sm focus:ring-2 focus:ring-blue-500 focus:bg-white dark:focus:bg-gray-700 transition-all">
+            placeholder="ابحث عن قسم أو أداة (منتجات، طباعة، تقارير...)"
+            class="block w-full pr-10 pl-3 py-2 bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-brand-500/20 focus:border-brand-600 focus:bg-white dark:focus:bg-slate-950 transition-all">
 
           <!-- Search Results Dropdown -->
           <div *ngIf="showNavResults && filteredNavViews.length > 0"
-            class="absolute mt-2 w-full bg-white dark:bg-gray-800 rounded-2xl shadow-2xl border border-gray-100 dark:border-gray-700 overflow-hidden z-50 animate-in fade-in slide-in-from-top-2 duration-200">
-            <div class="p-2 text-xs font-bold text-gray-400 uppercase px-4 py-2 bg-gray-50 dark:bg-gray-900/50">أدوات
-              لوحة التحكم</div>
+            class="absolute mt-2 w-full bg-white dark:bg-slate-900 rounded-2xl shadow-xl border border-slate-200 dark:border-slate-800 overflow-hidden z-50 max-h-80 overflow-y-auto">
+            <div class="px-4 py-2 text-[11px] font-bold text-slate-400 uppercase bg-slate-50 dark:bg-slate-950 border-b border-slate-100 dark:border-slate-800">
+              أدوات لوحة التحكم
+            </div>
             <button *ngFor="let view of filteredNavViews" (click)="selectNavResult(view.id)"
-              class="w-full flex items-center gap-3 px-4 py-3 hover:bg-blue-50 dark:hover:bg-blue-900/30 text-right transition-colors group">
+              class="w-full flex items-center gap-3 px-4 py-2.5 hover:bg-slate-50 dark:hover:bg-slate-800 text-right transition-colors group">
               <div
-                class="w-8 h-8 rounded-lg bg-blue-100 dark:bg-blue-900/50 flex items-center justify-center text-blue-600 dark:text-blue-400 group-hover:scale-110 transition-transform">
-                <fa-icon [icon]="['fas', 'angle-left']"></fa-icon>
+                class="w-7 h-7 rounded-lg bg-brand-50 dark:bg-brand-900/50 flex items-center justify-center text-brand-700 dark:text-accent-400">
+                <fa-icon [icon]="['fas', 'angle-left']" class="text-xs"></fa-icon>
               </div>
-              <span class="text-sm font-medium text-gray-700 dark:text-gray-300">{{ view.title }}</span>
+              <span class="text-sm font-medium text-slate-700 dark:text-slate-200">{{ view.title }}</span>
             </button>
           </div>
 
-          <!-- Overlay to close dropdown -->
           <div *ngIf="showNavResults" class="fixed inset-0 z-[-1]" (click)="showNavResults = false"></div>
         </div>
+
+        <!-- Left: Quick Actions & Admin Profile -->
+        <div class="flex items-center gap-2 shrink-0">
+          <button type="button" (click)="toggleDarkMode()"
+            [attr.aria-label]="isDarkMode ? 'تفعيل الوضع الفاتح' : 'تفعيل الوضع الداكن'"
+            class="w-9 h-9 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-center transition-colors">
+            <fa-icon [icon]="['fas', isDarkMode ? 'sun' : 'moon']" class="text-sm"></fa-icon>
+          </button>
+
+          <a routerLink="/Home"
+            class="hidden sm:inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors">
+            <fa-icon [icon]="['fas', 'store']" class="text-accent-500"></fa-icon>
+            <span>المتجر</span>
+          </a>
+
+          <div class="flex items-center gap-2.5 pr-1 sm:pr-2 sm:border-r border-slate-200 dark:border-slate-800">
+            <div class="hidden sm:block text-left">
+              <div class="text-xs font-bold text-slate-900 dark:text-white leading-tight max-w-[120px] truncate">{{ currentAdminName }}</div>
+              <div class="text-[11px] text-slate-400 leading-tight">{{ isAdmin ? 'مدير النظام' : 'مشرف' }}</div>
+            </div>
+            <div
+              class="w-9 h-9 rounded-xl bg-brand-700 text-white flex items-center justify-center text-sm font-bold shadow-xs">
+              {{ currentAdminInitial }}
+            </div>
+          </div>
+        </div>
       </div>
-      <div class="flex items-center gap-3">
-        <span class="text-sm font-medium text-gray-600 dark:text-gray-300">مرحباً، الأدمن</span>
-        <div
-          class="w-8 h-8 rounded-full bg-blue-100 dark:bg-blue-900 flex items-center justify-center text-blue-600 dark:text-blue-300 font-bold">
-          A
+
+      <!-- Mobile Quick Search Row -->
+      <div class="md:hidden pb-3">
+        <div class="relative group">
+          <div class="absolute inset-y-0 right-0 pr-3.5 flex items-center pointer-events-none text-slate-400">
+            <fa-icon [icon]="['fas', 'search']" class="text-xs"></fa-icon>
+          </div>
+          <input type="text" [(ngModel)]="navSearchTerm" (focus)="showNavResults = true"
+            placeholder="بحث سريع عن قسم أو أداة..."
+            class="block w-full pr-9 pl-3 py-2 bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl text-xs text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-brand-500/20 focus:border-brand-600 focus:bg-white dark:focus:bg-slate-950 transition-all">
+
+          <div *ngIf="showNavResults && filteredNavViews.length > 0"
+            class="absolute mt-1.5 w-full bg-white dark:bg-slate-900 rounded-2xl shadow-xl border border-slate-200 dark:border-slate-800 overflow-hidden z-50 max-h-64 overflow-y-auto">
+            <button *ngFor="let view of filteredNavViews" (click)="selectNavResult(view.id)"
+              class="w-full flex items-center gap-3 px-4 py-2.5 hover:bg-slate-50 dark:hover:bg-slate-800 text-right transition-colors">
+              <fa-icon [icon]="['fas', 'angle-left']" class="text-xs text-accent-500"></fa-icon>
+              <span class="text-xs font-medium text-slate-700 dark:text-slate-200">{{ view.title }}</span>
+            </button>
+          </div>
         </div>
       </div>
     </header>
 
     <!-- Content Scrollable Area -->
-    <div class="flex-1 overflow-y-auto p-4 md:p-8 space-y-6">
+    <div class="flex-1 overflow-y-auto p-4 md:p-6 lg:p-8 space-y-6">
 
       <!-- Progress Modal (Moved inside main) -->
       <div *ngIf="progressModalOpen"

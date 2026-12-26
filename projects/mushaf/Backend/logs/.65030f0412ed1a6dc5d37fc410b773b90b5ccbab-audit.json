@@ -1,0 +1,40 @@
+{
+    "keep": {
+        "days": true,
+        "amount": 14
+    },
+    "auditLog": "D:\\My projects\\Kenouz\\Backend\\logs\\.65030f0412ed1a6dc5d37fc410b773b90b5ccbab-audit.json",
+    "files": [
+        {
+            "date": 1797425434728,
+            "name": "D:\\My projects\\Kenouz\\Backend\\logs\\app-2026-12-16.log",
+            "hash": "bdd9d6ddd91c005a47217f293ffc75fe6bd6979567c9f11d591b0525a687e575"
+        },
+        {
+            "date": 1797787985729,
+            "name": "D:\\My projects\\Kenouz\\Backend\\logs\\app-2026-12-20.log",
+            "hash": "6bdaa5f6563b941bc8221e06b056b56fae60312b9bdf7cea2f459cadd991c97a"
+        },
+        {
+            "date": 1797845877487,
+            "name": "D:\\My projects\\Kenouz\\Backend\\logs\\app-2026-12-21.log",
+            "hash": "c917b76e6c21c44b5b6038e3162d7cd1ea0a62b18aaab74b10f625e0b9237e93"
+        },
+        {
+            "date": 1798129589478,
+            "name": "D:\\My projects\\Kenouz\\Backend\\logs\\app-2026-12-24.log",
+            "hash": "7bf90bab8f498ece01046a1d42c031b3dec0632687105ccf58d1023876740a93"
+        },
+        {
+            "date": 1798215126741,
+            "name": "D:\\My projects\\Kenouz\\Backend\\logs\\app-2026-12-25.log",
+            "hash": "d467b3e933122d80d869fabc889aec4e1c27ce1e31c3e7555121b458ffe5773c"
+        },
+        {
+            "date": 1798236437620,
+            "name": "D:\\My projects\\Kenouz\\Backend\\logs\\app-2026-12-26.log",
+            "hash": "b5e4b9afc19d3ef6a1afbbadcc69119ec08d58dc4f087bda3a432328418916da"
+        }
+    ],
+    "hashType": "sha256"
+}

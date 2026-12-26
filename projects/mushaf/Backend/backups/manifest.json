@@ -1,0 +1,14 @@
+{
+  "backups": [
+    {
+      "file": "kenouz-backup-2026-12-25T16-24-06.json.gz",
+      "sizeBytes": 10520244,
+      "createdAt": "2026-12-25T16:27:41.157Z",
+      "collectionCount": 61,
+      "totalDocs": 113595,
+      "driveUploaded": true,
+      "driveLink": "https://drive.google.com/file/d/1EdnymoKZGfDso4UDmFjfVfdM0_fTeAFg/view?usp=drivesdk",
+      "driveFileId": "1EdnymoKZGfDso4UDmFjfVfdM0_fTeAFg"
+    }
+  ]
+}

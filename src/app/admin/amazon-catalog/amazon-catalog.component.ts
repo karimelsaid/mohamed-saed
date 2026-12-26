@@ -56,6 +56,11 @@ export class AmazonCatalogComponent implements OnInit, OnDestroy {
   // Selection
   allSelected = false;
 
+  // Bulk Target Scope (Selected / All Published / By CopyType & Category)
+  bulkTargetScope: 'selected' | 'all' | 'filtered' = 'all';
+  bulkFilterCopyType: string = 'all';
+  bulkFilterCategory: string = 'all';
+
   // Bulk Price Adjustment
   showPriceModal = false;
   adjustmentType: 'fixed_increase' | 'fixed_decrease' | 'percent_increase' | 'percent_decrease' = 'fixed_increase';
@@ -96,6 +101,25 @@ export class AmazonCatalogComponent implements OnInit, OnDestroy {
   availableCategories: string[] = [];
   availableCopyTypes: string[] = [];
 
+  // Background Bulk Job Progress
+  activeBulkJob: {
+    jobId?: string;
+    type: 'price' | 'quantity';
+    status: 'submitting' | 'running' | 'paused' | 'completed' | 'disconnected' | 'error';
+    total: number;
+    processed: number;
+    succeeded: number;
+    failed: number;
+    dbUpdatedCount: number;
+    label: string;
+  } | null = null;
+  private bulkPollTimer: any = null;
+  private readonly BULK_JOB_STORAGE_KEY = 'amazon_active_bulk_job_id';
+
+  // Hover Image Preview
+  hoveredImageProduct: AmazonProduct | null = null;
+  hoveredImagePos = { top: 0, left: 0 };
+
   // Toast
   toastMessage = '';
   toastType: 'success' | 'error' = 'success';
@@ -107,11 +131,167 @@ export class AmazonCatalogComponent implements OnInit, OnDestroy {
 
   ngOnInit(): void {
     this.loadProducts();
+    this.restoreActiveBulkJob();
   }
 
   ngOnDestroy(): void {
+    this.stopBulkJobPolling();
     this.destroy$.next();
     this.destroy$.complete();
+  }
+
+  get bulkJobProgressPercent(): number {
+    if (!this.activeBulkJob) return 0;
+    if (this.activeBulkJob.status === 'completed') return 100;
+    if (this.activeBulkJob.status === 'submitting') return 12;
+    if (!this.activeBulkJob.total || this.activeBulkJob.total <= 0) return 100;
+    return Math.min(99, Math.max(15, Math.round((this.activeBulkJob.processed / this.activeBulkJob.total) * 100)));
+  }
+
+  dismissBulkJobBanner(): void {
+    const jobId = this.activeBulkJob?.jobId;
+    this.stopBulkJobPolling();
+    this.clearSavedBulkJobId();
+    this.activeBulkJob = null;
+    if (jobId) {
+      this.adminService.dismissAmazonBulkJob(jobId).pipe(takeUntil(this.destroy$)).subscribe({ error: () => {} });
+    }
+  }
+
+  private saveBulkJobId(jobId?: string): void {
+    if (jobId && typeof localStorage !== 'undefined') {
+      localStorage.setItem(this.BULK_JOB_STORAGE_KEY, jobId);
+    }
+  }
+
+  private clearSavedBulkJobId(): void {
+    if (typeof localStorage !== 'undefined') {
+      localStorage.removeItem(this.BULK_JOB_STORAGE_KEY);
+    }
+  }
+
+  private applyJobSnapshot(job: any): void {
+    if (!job) return;
+    const mappedStatus: 'running' | 'paused' | 'completed' =
+      job.status === 'completed' ? 'completed' : (job.status === 'paused' ? 'paused' : 'running');
+    this.activeBulkJob = {
+      jobId: job.jobId,
+      type: job.type || 'price',
+      status: mappedStatus,
+      total: job.total ?? 0,
+      processed: job.processed ?? 0,
+      succeeded: job.succeeded ?? 0,
+      failed: job.failed ?? 0,
+      dbUpdatedCount: job.dbUpdatedCount ?? job.total ?? 0,
+      label: job.type === 'quantity' ? `تعديل كميات ${job.dbUpdatedCount ?? job.total} منتج` : `تعديل أسعار ${job.dbUpdatedCount ?? job.total} منتج`
+    };
+    if (mappedStatus === 'running' && job.jobId) {
+      this.saveBulkJobId(job.jobId);
+      this.startBulkJobPolling(job.jobId);
+    } else if (mappedStatus === 'paused' && job.jobId) {
+      this.saveBulkJobId(job.jobId);
+      this.stopBulkJobPolling();
+    } else if (mappedStatus === 'completed') {
+      this.clearSavedBulkJobId();
+    }
+  }
+
+  restoreActiveBulkJob(): void {
+    const savedJobId = typeof localStorage !== 'undefined' ? localStorage.getItem(this.BULK_JOB_STORAGE_KEY) : null;
+    if (savedJobId) {
+      this.adminService.getAmazonBulkJobStatus(savedJobId)
+        .pipe(takeUntil(this.destroy$))
+        .subscribe({
+          next: (res: any) => {
+            if (res?.data && ['running', 'paused'].includes(res.data.status)) {
+              this.applyJobSnapshot(res.data);
+            } else {
+              this.clearSavedBulkJobId();
+              this.checkLatestBulkJob();
+            }
+          },
+          error: () => {
+            this.checkLatestBulkJob();
+          }
+        });
+      return;
+    }
+
+    this.checkLatestBulkJob();
+  }
+
+  private checkLatestBulkJob(): void {
+    this.adminService.getLatestAmazonBulkJob()
+      .pipe(takeUntil(this.destroy$))
+      .subscribe({
+        next: (latest: any) => {
+          if (latest?.data && ['running', 'paused'].includes(latest.data.status)) {
+            this.applyJobSnapshot(latest.data);
+          }
+        },
+        error: () => {}
+      });
+  }
+
+  resumeBulkJob(): void {
+    const jobId = this.activeBulkJob?.jobId;
+    if (!jobId) return;
+    this.activeBulkJob!.status = 'running';
+    this.adminService.resumeAmazonBulkJob(jobId)
+      .pipe(takeUntil(this.destroy$))
+      .subscribe({
+        next: (res: any) => {
+          if (res?.data) {
+            this.applyJobSnapshot(res.data);
+          } else {
+            this.startBulkJobPolling(jobId);
+          }
+        },
+        error: () => {
+          this.startBulkJobPolling(jobId);
+        }
+      });
+  }
+
+  private stopBulkJobPolling(): void {
+    if (this.bulkPollTimer) {
+      clearInterval(this.bulkPollTimer);
+      this.bulkPollTimer = null;
+    }
+  }
+
+  private startBulkJobPolling(jobId: string): void {
+    this.stopBulkJobPolling();
+    this.bulkPollTimer = setInterval(() => {
+      this.adminService.getAmazonBulkJobStatus(jobId)
+        .pipe(takeUntil(this.destroy$))
+        .subscribe({
+          next: (res: any) => {
+            const job = res?.data;
+            if (!job || !this.activeBulkJob) return;
+            this.activeBulkJob.status = job.status === 'completed' ? 'completed' : 'running';
+            this.activeBulkJob.total = job.total ?? this.activeBulkJob.total;
+            this.activeBulkJob.processed = job.processed ?? this.activeBulkJob.processed;
+            this.activeBulkJob.succeeded = job.succeeded ?? 0;
+            this.activeBulkJob.failed = job.failed ?? 0;
+            this.activeBulkJob.dbUpdatedCount = job.dbUpdatedCount ?? this.activeBulkJob.dbUpdatedCount;
+            if (job.status === 'completed') {
+              this.stopBulkJobPolling();
+              this.clearSavedBulkJobId();
+              this.showToastMessage(
+                `✅ اكتملت مزامنة ${this.activeBulkJob.dbUpdatedCount} منتج مع أمازون`,
+                'success'
+              );
+            }
+          },
+          error: () => {
+            this.stopBulkJobPolling();
+            if (this.activeBulkJob && this.activeBulkJob.status === 'running') {
+              this.activeBulkJob.status = 'disconnected';
+            }
+          }
+        });
+    }, 1500);
   }
 
   loadProducts(): void {
@@ -426,9 +606,43 @@ export class AmazonCatalogComponent implements OnInit, OnDestroy {
       });
   }
 
+  get bulkTargetProducts(): AmazonProduct[] {
+    if (this.bulkTargetScope === 'selected') {
+      return this.selectedProducts.filter(p => p.amazonStatus === 'published');
+    }
+    if (this.bulkTargetScope === 'all') {
+      return this.products.filter(p => p.amazonStatus === 'published');
+    }
+    return this.products.filter(p => {
+      if (p.amazonStatus !== 'published') return false;
+      if (this.bulkFilterCopyType !== 'all' && p.copyType !== this.bulkFilterCopyType) return false;
+      if (this.bulkFilterCategory !== 'all' && p.product_category !== this.bulkFilterCategory) return false;
+      return true;
+    });
+  }
+
+  get bulkTargetCount(): number {
+    if (this.bulkTargetScope === 'all' && this.selectedStatus !== 'all' && this.selectedStatus !== 'published') {
+      return this.catalogStats.published || 0;
+    }
+    return this.bulkTargetProducts.length;
+  }
+
+  private initBulkTargetScope(): void {
+    this.bulkFilterCopyType = this.selectedCopyType || 'all';
+    this.bulkFilterCategory = this.selectedCategory || 'all';
+    if (this.selectedCount > 0) {
+      this.bulkTargetScope = 'selected';
+    } else if (this.bulkFilterCopyType !== 'all' || this.bulkFilterCategory !== 'all') {
+      this.bulkTargetScope = 'filtered';
+    } else {
+      this.bulkTargetScope = 'all';
+    }
+  }
+
   // ─── Bulk Price Modal ────────────────────────────────────────
   openPriceModal(): void {
-    if (this.selectedCount === 0) return;
+    this.initBulkTargetScope();
     this.showPriceModal = true;
     this.adjustmentType = 'fixed_increase';
     this.adjustmentValue = 0;
@@ -441,19 +655,39 @@ export class AmazonCatalogComponent implements OnInit, OnDestroy {
   }
 
   applyBulkPrice(): void {
-    if (this.adjustmentValue <= 0 || this.selectedCount === 0) return;
+    if (this.adjustmentValue <= 0) return;
+    if (this.bulkTargetScope === 'selected' && this.selectedCount === 0) return;
 
+    const targetCount = this.bulkTargetCount;
+    const ids = this.bulkTargetScope === 'selected' ? this.selectedProducts.map(p => p._id) : [];
+    const options = {
+      scope: this.bulkTargetScope,
+      copyType: this.bulkFilterCopyType,
+      category: this.bulkFilterCategory
+    };
+
+    // Close modal immediately and run in background with top progress banner
+    this.showPriceModal = false;
+    this.priceUpdateResult = null;
     this.priceUpdateLoading = true;
-    const ids = this.selectedProducts.map(p => p._id);
+    this.stopBulkJobPolling();
+    this.activeBulkJob = {
+      type: 'price',
+      status: 'submitting',
+      total: targetCount,
+      processed: 0,
+      succeeded: 0,
+      failed: 0,
+      dbUpdatedCount: 0,
+      label: `تعديل أسعار ${targetCount} منتج`
+    };
 
-    this.adminService.bulkUpdateAmazonPrice(ids, this.adjustmentType, this.adjustmentValue)
+    this.adminService.bulkUpdateAmazonPrice(ids, this.adjustmentType, this.adjustmentValue, options)
       .pipe(takeUntil(this.destroy$))
       .subscribe({
         next: (response: any) => {
           this.priceUpdateLoading = false;
-          this.priceUpdateResult = { count: response.count, data: response.data || [] };
 
-          // Update local products with new prices
           for (const updated of (response.data || [])) {
             const p = this.products.find(pr => pr._id === updated._id);
             if (p) {
@@ -463,12 +697,30 @@ export class AmazonCatalogComponent implements OnInit, OnDestroy {
           }
           this.allSelected = false;
 
-          this.showToastMessage(`تم تحديث أسعار ${response.count} منتج بنجاح`, 'success');
+          if (this.activeBulkJob) {
+            this.activeBulkJob.jobId = response.jobId;
+            this.activeBulkJob.dbUpdatedCount = response.count || response.data?.length || targetCount;
+            this.activeBulkJob.total = response.job?.total ?? this.activeBulkJob.dbUpdatedCount;
+            this.activeBulkJob.processed = response.job?.processed ?? 0;
+            this.activeBulkJob.status = response.job?.status === 'completed' ? 'completed' : 'running';
+            if (this.activeBulkJob.status === 'running' && response.jobId) {
+              this.saveBulkJobId(response.jobId);
+              this.startBulkJobPolling(response.jobId);
+            } else {
+              this.clearSavedBulkJobId();
+              this.showToastMessage(`تم تحديث أسعار ${this.activeBulkJob.dbUpdatedCount} منتج بنجاح`, 'success');
+            }
+          }
         },
         error: (error) => {
           this.priceUpdateLoading = false;
           console.error('Error bulk updating prices:', error);
-          this.showToastMessage('فشل تحديث الأسعار', 'error');
+          const msg = error?.error?.message || 'فشل تحديث الأسعار';
+          if (this.activeBulkJob) {
+            this.activeBulkJob.status = 'error';
+            this.activeBulkJob.label = msg;
+          }
+          this.showToastMessage(msg, 'error');
         }
       });
   }
@@ -492,12 +744,12 @@ export class AmazonCatalogComponent implements OnInit, OnDestroy {
       case 'percent_increase': newPrice = current * (1 + this.adjustmentValue / 100); break;
       case 'percent_decrease': newPrice = current * (1 - this.adjustmentValue / 100); break;
     }
-    return Math.max(0.01, Math.round(newPrice * 100) / 100);
+    return Math.max(1, Math.ceil(Math.round(newPrice * 100) / 100));
   }
 
   // ─── Bulk Quantity Modal ─────────────────────────────────────
   openQuantityModal(): void {
-    if (this.selectedCount === 0) return;
+    this.initBulkTargetScope();
     this.showQuantityModal = true;
     this.qtyAdjustmentType = 'set_fixed';
     this.qtyAdjustmentValue = 1;
@@ -510,19 +762,39 @@ export class AmazonCatalogComponent implements OnInit, OnDestroy {
   }
 
   applyBulkQuantity(): void {
-    if (this.selectedCount === 0 || this.qtyAdjustmentValue < 0) return;
+    if (this.qtyAdjustmentValue < 0) return;
+    if (this.bulkTargetScope === 'selected' && this.selectedCount === 0) return;
 
+    const targetCount = this.bulkTargetCount;
+    const ids = this.bulkTargetScope === 'selected' ? this.selectedProducts.map(p => p._id) : [];
+    const options = {
+      scope: this.bulkTargetScope,
+      copyType: this.bulkFilterCopyType,
+      category: this.bulkFilterCategory
+    };
+
+    // Close modal immediately and run in background with top progress banner
+    this.showQuantityModal = false;
+    this.qtyUpdateResult = null;
     this.qtyUpdateLoading = true;
-    const ids = this.selectedProducts.map(p => p._id);
+    this.stopBulkJobPolling();
+    this.activeBulkJob = {
+      type: 'quantity',
+      status: 'submitting',
+      total: targetCount,
+      processed: 0,
+      succeeded: 0,
+      failed: 0,
+      dbUpdatedCount: 0,
+      label: `تعديل كميات ${targetCount} منتج`
+    };
 
-    this.adminService.bulkUpdateAmazonQuantity(ids, this.qtyAdjustmentType, this.qtyAdjustmentValue)
+    this.adminService.bulkUpdateAmazonQuantity(ids, this.qtyAdjustmentType, this.qtyAdjustmentValue, options)
       .pipe(takeUntil(this.destroy$))
       .subscribe({
         next: (response: any) => {
           this.qtyUpdateLoading = false;
-          this.qtyUpdateResult = { count: response.count, data: response.data || [] };
 
-          // Update local products with new quantities
           for (const updated of (response.data || [])) {
             const p = this.products.find(pr => pr._id === updated._id);
             if (p) {
@@ -532,12 +804,30 @@ export class AmazonCatalogComponent implements OnInit, OnDestroy {
           }
           this.allSelected = false;
 
-          this.showToastMessage(`تم تحديث كميات ${response.count} منتج ومزامنتها مع أمازون بنجاح ✅`, 'success');
+          if (this.activeBulkJob) {
+            this.activeBulkJob.jobId = response.jobId;
+            this.activeBulkJob.dbUpdatedCount = response.count || response.data?.length || targetCount;
+            this.activeBulkJob.total = response.job?.total ?? this.activeBulkJob.dbUpdatedCount;
+            this.activeBulkJob.processed = response.job?.processed ?? 0;
+            this.activeBulkJob.status = response.job?.status === 'completed' ? 'completed' : 'running';
+            if (this.activeBulkJob.status === 'running' && response.jobId) {
+              this.saveBulkJobId(response.jobId);
+              this.startBulkJobPolling(response.jobId);
+            } else {
+              this.clearSavedBulkJobId();
+              this.showToastMessage(`تم تحديث كميات ${this.activeBulkJob.dbUpdatedCount} منتج ومزامنتها مع أمازون بنجاح ✅`, 'success');
+            }
+          }
         },
         error: (error) => {
           this.qtyUpdateLoading = false;
           console.error('Error bulk updating quantities:', error);
-          this.showToastMessage('فشل تحديث الكميات', 'error');
+          const msg = error?.error?.message || 'فشل تحديث الكميات';
+          if (this.activeBulkJob) {
+            this.activeBulkJob.status = 'error';
+            this.activeBulkJob.label = msg;
+          }
+          this.showToastMessage(msg, 'error');
         }
       });
   }
@@ -596,24 +886,58 @@ export class AmazonCatalogComponent implements OnInit, OnDestroy {
       });
   }
 
-  removeProductFromCatalog(product: AmazonProduct): void {
-    if (!confirm(`هل أنت متأكد من إزالة "${product.product_name}" من المخزون المعروض لأمازون؟`)) {
-      return;
-    }
+  bulkDeleting: boolean = false;
+  showBulkDeleteModal: boolean = false;
+  pendingDeleteIds: string[] = [];
+  pendingDeleteLabel: string = '';
 
-    this.adminService.removeAmazonProductFromCatalog(product._id)
+  bulkRemoveSelected(): void {
+    const ids = this.selectedProducts.map(p => p._id);
+    if (ids.length === 0 || this.bulkDeleting) return;
+    this.pendingDeleteIds = ids;
+    this.pendingDeleteLabel = `هل أنت متأكد من حذف ${ids.length} منتج محدد من كتالوج أمازون؟`;
+    this.showBulkDeleteModal = true;
+  }
+
+  closeBulkDeleteModal(): void {
+    if (this.bulkDeleting) return;
+    this.showBulkDeleteModal = false;
+    this.pendingDeleteIds = [];
+    this.pendingDeleteLabel = '';
+  }
+
+  confirmBulkDelete(): void {
+    const ids = this.pendingDeleteIds;
+    if (ids.length === 0 || this.bulkDeleting) return;
+
+    this.bulkDeleting = true;
+    this.adminService.bulkRemoveAmazonProductsFromCatalog(ids)
       .pipe(takeUntil(this.destroy$))
       .subscribe({
-        next: () => {
-          this.products = this.products.filter(p => p._id !== product._id);
+        next: (res: any) => {
+          this.bulkDeleting = false;
+          this.showBulkDeleteModal = false;
+          this.pendingDeleteIds = [];
+          this.pendingDeleteLabel = '';
+          const idSet = new Set(ids);
+          this.products = this.products.filter(p => !idSet.has(p._id));
+          this.allSelected = false;
           this.applyFilters();
-          this.showToastMessage('تم حذف المنتج من قائمة المعروضات بنجاح', 'success');
+          this.showToastMessage(res.message || `تم حذف ${ids.length} منتج من كتالوج أمازون بنجاح`, 'success');
+          this.loadProducts();
         },
         error: (err: any) => {
-          console.error('Error removing product:', err);
-          this.showToastMessage('فشل حذف المنتج من الكتالوج', 'error');
+          this.bulkDeleting = false;
+          console.error('Error bulk removing products:', err);
+          this.showToastMessage('فشل حذف المنتجات المحددة من الكتالوج', 'error');
         }
       });
+  }
+
+  removeProductFromCatalog(product: AmazonProduct): void {
+    this.pendingDeleteIds = [product._id];
+    this.pendingDeleteLabel = `هل أنت متأكد من حذف "${product.product_name}" من كتالوج أمازون؟`;
+    this.showBulkDeleteModal = true;
   }
 
   // ─── Reactivate & Repair Features ─────────────────────────
@@ -864,6 +1188,34 @@ export class AmazonCatalogComponent implements OnInit, OnDestroy {
     navigator.clipboard.writeText(text).then(() => {
       this.showToastMessage('تم النسخ إلى الحافظة', 'success');
     });
+  }
+
+  showImagePreview(event: MouseEvent, product: AmazonProduct): void {
+    const target = event.currentTarget as HTMLElement | null;
+    if (!target) return;
+    const rect = target.getBoundingClientRect();
+    const previewWidth = 280;
+    const previewHeight = 360;
+    const margin = 12;
+
+    // In RTL, prefer placing preview to the left of the thumbnail; fallback to right if not enough space
+    let left = rect.left - previewWidth - margin;
+    if (left < margin) {
+      left = Math.min(window.innerWidth - previewWidth - margin, rect.right + margin);
+    }
+
+    let top = rect.top - 40;
+    if (top + previewHeight > window.innerHeight - margin) {
+      top = Math.max(margin, window.innerHeight - previewHeight - margin);
+    }
+    if (top < margin) top = margin;
+
+    this.hoveredImagePos = { top, left };
+    this.hoveredImageProduct = product;
+  }
+
+  hideImagePreview(): void {
+    this.hoveredImageProduct = null;
   }
 
   showToastMessage(message: string, type: 'success' | 'error'): void {

@@ -31,6 +31,26 @@ class AmazonAccountController {
         }
       }
 
+      // Sync platform_default account with current .env credentials so rotated secrets stay up to date
+      const envClientId = (process.env.SELLING_PARTNER_APP_CLIENT_ID || process.env.AMAZON_SP_API_CLIENT_ID || '').trim();
+      const envClientSecret = (process.env.SELLING_PARTNER_APP_CLIENT_SECRET || process.env.AMAZON_SP_API_CLIENT_SECRET || '').trim();
+      const envRefreshToken = (process.env.AMAZON_SP_API_REFRESH_TOKEN || '').trim();
+      if (envClientId && envClientSecret && envRefreshToken) {
+        const defaultAcc = accounts.find(a => a.accountType === 'platform_default' || a.accountName === 'الحساب الرئيسي (.env)');
+        if (defaultAcc && (
+          defaultAcc.clientId !== envClientId ||
+          defaultAcc.clientSecret !== envClientSecret ||
+          defaultAcc.refreshToken !== envRefreshToken
+        )) {
+          defaultAcc.clientId = envClientId;
+          defaultAcc.clientSecret = envClientSecret;
+          defaultAcc.refreshToken = envRefreshToken;
+          defaultAcc.lastError = null;
+          await defaultAcc.save();
+          amazonAuthService.resetClient();
+        }
+      }
+
       res.json({
         success: true,
         count: accounts.length,

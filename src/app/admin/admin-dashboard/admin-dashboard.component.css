@@ -1,83 +1,40 @@
 :root {
-    --admin-bg: #f3f4f6;
+    --admin-bg: #f6f8fb;
     --admin-card-bg: #ffffff;
-    --admin-text-main: #1f2937;
-    --admin-text-muted: #6b7280;
-    --admin-border: #e5e7eb;
-    --admin-primary: #2563eb;
-    --admin-accent: #3b82f6;
+    --admin-text-main: #0f172a;
+    --admin-text-muted: #64748b;
+    --admin-border: #e2e8f0;
+    --admin-primary: #1b2e4b;
+    --admin-accent: #f86d0b;
 }
 
 :host-context(.dark) {
-    --admin-bg: #111827;
-    --admin-card-bg: #1f2937;
-    --admin-text-main: #f9fafb;
-    --admin-text-muted: #9ca3af;
-    --admin-border: #374151;
-    --admin-primary: #3b82f6;
-    --admin-accent: #60a5fa;
+    --admin-bg: #0a1220;
+    --admin-card-bg: #0f172a;
+    --admin-text-main: #f8fafc;
+    --admin-text-muted: #94a3b8;
+    --admin-border: #1e293b;
+    --admin-primary: #334e78;
+    --admin-accent: #ff8229;
 }
 
-/* Sidebar to Horizontal Nav on Mobile */
-@media (max-width: 768px) {
-    aside.fixed {
-        position: sticky !important;
-        top: 64px !important; /* Below Header */
-        width: 100% !important;
-        height: auto !important;
-        transform: none !important;
-        padding: 0 !important;
-        border-left: none !important;
-        border-bottom: 1px solid var(--admin-border);
-        background: var(--admin-card-bg) !important;
-        backdrop-filter: blur(10px);
-        z-index: 40 !important;
-    }
+/* Subtle custom scrollbar for Admin sidebar */
+.admin-sidebar-scroll {
+    scrollbar-width: thin;
+    scrollbar-color: rgba(148, 163, 184, 0.35) transparent;
+}
 
-    aside .sidebar-header, 
-    aside .sidebar-nav-category {
-        display: none !important;
-    }
+.admin-sidebar-scroll::-webkit-scrollbar {
+    width: 5px;
+}
 
-    nav.flex-1 {
-        display: flex !important;
-        flex-direction: row !important;
-        overflow-x: auto !important;
-        padding: 0.25rem !important;
-        gap: 0.25rem !important;
-        scrollbar-width: none; /* Firefox */
-    }
+.admin-sidebar-scroll::-webkit-scrollbar-track {
+    background: transparent;
+}
 
-    nav.flex-1::-webkit-scrollbar {
-        display: none; /* Chrome/Safari */
-    }
-
-    nav button.w-full {
-        width: auto !important;
-        white-space: nowrap !important;
-        padding: 0.35rem 0.6rem !important;
-        flex-shrink: 0 !important;
-    }
-
-    nav button span {
-        font-size: 0.75rem !important;
-    }
-
-    /* Fixed Top Header Adjustment */
-    header.h-16 {
-        position: sticky !important;
-        top: 0 !important;
-        z-index: 50 !important;
-    }
-
-    .dashboard-main-content {
-        margin-top: 0 !important;
-    }
-    
-    /* Hide the mobile overlay since sidebar is now part of the flow or sticky top */
-    .fixed.inset-0.bg-black\/50 {
-        display: none !important;
-    }
+.admin-sidebar-scroll::-webkit-scrollbar-thumb {
+    background-color: rgba(148, 163, 184, 0.35);
+    border-radius: 9999px;
 }
 
 /* Prevent horizontal scroll on main content */

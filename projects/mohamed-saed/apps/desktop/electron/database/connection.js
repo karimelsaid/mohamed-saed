@@ -203,6 +203,14 @@ class DatabaseConnection {
           db.exec("ALTER TABLE notification_logs ADD COLUMN is_hidden INTEGER DEFAULT 0;");
           logger.info('Added column is_hidden to notification_logs table');
         }
+        if (!nLogCols.includes('booking_id')) {
+          db.exec("ALTER TABLE notification_logs ADD COLUMN booking_id INTEGER DEFAULT NULL;");
+          logger.info('Added column booking_id to notification_logs table');
+        }
+        if (!nLogCols.includes('template_key')) {
+          db.exec("ALTER TABLE notification_logs ADD COLUMN template_key TEXT DEFAULT NULL;");
+          logger.info('Added column template_key to notification_logs table');
+        }
         // إشعارات الواتساب لها قائمتها الخاصة — إزالة أي نسخ سابقة من مركز الإشعارات
         try {
           db.exec("DELETE FROM notifications WHERE reference_type = 'WHATSAPP';");
@@ -223,6 +231,38 @@ class DatabaseConnection {
           db.exec("ALTER TABLE sales ADD COLUMN customer_name TEXT DEFAULT NULL;");
           logger.info('Added column customer_name to sales table');
         }
+        if (!salesCols.includes('employee_id')) {
+          db.exec("ALTER TABLE sales ADD COLUMN employee_id INTEGER DEFAULT NULL REFERENCES employees(id);");
+          logger.info('Added column employee_id to sales table');
+        }
+
+        const bColsEmp = db.prepare("PRAGMA table_info(bookings)").all().map(c => c.name);
+        if (!bColsEmp.includes('employee_id')) {
+          db.exec("ALTER TABLE bookings ADD COLUMN employee_id INTEGER DEFAULT NULL REFERENCES employees(id);");
+          logger.info('Added column employee_id to bookings table');
+        }
+
+        const empCols = db.prepare("PRAGMA table_info(employees)").all().map(c => c.name);
+        if (empCols.length > 0 && !empCols.includes('salary_fixed')) {
+          db.exec("ALTER TABLE employees ADD COLUMN salary_fixed REAL NOT NULL DEFAULT 0;");
+          db.exec("ALTER TABLE employees ADD COLUMN commission_type TEXT NOT NULL DEFAULT 'NONE';"); // 'NONE' | 'RENTAL' | 'SALE' | 'BOTH'
+          db.exec("ALTER TABLE employees ADD COLUMN commission_percent REAL NOT NULL DEFAULT 0;");
+          db.exec("ALTER TABLE employees ADD COLUMN absence_deduction REAL NOT NULL DEFAULT 0;");
+          logger.info('Added payroll columns to employees table');
+        }
+
+        db.exec(`
+          CREATE TABLE IF NOT EXISTS employee_attendance (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            employee_id INTEGER NOT NULL REFERENCES employees(id),
+            work_date TEXT NOT NULL,
+            status TEXT NOT NULL DEFAULT 'PRESENT', -- 'PRESENT' | 'ABSENT'
+            notes TEXT,
+            created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime')),
+            UNIQUE(employee_id, work_date)
+          );
+          CREATE INDEX IF NOT EXISTS idx_emp_attendance_date ON employee_attendance(work_date);
+        `);
 
         const bItemCols2 = db.prepare("PRAGMA table_info(booking_items)").all().map(c => c.name);
         if (!bItemCols2.includes('quantity')) {

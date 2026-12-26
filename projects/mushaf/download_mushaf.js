@@ -89,9 +89,10 @@ async function start() {
         const paddedPage = pad(page, 3);
         console.log(`[Page ${page}/604] Processing...`);
 
-        // A. Download Font File
+        // A. Download Font File (font mushafs only — warsh/tajweed are image mushafs)
         // CDN only has hafs/v1 and hafs/v2. Warsh and Tajweed use hafs/v2 font structure
         // with different word encodings (code_v2). hafs/v1 uses code_v1 encoding.
+        const isImageMushaf = (mushafId === 3 || mushafId === 11);
         const fontName = `QCF_P${paddedPage}.woff2`;
         const fontDest = path.join(fontsDir, fontName);
 
@@ -103,7 +104,7 @@ async function start() {
             fontUrl = `https://verses.quran.foundation/fonts/quran/hafs/v2/woff2/p${page}.woff2`;
         }
 
-        try {
+        if (!isImageMushaf) try {
             const fontResponse = await fetch(fontUrl);
             if (!fontResponse.ok) {
                 throw new Error(`HTTP status ${fontResponse.status}`);

@@ -1,6 +1,152 @@
+const fs = require('fs');
+const path = require('path');
 const Product = require('../models/Product.model');
 const PublishAmazonProductJob = require('../jobs/publish-amazon-product.job');
 const amazonListingService = require('../services/amazon/amazon-listing.service');
+
+const bulkSyncJobs = new Map();
+const BULK_JOB_FILE = path.join(__dirname, '..', 'logs', 'amazon-bulk-job.json');
+
+function persistBulkJobToDisk(job) {
+  try {
+    const dir = path.dirname(BULK_JOB_FILE);
+    if (!fs.existsSync(dir)) {
+      fs.mkdirSync(dir, { recursive: true });
+    }
+    const { _isLoopActive, ...serializable } = job;
+    fs.writeFileSync(BULK_JOB_FILE, JSON.stringify(serializable), 'utf8');
+  } catch (err) {
+    console.warn('⚠️ [AMAZON CATALOG] Failed to persist bulk job:', err.message);
+  }
+}
+
+function loadBulkJobFromDisk() {
+  try {
+    if (!fs.existsSync(BULK_JOB_FILE)) return null;
+    const raw = fs.readFileSync(BULK_JOB_FILE, 'utf8');
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (!parsed || !parsed.jobId) return null;
+    // If server restarted while job was running, mark as paused so user can resume
+    if (parsed.status === 'running' && Array.isArray(parsed.tasks) && parsed.processed < parsed.tasks.length) {
+      parsed.status = 'paused';
+    }
+    parsed._isLoopActive = false;
+    bulkSyncJobs.set(parsed.jobId, parsed);
+    return parsed;
+  } catch (err) {
+    console.warn('⚠️ [AMAZON CATALOG] Failed to load persisted bulk job:', err.message);
+    return null;
+  }
+}
+
+function findJobById(jobId) {
+  if (!jobId) return null;
+  let job = bulkSyncJobs.get(jobId);
+  if (!job) {
+    const diskJob = loadBulkJobFromDisk();
+    if (diskJob && diskJob.jobId === jobId) {
+      job = diskJob;
+    }
+  }
+  return job || null;
+}
+
+// Load any existing job on startup
+loadBulkJobFromDisk();
+
+function buildBulkTargetQuery({ scope, productIds, copyType, category }) {
+  const query = { amazonStatus: 'published' };
+
+  if (scope === 'all') {
+    return { query, error: null };
+  }
+
+  if (scope === 'filtered') {
+    if (copyType && copyType !== 'all') {
+      query.copyType = copyType;
+    }
+    if (category && category !== 'all') {
+      query.product_category = category;
+    }
+    return { query, error: null };
+  }
+
+  if (!Array.isArray(productIds) || productIds.length === 0) {
+    return { query: null, error: 'يجب تحديد منتج واحد على الأقل' };
+  }
+  query._id = { $in: productIds };
+  return { query, error: null };
+}
+
+function runBulkAmazonTasks(job) {
+  if (job._isLoopActive) return;
+  job._isLoopActive = true;
+  job.status = 'running';
+
+  (async () => {
+    while (job.processed < job.tasks.length) {
+      const task = job.tasks[job.processed];
+      try {
+        const res = await amazonListingService.updatePriceAndQuantity(task.sku, task.payload);
+        if (res && res.success === false) {
+          job.failed++;
+        } else {
+          job.succeeded++;
+        }
+      } catch (err) {
+        job.failed++;
+        console.error(`❌ [AMAZON CATALOG] Failed to push bulk update for ${task.sku}:`, err.message);
+      }
+      job.processed++;
+      if (job.processed % 5 === 0 || job.processed === job.tasks.length) {
+        persistBulkJobToDisk(job);
+      }
+      if (job.tasks.length > 1) {
+        await new Promise(resolve => setTimeout(resolve, 150));
+      }
+    }
+    job.status = 'completed';
+    job.completedAt = new Date().toISOString();
+    job._isLoopActive = false;
+    persistBulkJobToDisk(job);
+  })();
+}
+
+function serializeBulkJob(job) {
+  if (!job) return null;
+  const { tasks, _isLoopActive, ...publicJob } = job;
+  return publicJob;
+}
+
+function startBulkAmazonSyncJob(type, tasks, dbUpdatedCount) {
+  const jobId = `bulk_${type}_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+  const job = {
+    jobId,
+    type,
+    dbUpdatedCount,
+    total: tasks.length,
+    processed: 0,
+    succeeded: 0,
+    failed: 0,
+    status: tasks.length === 0 ? 'completed' : 'running',
+    startedAt: new Date().toISOString(),
+    completedAt: tasks.length === 0 ? new Date().toISOString() : null,
+    dismissed: false,
+    tasks,
+    _isLoopActive: false
+  };
+  bulkSyncJobs.set(jobId, job);
+  persistBulkJobToDisk(job);
+
+  setTimeout(() => bulkSyncJobs.delete(jobId), 30 * 60 * 1000).unref?.();
+
+  if (tasks.length > 0) {
+    runBulkAmazonTasks(job);
+  }
+
+  return serializeBulkJob(job);
+}
 
 class AmazonProductCatalogController {
   /**
@@ -139,16 +285,77 @@ class AmazonProductCatalogController {
    * Bulk update Amazon price for selected products
    * Supports: fixed amount increase/decrease, percentage increase/decrease
    */
+  /**
+   * Get latest active or interrupted bulk sync job
+   */
+  async getLatestBulkJob(req, res) {
+    if (bulkSyncJobs.size === 0) {
+      loadBulkJobFromDisk();
+    }
+    const jobs = Array.from(bulkSyncJobs.values());
+    const active = jobs.reverse().find(j => !j.dismissed && ['running', 'paused'].includes(j.status));
+    if (active) {
+      return res.json({ success: true, data: serializeBulkJob(active) });
+    }
+    res.json({ success: true, data: null });
+  }
+
+  /**
+   * Get background bulk price/quantity sync job status
+   */
+  async getBulkJobStatus(req, res) {
+    const { jobId } = req.params;
+    const job = findJobById(jobId);
+    if (!job) {
+      return res.status(404).json({ success: false, message: 'المهمة غير موجودة أو انتهت' });
+    }
+    res.json({ success: true, data: serializeBulkJob(job) });
+  }
+
+  /**
+   * Resume a bulk sync job if it still has remaining items
+   */
+  async resumeBulkJob(req, res) {
+    const { jobId } = req.params;
+    const job = findJobById(jobId);
+    if (!job) {
+      return res.status(404).json({ success: false, message: 'المهمة غير موجودة أو انتهت' });
+    }
+    job.dismissed = false;
+    if (Array.isArray(job.tasks) && job.processed < job.tasks.length && !job._isLoopActive) {
+      runBulkAmazonTasks(job);
+    }
+    persistBulkJobToDisk(job);
+    res.json({ success: true, data: serializeBulkJob(job) });
+  }
+
+  /**
+   * Dismiss bulk sync job banner
+   */
+  async dismissBulkJob(req, res) {
+    const { jobId } = req.params;
+    const job = findJobById(jobId);
+    if (job) {
+      job.dismissed = true;
+      persistBulkJobToDisk(job);
+    }
+    res.json({ success: true });
+  }
+
+  /**
+   * Bulk update Amazon product prices (selected, all published, or filtered by copyType/category)
+   */
   async bulkUpdatePrice(req, res) {
     try {
-      const { productIds, adjustmentType, adjustmentValue } = req.body;
+      const { productIds, adjustmentType, adjustmentValue, scope = 'selected', copyType, category } = req.body;
       // adjustmentType: 'fixed_increase' | 'fixed_decrease' | 'percent_increase' | 'percent_decrease'
       // adjustmentValue: number (positive)
 
-      if (!Array.isArray(productIds) || productIds.length === 0) {
+      const { query, error } = buildBulkTargetQuery({ scope, productIds, copyType, category });
+      if (error) {
         return res.status(400).json({
           success: false,
-          message: 'يجب تحديد منتج واحد على الأقل'
+          message: error
         });
       }
 
@@ -159,20 +366,19 @@ class AmazonProductCatalogController {
         });
       }
 
-      const products = await Product.find({
-        _id: { $in: productIds },
-        amazonStatus: 'published'
-      });
+      const products = await Product.find(query);
 
       if (products.length === 0) {
         return res.status(404).json({
           success: false,
-          message: 'لم يتم العثور على منتجات منشورة بالمعرفات المحددة'
+          message: 'لم يتم العثور على منتجات منشورة مطابقة للنطاق المحدد'
         });
       }
 
-      const updates = [];
+      const bulkOps = [];
+      const amazonTasks = [];
       const results = [];
+      const now = new Date();
 
       for (const product of products) {
         const currentPrice = product.amazonPrice || product.product_price || 0;
@@ -195,18 +401,18 @@ class AmazonProductCatalogController {
             continue;
         }
 
-        // Ensure price is not negative and round to 2 decimal places
-        newPrice = Math.max(0.01, Math.round(newPrice * 100) / 100);
+        // Round up to nearest integer if decimal exists (e.g., 410.97 -> 411)
+        newPrice = Math.max(1, Math.ceil(Math.round(newPrice * 100) / 100));
 
-        updates.push(
-          Product.findByIdAndUpdate(product._id, { amazonPrice: newPrice, amazonSyncedAt: new Date() }, { new: true })
-        );
+        bulkOps.push({
+          updateOne: {
+            filter: { _id: product._id },
+            update: { $set: { amazonPrice: newPrice, amazonSyncedAt: now } }
+          }
+        });
 
-        // Sync to Amazon directly
         if (product.amazonSku) {
-          amazonListingService.updatePriceAndQuantity(product.amazonSku, { price: newPrice }).catch(err => {
-            console.error(`❌ [AMAZON CATALOG] Failed to push bulk price for ${product.amazonSku}:`, err.message);
-          });
+          amazonTasks.push({ sku: product.amazonSku, payload: { price: newPrice } });
         }
 
         results.push({
@@ -217,19 +423,28 @@ class AmazonProductCatalogController {
         });
       }
 
-      await Promise.all(updates);
+      if (bulkOps.length > 0) {
+        await Product.bulkWrite(bulkOps, { ordered: false });
+      }
+      const job = startBulkAmazonSyncJob('price', amazonTasks, results.length);
 
       console.log('✅ [AMAZON CATALOG] BULK_PRICE_UPDATE', {
-        timestamp: new Date().toISOString(),
+        timestamp: now.toISOString(),
+        scope,
+        copyType,
+        category,
         count: results.length,
         adjustmentType,
-        adjustmentValue
+        adjustmentValue,
+        jobId: job.jobId
       });
 
       res.json({
         success: true,
-        message: `تم تحديث أسعار ${results.length} منتج بنجاح`,
+        message: `تم تحديث أسعار ${results.length} منتج وجاري المزامنة مع أمازون`,
         count: results.length,
+        jobId: job.jobId,
+        job,
         data: results
       });
     } catch (error) {
@@ -243,18 +458,19 @@ class AmazonProductCatalogController {
   }
 
   /**
-   * Bulk update Amazon product quantities for selected products
+   * Bulk update Amazon product quantities (selected, all published, or filtered by copyType/category)
    * Supports: set_fixed (uniform quantity), fixed_increase (+qty), fixed_decrease (-qty)
-   * Also synchronizes in real-time with Amazon SP-API
+   * Also synchronizes with Amazon SP-API
    */
   async bulkUpdateQuantity(req, res) {
     try {
-      const { productIds, adjustmentType, adjustmentValue } = req.body;
+      const { productIds, adjustmentType, adjustmentValue, scope = 'selected', copyType, category } = req.body;
 
-      if (!Array.isArray(productIds) || productIds.length === 0) {
+      const { query, error } = buildBulkTargetQuery({ scope, productIds, copyType, category });
+      if (error) {
         return res.status(400).json({
           success: false,
-          message: 'يجب تحديد منتج واحد على الأقل'
+          message: error
         });
       }
 
@@ -273,20 +489,19 @@ class AmazonProductCatalogController {
         });
       }
 
-      const products = await Product.find({
-        _id: { $in: productIds },
-        amazonStatus: 'published'
-      });
+      const products = await Product.find(query);
 
       if (products.length === 0) {
         return res.status(404).json({
           success: false,
-          message: 'لم يتم العثور على منتجات منشورة بالمعرفات المحددة'
+          message: 'لم يتم العثور على منتجات منشورة مطابقة للنطاق المحدد'
         });
       }
 
-      const updates = [];
+      const bulkOps = [];
+      const amazonTasks = [];
       const results = [];
+      const now = new Date();
 
       for (const product of products) {
         const currentQty = product.product_quantity ?? 0;
@@ -308,15 +523,15 @@ class AmazonProductCatalogController {
 
         newQty = Math.max(0, Math.floor(newQty));
 
-        updates.push(
-          Product.findByIdAndUpdate(product._id, { product_quantity: newQty, amazonSyncedAt: new Date() }, { new: true })
-        );
+        bulkOps.push({
+          updateOne: {
+            filter: { _id: product._id },
+            update: { $set: { product_quantity: newQty, amazonSyncedAt: now } }
+          }
+        });
 
-        // Sync directly to Amazon SP-API
         if (product.amazonSku) {
-          amazonListingService.updatePriceAndQuantity(product.amazonSku, { quantity: newQty }).catch(err => {
-            console.error(`❌ [AMAZON CATALOG] Failed to push bulk quantity for ${product.amazonSku}:`, err.message);
-          });
+          amazonTasks.push({ sku: product.amazonSku, payload: { quantity: newQty } });
         }
 
         results.push({
@@ -327,19 +542,28 @@ class AmazonProductCatalogController {
         });
       }
 
-      await Promise.all(updates);
+      if (bulkOps.length > 0) {
+        await Product.bulkWrite(bulkOps, { ordered: false });
+      }
+      const job = startBulkAmazonSyncJob('quantity', amazonTasks, results.length);
 
       console.log('✅ [AMAZON CATALOG] BULK_QUANTITY_UPDATE', {
-        timestamp: new Date().toISOString(),
+        timestamp: now.toISOString(),
+        scope,
+        copyType,
+        category,
         count: results.length,
         adjustmentType,
-        adjustmentValue: numVal
+        adjustmentValue: numVal,
+        jobId: job.jobId
       });
 
       res.json({
         success: true,
-        message: `تم تحديث كميات ${results.length} منتج ومزامنتها مع أمازون بنجاح`,
+        message: `تم تحديث كميات ${results.length} منتج وجاري المزامنة مع أمازون`,
         count: results.length,
+        jobId: job.jobId,
+        job,
         data: results
       });
     } catch (error) {
@@ -805,14 +1029,17 @@ class AmazonProductCatalogController {
   }
 
   /**
-   * Remove a single product from Amazon published catalog
+   * Remove a single product from Amazon catalog permanently (keeps product on Karamawy)
    */
   async removeFromCatalog(req, res) {
     try {
       const { id } = req.params;
       const product = await Product.findByIdAndUpdate(id, {
-        amazonStatus: 'deleted',
-        amazonLastError: 'تمت إزالته من مخزون أمازون بواسطة الإدارة',
+        amazonStatus: 'not_applicable',
+        amazonSku: null,
+        amazonAsin: null,
+        amazonSubmissionId: null,
+        amazonLastError: null,
         amazonSyncInProgress: false
       }, { new: true });
 
@@ -822,7 +1049,7 @@ class AmazonProductCatalogController {
 
       res.json({
         success: true,
-        message: 'تمت إزالة المنتج من كتالوج أمازون بنجاح',
+        message: 'تمت إزالة المنتج نهائياً من كتالوج أمازون بنجاح',
         data: product
       });
     } catch (error) {
@@ -830,6 +1057,48 @@ class AmazonProductCatalogController {
       res.status(500).json({
         success: false,
         message: 'حدث خطأ أثناء إزالة المنتج من الكتالوج',
+        error: error.message
+      });
+    }
+  }
+
+  /**
+   * Bulk remove selected products from Amazon catalog permanently (keeps products on Karamawy)
+   */
+  async bulkRemoveFromCatalog(req, res) {
+    try {
+      const { productIds } = req.body;
+      if (!Array.isArray(productIds) || productIds.length === 0) {
+        return res.status(400).json({
+          success: false,
+          message: 'يرجى تحديد منتج واحد على الأقل'
+        });
+      }
+
+      const result = await Product.updateMany(
+        { _id: { $in: productIds } },
+        {
+          $set: {
+            amazonStatus: 'not_applicable',
+            amazonSku: null,
+            amazonAsin: null,
+            amazonSubmissionId: null,
+            amazonLastError: null,
+            amazonSyncInProgress: false
+          }
+        }
+      );
+
+      res.json({
+        success: true,
+        count: result.modifiedCount ?? result.nModified ?? productIds.length,
+        message: `تمت إزالة ${result.modifiedCount ?? productIds.length} منتج نهائياً من كتالوج أمازون بنجاح`
+      });
+    } catch (error) {
+      console.error('Error bulk removing from catalog:', error);
+      res.status(500).json({
+        success: false,
+        message: 'حدث خطأ أثناء حذف المنتجات المحددة من الكتالوج',
         error: error.message
       });
     }

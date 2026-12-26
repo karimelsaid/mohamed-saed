@@ -924,30 +924,98 @@ class TasksNotificationsService {
   /**
    * تشغيل محرك الإرسال التلقائي للرسائل والتنبيهات للعملاء المؤجرين في الخلفية
    */
-  async runAutoAlerts(whatsappDirectService, settingsService) {
+  async runAutoAlerts(whatsappDirectService, settingsService, { manual = false } = {}) {
     if (!whatsappDirectService || !settingsService) {
       return { success: false, error: 'الخدمات المطلوبة غير متوفرة.' };
     }
 
     const waSettings = settingsService.getWhatsAppSettings();
-    if (!waSettings.autoSendAlerts) {
+    if (!waSettings.autoSendAlerts && !manual) {
       return { success: false, skipped: true, reason: 'الإرسال التلقائي غير مفعل في الإعدادات.' };
     }
 
-    // إعدادات التوقيت: نافذة الإرسال اليومية + أيام التذكير + تكرار المتأخرات
+    // إعدادات التوقيت: جدولة كل قالب (يوم + ساعة + تأخير) — النافذة العامة احتياطية فقط للقوالب بدون جدولة
     const winStart = Math.min(23, Math.max(0, parseInt(waSettings.sendWindowStart, 10) || 0));
     const winEnd = Math.min(23, Math.max(winStart, parseInt(waSettings.sendWindowEnd, 10) || 23));
-    const currentHour = new Date().getHours();
-    if (currentHour < winStart || currentHour > winEnd) {
-      return { success: true, skipped: true, sentCount: 0, skippedCount: 0, reason: `خارج نافذة الإرسال التلقائي (${winStart}:00 - ${winEnd}:59).` };
-    }
-    const reminderDaysBefore = Math.max(0, parseInt(waSettings.reminderDaysBefore, 10) || 0);
-    const overdueRepeatHours = Math.max(0, parseInt(waSettings.overdueRepeatHours, 10) || 24);
+    const now = new Date();
+    const currentHour = now.getHours();
+    const jsDay = now.getDay(); // 0=الأحد .. 6=السبت
+    const inWindow = currentHour >= winStart && currentHour <= winEnd;
+
+    // جدول مواعيد القوالب: { KEY: { enabled, day:'DAILY'|0-6, hour:0-23, delayHours, daysBefore, repeatHours } } مخزن كـ JSON
+    let tplSchedule = {};
+    try {
+      if (waSettings.waTplSchedule) tplSchedule = JSON.parse(waSettings.waTplSchedule) || {};
+    } catch (_) { tplSchedule = {}; }
+
+    // بوابة إرسال للقوالب المجدولة يومياً: مفعّل + (يدوي يتجاوز الوقت) أو (يوم مطابق + ساعة مطابقة) أو (داخل النافذة العامة)
+    const gate = (tplKey, legacyEnabled) => {
+      const s = tplSchedule[tplKey];
+      const enabled = s ? s.enabled !== false : !!legacyEnabled;
+      if (!enabled) return false;
+      if (manual) return true;
+      if (s && s.hour !== undefined && s.hour !== null && s.hour !== '') {
+        const hour24 = Math.min(23, Math.max(0, parseInt(s.hour, 10) || 0));
+        const dayOk = !s.day || s.day === 'DAILY' || Number(s.day) === jsDay;
+        return dayOk && currentHour === hour24;
+      }
+      return inWindow;
+    };
+    // بوابة للقوالب المؤجلة بعد حدث (تأكيد/تسليم/شكر): تتطلب تفعيل صريح + مرور مدة التأخير
+    const evGate = (tplKey) => {
+      const s = tplSchedule[tplKey];
+      if (!s || s.enabled !== true) return false;
+      return true;
+    };
+    const evDelayHours = (tplKey, fallback = 0) => {
+      const s = tplSchedule[tplKey];
+      const h = s ? parseInt(s.delayHours, 10) : NaN;
+      return Number.isFinite(h) && h >= 0 ? Math.min(h, 24 * 60) : fallback;
+    };
+    const reminderDaysBefore = Math.max(0, parseInt(tplSchedule.RETURN_REMINDER?.daysBefore ?? waSettings.reminderDaysBefore, 10) || 0);
+    const overdueRepeatHours = Math.max(0, parseInt(tplSchedule.OVERDUE_ALERT?.repeatHours ?? waSettings.overdueRepeatHours, 10) || 24);
     const hoursSince = (ts) => {
       if (!ts) return Infinity;
       const t = new Date(String(ts).replace(' ', 'T'));
       if (isNaN(t.getTime())) return Infinity;
       return (Date.now() - t.getTime()) / 3600000;
+    };
+    // هل أُرسل قالب معيّن لهذا الحجز من قبل؟ (منع التكرار بين اليدوي والتلقائي)
+    const alreadySentTemplate = (bookingId, tplKey) => {
+      if (!bookingId) return false;
+      try {
+        return !!this.dbConn.get(
+          "SELECT id FROM notification_logs WHERE booking_id = ? AND template_key = ? AND sent_status = 'SENT' LIMIT 1",
+          [bookingId, tplKey]
+        );
+      } catch (_) { return false; }
+    };
+    // جلب حدث حجز (تسليم/إرجاع) مع بيانات العميل — القوالب المؤجلة
+    const getBookingEventRows = (statusFilter, historyStatus) => this.dbConn.all(`
+      SELECT b.id as booking_id, b.booking_number, b.status, b.pickup_date, b.return_due_date, b.fitting_date,
+             b.deposit_paid, b.total_deposit_amount, b.final_amount,
+             c.id as customer_id,
+             COALESCE(b.customer_alias, c.name) as customer_name,
+             c.phone as customer_phone,
+             h.created_at as event_at
+      FROM bookings b
+      JOIN customers c ON b.customer_id = c.id
+      JOIN booking_status_history h ON h.booking_id = b.id AND h.new_status = ?
+      WHERE b.status = ?
+        AND h.id = (SELECT MAX(id) FROM booking_status_history WHERE booking_id = b.id AND new_status = ?)
+      ORDER BY h.created_at DESC
+    `, [historyStatus, statusFilter, historyStatus]);
+    const sendAuto = async (row, tplKey, fallback) => {
+      const message = renderAuto(tplKey, fallback, row);
+      await whatsappDirectService.sendMessage({
+        phone: row.customer_phone,
+        message,
+        customerId: row.customer_id,
+        bookingId: row.booking_id || null,
+        templateKey: tplKey
+      });
+      sentCount++;
+      await new Promise(res => setTimeout(res, 2000));
     };
 
     const status = await whatsappDirectService.getStatus();
@@ -994,7 +1062,7 @@ class TasksNotificationsService {
       let message = null;
 
       // 1. تنبيه المتأخرات — يتكرر كل overdueRepeatHours ساعة (بدل مرة يومياً فقط)
-      if (r.is_overdue && waSettings.autoSendOverdue) {
+      if (r.is_overdue && gate('OVERDUE_ALERT', waSettings.autoSendOverdue)) {
         if (hoursSince(r.last_sent_at) < overdueRepeatHours) {
           skippedCount++;
           continue;
@@ -1003,7 +1071,7 @@ class TasksNotificationsService {
         message = renderAuto('OVERDUE_ALERT', fallback, r);
       }
       // 2. تذكير بموعد الإرجاع (خلال فترة reminderDaysBefore قبل الاستحقاق)
-      else if (!r.is_overdue && r.days_overdue <= 0 && r.days_overdue >= -reminderDaysBefore && waSettings.autoSendReturns) {
+      else if (!r.is_overdue && r.days_overdue <= 0 && r.days_overdue >= -reminderDaysBefore && gate('RETURN_REMINDER', waSettings.autoSendReturns)) {
         if (r.sent_today_count > 0) {
           skippedCount++;
           continue;
@@ -1021,7 +1089,9 @@ class TasksNotificationsService {
           await whatsappDirectService.sendMessage({
             phone: r.customer_phone,
             message,
-            customerId: r.customer_id
+            customerId: r.customer_id,
+            bookingId: r.booking_id || null,
+            templateKey: r.is_overdue ? 'OVERDUE_ALERT' : 'RETURN_REMINDER'
           });
           sentCount++;
           // مهلة بسيطة بين كل رسالة والأخرى لتجنب التزاحم
@@ -1034,7 +1104,7 @@ class TasksNotificationsService {
     }
 
     // 3. تذكير بموعد استلام البدل (يوم الاستلام)
-    if (waSettings.autoSendPickups) {
+    if (gate('READY_FOR_PICKUP', waSettings.autoSendPickups)) {
       const pickups = this.getPickupsDueToday();
       for (const p of pickups) {
         if (!p.customer_phone) continue;
@@ -1050,7 +1120,9 @@ class TasksNotificationsService {
           await whatsappDirectService.sendMessage({
             phone: p.customer_phone,
             message: pickupMsg,
-            customerId: p.customer_id
+            customerId: p.customer_id,
+            bookingId: p.booking_id || null,
+            templateKey: 'READY_FOR_PICKUP'
           });
           sentCount++;
           await new Promise(res => setTimeout(res, 2000));
@@ -1062,7 +1134,7 @@ class TasksNotificationsService {
     }
 
     // 4. تنبيه تأخير تجهيز البدلة (موعد الاستلام مرّ والطلب لم يُجهّز بعد)
-    if (waSettings.autoSendPreparation !== false) {
+    if (gate('PREPARATION_DELAY', waSettings.autoSendPreparation !== false)) {
       const delayed = this.getPreparationDelayed();
       for (const d of delayed) {
         if (!d.customer_phone) continue;
@@ -1077,13 +1149,106 @@ class TasksNotificationsService {
           await whatsappDirectService.sendMessage({
             phone: d.customer_phone,
             message: delayMsg,
-            customerId: d.customer_id
+            customerId: d.customer_id,
+            bookingId: d.booking_id || null,
+            templateKey: 'PREPARATION_DELAY'
           });
           sentCount++;
           await new Promise(res => setTimeout(res, 2000));
         } catch (sendErr) {
           logger.error(`Failed to auto-send preparation delay alert to ${d.customer_phone}: ${sendErr.message}`);
           errors.push({ phone: d.customer_phone, name: d.customer_name, error: sendErr.message });
+        }
+      }
+    }
+
+    // 5. تذكير موعد البروفة/القياس (يوم fitting_date — مجدول يومياً مثل باقي القوالب)
+    if (gate('FITTING_REMINDER', waSettings.autoSendFittings)) {
+      const fittings = this.dbConn.all(`
+        SELECT b.id as booking_id, b.booking_number, b.status, b.pickup_date, b.return_due_date, b.fitting_date,
+               b.deposit_paid, b.total_deposit_amount, b.final_amount,
+               c.id as customer_id,
+               COALESCE(b.customer_alias, c.name) as customer_name,
+               c.phone as customer_phone
+        FROM bookings b
+        JOIN customers c ON b.customer_id = c.id
+        WHERE b.status NOT IN ('COMPLETED', 'CANCELLED')
+          AND date(b.fitting_date) = date('now', 'localtime')
+        ORDER BY b.id DESC
+      `);
+      for (const f of fittings) {
+        if (!f.customer_phone) continue;
+        if (alreadySentTemplate(f.booking_id, 'FITTING_REMINDER')) { skippedCount++; continue; }
+        const fallback = `مرحباً ${f.customer_name}، نذكرك بميعاد بروفة/قياس البدلة (حجز #${f.booking_number}) في محل [${storeName}] اليوم (${f.fitting_date}). نسعد بتشريفكم!`;
+        try {
+          await sendAuto(f, 'FITTING_REMINDER', fallback);
+        } catch (sendErr) {
+          logger.error(`Failed to auto-send fitting reminder to ${f.customer_phone}: ${sendErr.message}`);
+          errors.push({ phone: f.customer_phone, name: f.customer_name, error: sendErr.message });
+        }
+      }
+    }
+
+    // 6. قوالب مؤجلة بعد حدث — تُرسل تلقائياً بعد مرور مدة التأخير المحددة لكل قالب
+    // 6أ. تأكيد الحجز — بعد إنشاء الحجز بـ delayHours (يُستثنى ما أُرسل يدوياً بنفس القالب)
+    if (evGate('BOOKING_CONFIRMATION')) {
+      const delayH = evDelayHours('BOOKING_CONFIRMATION', 0);
+      const confRows = this.dbConn.all(`
+        SELECT b.id as booking_id, b.booking_number, b.status, b.pickup_date, b.return_due_date, b.fitting_date,
+               b.deposit_paid, b.total_deposit_amount, b.final_amount,
+               c.id as customer_id,
+               COALESCE(b.customer_alias, c.name) as customer_name,
+               c.phone as customer_phone
+        FROM bookings b
+        JOIN customers c ON b.customer_id = c.id
+        WHERE b.status = 'CONFIRMED'
+          AND b.created_at <= datetime('now', 'localtime', ?)
+          AND b.created_at >= datetime('now', 'localtime', '-7 days')
+        ORDER BY b.id DESC
+      `, [`-${delayH} hours`]);
+      for (const r of confRows) {
+        if (!r.customer_phone) continue;
+        if (alreadySentTemplate(r.booking_id, 'BOOKING_CONFIRMATION')) { skippedCount++; continue; }
+        const fallback = `مرحباً ${r.customer_name}، تم تأكيد حجزكم (رقم #${r.booking_number}) في محل [${storeName}] بنجاح! موعد الاستلام: ${r.pickup_date} — موعد الإرجاع: ${r.return_due_date}. نسعد بخدمتكم!`;
+        try {
+          await sendAuto(r, 'BOOKING_CONFIRMATION', fallback);
+        } catch (sendErr) {
+          logger.error(`Failed to auto-send booking confirmation to ${r.customer_phone}: ${sendErr.message}`);
+          errors.push({ phone: r.customer_phone, name: r.customer_name, error: sendErr.message });
+        }
+      }
+    }
+
+    // 6ب. رسالة التسليم — بعد تسليم البدلة للعميل بـ delayHours
+    if (evGate('PICKUP_HANDOVER')) {
+      const delayH = evDelayHours('PICKUP_HANDOVER', 0);
+      for (const r of getBookingEventRows('DELIVERED', 'DELIVERED')) {
+        if (!r.customer_phone) continue;
+        if (hoursSince(r.event_at) < delayH) { skippedCount++; continue; }
+        if (alreadySentTemplate(r.booking_id, 'PICKUP_HANDOVER')) { skippedCount++; continue; }
+        const fallback = `مرحباً ${r.customer_name}، تم تسليم بدلتكم (حجز #${r.booking_number}) بنجاح من محل [${storeName}]. نتمنى لكم دواماً سعيداً! في أمان الله.`;
+        try {
+          await sendAuto(r, 'PICKUP_HANDOVER', fallback);
+        } catch (sendErr) {
+          logger.error(`Failed to auto-send handover message to ${r.customer_phone}: ${sendErr.message}`);
+          errors.push({ phone: r.customer_phone, name: r.customer_name, error: sendErr.message });
+        }
+      }
+    }
+
+    // 6ج. رسالة الشكر بعد الإرجاع — بعد إتمام الحجز بـ delayHours
+    if (evGate('POST_RETURN_THANKS')) {
+      const delayH = evDelayHours('POST_RETURN_THANKS', 24);
+      for (const r of getBookingEventRows('COMPLETED', 'COMPLETED')) {
+        if (!r.customer_phone) continue;
+        if (hoursSince(r.event_at) < delayH) { skippedCount++; continue; }
+        if (alreadySentTemplate(r.booking_id, 'POST_RETURN_THANKS')) { skippedCount++; continue; }
+        const fallback = `شكراً لتعاملكم معنا ${r.customer_name}! تم استلام بدلتكم (حجز #${r.booking_number}) بنجاح من محل [${storeName}]. نتطلع لخدمتكم مجدداً قريباً. 💙`;
+        try {
+          await sendAuto(r, 'POST_RETURN_THANKS', fallback);
+        } catch (sendErr) {
+          logger.error(`Failed to auto-send thanks message to ${r.customer_phone}: ${sendErr.message}`);
+          errors.push({ phone: r.customer_phone, name: r.customer_name, error: sendErr.message });
         }
       }
     }

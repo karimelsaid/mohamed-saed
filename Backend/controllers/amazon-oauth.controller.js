@@ -184,6 +184,8 @@ class AmazonOAuthController {
         });
       } else {
         account.sellerId = selling_partner_id;
+        account.clientId = clientId;
+        account.clientSecret = clientSecret;
         account.refreshToken = encryptedRefreshToken;
         account.isEncrypted = true;
         account.connectionStatus = 'connected';

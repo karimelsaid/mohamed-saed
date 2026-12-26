@@ -68,7 +68,7 @@
 </ng-template>
 
 <!-- Main Mushaf Screen -->
-<div class="mushaf-screen theme-{{currentTheme}}" [class.hifz-muyassar-mushaf]="selectedMushafId === 'hifz_muyassar'" [class.continuous-layout]="isContinuousMode" *ngIf="currentPageData$ | async as page; else fallbackTemplate">
+<div class="mushaf-screen theme-{{currentTheme}}" [class.hifz-muyassar-mushaf]="selectedMushafId === 'hifz_muyassar'" [class.continuous-layout]="isContinuousMode" [style.--mushaf-font-scale]="mushafFontScale" *ngIf="currentPageData$ | async as page; else fallbackTemplate">
 
     <!-- Sidebar / Index Drawer -->
     <div class="mushaf-sidebar pb-20" [class.open]="isSidebarOpen" [class.animating]="sidebarOffset === 0"
@@ -660,6 +660,20 @@
                 </div>
             </div>
 
+            <!-- ===== حجم خط المصحف ===== -->
+            <div class="settings-section" *ngIf="settingsMode === 'stats' && !isImageMushaf()">
+                <h4><i class="fas fa-text-height"></i> حجم خط المصحف</h4>
+                <div style="display: flex; align-items: center; gap: 10px; margin-top: 12px;">
+                    <button type="button" (click)="setFontScale(mushafFontScale - 0.05)"
+                        style="width: 34px; height: 34px; border-radius: 8px; border: 1px solid rgba(194,168,122,0.3); background: rgba(255,255,255,0.03); color: var(--text-primary); font-weight: bold; cursor: pointer; flex-shrink: 0;">A−</button>
+                    <input type="range" min="0.85" max="1.5" step="0.05" [ngModel]="mushafFontScale"
+                        (ngModelChange)="setFontScale($event)" style="flex: 1; accent-color: #c2a87a;">
+                    <button type="button" (click)="setFontScale(mushafFontScale + 0.05)"
+                        style="width: 34px; height: 34px; border-radius: 8px; border: 1px solid rgba(194,168,122,0.3); background: rgba(255,255,255,0.03); color: var(--text-primary); font-weight: bold; cursor: pointer; flex-shrink: 0;">A+</button>
+                    <span style="font-size: 0.8rem; color: var(--text-secondary); min-width: 42px; text-align: center;">{{ (mushafFontScale * 100) | number:'1.0-0' }}%</span>
+                </div>
+            </div>
+
             <!-- ===== تخصيص عرض الصور (ورش / التجويد) ===== -->
             <div class="settings-section" *ngIf="settingsMode === 'stats' && (isImageMushaf())">
                 <h4><i class="fas fa-expand"></i> طريقة عرض الصور</h4>
@@ -1088,7 +1102,7 @@
     </div>
 
     <!-- NEW: Continuous Vertical Mode -->
-    <div class="mushaf-vertical-viewer quran-text" *ngIf="isContinuousMode" [class.has-navbar]="showNavbar" (scroll)="onVerticalScroll($event)" (touchstart)="onVerticalTouchStart($event)" (dblclick)="handleDoubleTap()">
+    <div class="mushaf-vertical-viewer quran-text" *ngIf="isContinuousMode" [class.has-navbar]="showNavbar" (scroll)="onVerticalScroll($event)" (touchstart)="onVerticalTouchStart($event)" (touchend)="onVerticalTouchEnd($event)" (dblclick)="handleDoubleTap()">
         <!-- Content -->
         <div class="vertical-page-wrapper" *ngFor="let page of verticalPages" [attr.data-page]="page.page_number"
             [class.first-pages]="page.page_number <= 2">
@@ -2289,13 +2303,6 @@
                 <i class="fas fa-book-open"></i>
             </div>
             <span class="nav-label">التفسير</span>
-        </button>
-
-        <button class="nav-item" (click)="$event.stopPropagation(); goToTranscription()" title="تفريغ الدروس">
-            <div class="nav-icon-wrapper">
-                <i class="fas fa-microphone-alt"></i>
-            </div>
-            <span class="nav-label">التفريغ</span>
         </button>
 
         <button class="nav-item" [class.active]="showOptionsSheet"

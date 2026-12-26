@@ -356,7 +356,8 @@ class BookingEngineService {
     payment_method = 'CASH',
     notes = '',
     customer_alias = null,
-    customer_name = null
+    customer_name = null,
+    employee_id = null
   }) {
     if (pickup_date && (!return_due_date || !String(return_due_date).trim())) {
       try {
@@ -479,14 +480,16 @@ class BookingEngineService {
         bookingNumber = `BK-${Date.now().toString().slice(-6)}`;
         const bStmt = tDb.prepare(`
           INSERT INTO bookings (
-            booking_number, customer_id, customer_alias, event_date, pickup_date, return_due_date,
+            booking_number, customer_id, customer_alias, employee_id, event_date, pickup_date, return_due_date,
             total_rental_amount, total_deposit_amount, discount_amount, final_amount, paid_amount,
             deposit_paid, deposit_refunded, status, notes, created_at, updated_at
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0, 'CONFIRMED', ?, datetime('now', 'localtime'), datetime('now', 'localtime'))
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0, 'CONFIRMED', ?, datetime('now', 'localtime'), datetime('now', 'localtime'))
         `);
 
         const bRes = bStmt.run(
-          bookingNumber, customer_id, customer_alias ? String(customer_alias).trim() : null, event_date, pickup_date, return_due_date,
+          bookingNumber, customer_id, customer_alias ? String(customer_alias).trim() : null,
+          employee_id ? Number(employee_id) : null,
+          event_date, pickup_date, return_due_date,
           rentalSubtotal, totalDeposit, rentalDiscount, rentalFinal, rentalPaid, notes
         );
         bookingId = bRes.lastInsertRowid;
@@ -554,12 +557,13 @@ class BookingEngineService {
         const saleRes = tDb.prepare(`
           INSERT INTO sales (
             sale_number, customer_id, customer_name, subtotal, discount, tax, total_amount, paid_amount,
-            change_amount, payment_method, cash_session_id, booking_id, created_at
+            change_amount, payment_method, cash_session_id, booking_id, employee_id, created_at
           )
-          VALUES (?, ?, ?, ?, ?, 0, ?, ?, 0, ?, ?, ?, datetime('now', 'localtime'))
+          VALUES (?, ?, ?, ?, ?, 0, ?, ?, 0, ?, ?, ?, ?, datetime('now', 'localtime'))
         `).run(
           saleNumber, customer_id || null, displayCustName, saleSubtotal, saleDiscount,
-          saleFinal, salePaid, cleanMethod, ses.id, bookingId || null
+          saleFinal, salePaid, cleanMethod, ses.id, bookingId || null,
+          employee_id ? Number(employee_id) : null
         );
         saleId = saleRes.lastInsertRowid;
 
@@ -673,10 +677,11 @@ class BookingEngineService {
     sale_discount_amount = 0,
     paid_advance = null,
     sale_payment = 0,
-    payment_method = 'CASH',
+    payment_method = undefined,
     notes = '',
     customer_alias = undefined,
-    customer_name = null
+    customer_name = null,
+    employee_id = undefined
   }) {
     if (!bookingId) throw new Error('معرف الحجز مطلوب للتعديل.');
 
@@ -863,9 +868,10 @@ class BookingEngineService {
           const datePart = toLocalDateCompact();
           const saleNumber = `SALE-${datePart}-${Date.now().toString().slice(-4)}`;
           const sRes = tDb.prepare(`
-            INSERT INTO sales (sale_number, customer_id, customer_name, subtotal, discount, tax, total_amount, paid_amount, change_amount, payment_method, cash_session_id, booking_id, created_at)
-            VALUES (?, ?, ?, ?, ?, 0, ?, ?, 0, ?, ?, ?, datetime('now', 'localtime'))
-          `).run(saleNumber, customer_id || existing.customer_id, effCustName, saleSubtotal, saleDiscount, saleFinal, salePaid, cleanMethod, activeSes?.id || null, bookingId);
+            INSERT INTO sales (sale_number, customer_id, customer_name, subtotal, discount, tax, total_amount, paid_amount, change_amount, payment_method, cash_session_id, booking_id, employee_id, created_at)
+            VALUES (?, ?, ?, ?, ?, 0, ?, ?, 0, ?, ?, ?, ?, datetime('now', 'localtime'))
+          `).run(saleNumber, customer_id || existing.customer_id, effCustName, saleSubtotal, saleDiscount, saleFinal, salePaid, cleanMethod, activeSes?.id || null, bookingId,
+            employee_id !== undefined && employee_id ? Number(employee_id) : (existing.employee_id || null));
           const saleId = sRes.lastInsertRowid;
 
           const invNumber = `INV-S-${datePart}-${Date.now().toString().slice(-4)}`;
@@ -944,6 +950,7 @@ class BookingEngineService {
           paid_amount = ?,
           customer_alias = ?,
           notes = ?,
+          employee_id = COALESCE(?, employee_id),
           updated_at = datetime('now', 'localtime')
         WHERE id = ?
       `).run(
@@ -958,12 +965,68 @@ class BookingEngineService {
         newPaidAmount,
         customer_alias === undefined ? existing.customer_alias : (customer_alias ? String(customer_alias).trim() : null),
         notes !== undefined ? notes : existing.notes,
+        employee_id === undefined ? null : (employee_id ? Number(employee_id) : null),
         bookingId
       );
+
+      // مزامنة الموظف على فاتورة البيع المرتبطة (فقط عند تحديد موظف فعلي)
+      if (employee_id) {
+        tDb.prepare('UPDATE sales SET employee_id = ? WHERE booking_id = ?').run(Number(employee_id), bookingId);
+      }
 
       // مزامنة اسم العميل المعروض على فاتورة البيع المرتبطة بالحجز
       if (effCustName) {
         tDb.prepare('UPDATE sales SET customer_name = ? WHERE booking_id = ?').run(effCustName, bookingId);
+      }
+
+      // 6b. مزامنة طريقة الدفع: تحديث الدفعات + حركات الخزينة + رصيد الدرج
+      // عند تغيير طريقة الدفع من نافذة تعديل الحجز (نقدي ↔ إلكتروني)
+      // لا تعمل إلا إذا مُرّرت طريقة دفع صراحةً في الطلب
+      if (payment_method !== undefined && payment_method !== null && payment_method !== '') try {
+        const linkedSale = tDb.prepare('SELECT id FROM sales WHERE booking_id = ? LIMIT 1').get(bookingId);
+        const linkedSaleId = linkedSale ? linkedSale.id : null;
+
+        tDb.prepare("UPDATE payments SET payment_method = ? WHERE reference_type = 'BOOKING' AND reference_id = ?").run(cleanMethod, bookingId);
+        if (linkedSaleId) {
+          tDb.prepare("UPDATE payments SET payment_method = ? WHERE reference_type = 'SALE' AND reference_id = ?").run(cleanMethod, linkedSaleId);
+          tDb.prepare('UPDATE sales SET payment_method = ? WHERE id = ?').run(cleanMethod, linkedSaleId);
+        }
+
+        const cashLikeCats = new Set(['CASH', 'RENTAL', 'SALE', 'DEPOSIT']);
+        const txRows = tDb.prepare(`
+          SELECT id, cash_session_id, category, notes, operation_type, reference_type, amount
+          FROM cash_transactions
+          WHERE (reference_type = 'BOOKING' AND reference_id = ?)
+             OR (reference_type = 'SALE' AND reference_id = ?)
+        `).all(bookingId, linkedSaleId || -1);
+
+        for (const tx of txRows) {
+          const isDepositTx = tx.category === 'DEPOSIT' || /تأمين|أمانات/.test(tx.notes || '');
+          let baseCat;
+          if (tx.reference_type === 'SALE' || tx.operation_type === 'SALE') baseCat = 'SALE';
+          else if (isDepositTx) baseCat = 'DEPOSIT';
+          else baseCat = 'RENTAL';
+          const newCat = cleanMethod === 'CASH' ? baseCat : cleanMethod;
+          const wasDrawerCash = cashLikeCats.has(tx.category);
+          const willBeDrawerCash = cleanMethod === 'CASH';
+
+          if (tx.category !== newCat) {
+            tDb.prepare('UPDATE cash_transactions SET category = ? WHERE id = ?').run(newCat, tx.id);
+          }
+          // تسوية رصيد درج النقدية عند الانتقال بين نقدي وغير نقدي
+          if (wasDrawerCash !== willBeDrawerCash && tx.cash_session_id) {
+            const delta = willBeDrawerCash ? Number(tx.amount) : -Number(tx.amount);
+            tDb.prepare(`
+              UPDATE cash_sessions
+              SET total_cash_in = total_cash_in + ?,
+                  calculated_balance = calculated_balance + ?
+              WHERE id = ?
+            `).run(delta, delta, tx.cash_session_id);
+            logger.info(`Cash session #${tx.cash_session_id} drawer adjusted ${delta > 0 ? '+' : ''}${delta} after payment method change on booking #${bookingId}`);
+          }
+        }
+      } catch (syncErr) {
+        logger.warn(`Payment method sync after booking update failed for #${bookingId}: ${syncErr.message}`);
       }
 
       // 7. Record status history
@@ -1037,18 +1100,21 @@ class BookingEngineService {
           VALUES (?, ?, ?, 'BOOKING', ?, 'SECURITY_DEPOSIT', ?, ?, datetime('now', 'localtime'))
         `).run(depNum, activeSes ? activeSes.id : null, booking.customer_id, bookingId, depositPaidAmount, paymentMethod);
 
-        if (paymentMethod === 'CASH' && activeSes) {
+        if (activeSes) {
+          const depCat = paymentMethod === 'CASH' ? 'DEPOSIT' : paymentMethod;
           tDb.prepare(`
             INSERT INTO cash_transactions (cash_session_id, transaction_type, category, amount, reference_type, reference_id, notes, created_at)
-            VALUES (?, 'IN', 'DEPOSIT', ?, 'BOOKING', ?, ?, datetime('now', 'localtime'))
-          `).run(activeSes.id, depositPaidAmount, bookingId, `تحصيل تأمين أمانات حجز #${booking.booking_number}`);
+            VALUES (?, 'IN', ?, ?, 'BOOKING', ?, ?, datetime('now', 'localtime'))
+          `).run(activeSes.id, depCat, depositPaidAmount, bookingId, `تحصيل تأمين أمانات حجز #${booking.booking_number} (${paymentMethod})`);
 
-          tDb.prepare(`
-            UPDATE cash_sessions
-            SET total_cash_in = total_cash_in + ?,
-                calculated_balance = calculated_balance + ?
-            WHERE id = ?
-          `).run(depositPaidAmount, depositPaidAmount, activeSes.id);
+          if (paymentMethod === 'CASH') {
+            tDb.prepare(`
+              UPDATE cash_sessions
+              SET total_cash_in = total_cash_in + ?,
+                  calculated_balance = calculated_balance + ?
+              WHERE id = ?
+            `).run(depositPaidAmount, depositPaidAmount, activeSes.id);
+          }
         }
       }
 
@@ -1060,18 +1126,21 @@ class BookingEngineService {
           VALUES (?, ?, ?, 'BOOKING', ?, 'RENTAL_REMAINDER', ?, ?, datetime('now', 'localtime'))
         `).run(remNum, activeSes ? activeSes.id : null, booking.customer_id, bookingId, remainderPaidAmount, paymentMethod);
 
-        if (paymentMethod === 'CASH' && activeSes) {
+        if (activeSes) {
+          const remCat = paymentMethod === 'CASH' ? 'RENTAL' : paymentMethod;
           tDb.prepare(`
             INSERT INTO cash_transactions (cash_session_id, transaction_type, category, amount, reference_type, reference_id, notes, created_at)
-            VALUES (?, 'IN', 'RENTAL', ?, 'BOOKING', ?, ?, datetime('now', 'localtime'))
-          `).run(activeSes.id, remainderPaidAmount, bookingId, `سداد باقي إيجار حجز #${booking.booking_number}`);
+            VALUES (?, 'IN', ?, ?, 'BOOKING', ?, ?, datetime('now', 'localtime'))
+          `).run(activeSes.id, remCat, remainderPaidAmount, bookingId, `سداد باقي إيجار حجز #${booking.booking_number} (${paymentMethod})`);
 
-          tDb.prepare(`
-            UPDATE cash_sessions
-            SET total_cash_in = total_cash_in + ?,
-                calculated_balance = calculated_balance + ?
-            WHERE id = ?
-          `).run(remainderPaidAmount, remainderPaidAmount, activeSes.id);
+          if (paymentMethod === 'CASH') {
+            tDb.prepare(`
+              UPDATE cash_sessions
+              SET total_cash_in = total_cash_in + ?,
+                  calculated_balance = calculated_balance + ?
+              WHERE id = ?
+            `).run(remainderPaidAmount, remainderPaidAmount, activeSes.id);
+          }
         }
       }
 
@@ -1098,7 +1167,7 @@ class BookingEngineService {
     });
   }
 
-  returnAndSettleBooking(bookingId, actualReturnDate, damageFee = 0, inspectionNotes = '', remainingPaid = false) {
+  returnAndSettleBooking(bookingId, actualReturnDate, damageFee = 0, inspectionNotes = '', remainingPaid = false, paymentMethod = 'CASH') {
     const db = this.dbConn.getDb();
     const policies = this.adminService.getRentalPolicies();
     const applyLateFee = policies.applyLateFee !== false && String(policies.applyLateFee) !== '0';
@@ -1178,26 +1247,30 @@ class BookingEngineService {
           logger.info(`Recorded CUSTOMER_DEBT in payments: ${debtNum}, amount: ${rentalRemaining}, booking: #${bookingId}, customer: #${booking.customer_id}`);
         } else {
           // Customer settled the remaining balance at return
+          const cleanRetMethod = String(paymentMethod || 'CASH').trim().toUpperCase();
           const payNum = `PAY-REM-${Date.now().toString().slice(-5)}`;
           tDb.prepare(`
             INSERT INTO payments (payment_number, cash_session_id, customer_id, reference_type, reference_id, payment_type, amount, payment_method, created_at)
-            VALUES (?, ?, ?, 'BOOKING', ?, 'RENTAL_REMAINDER', ?, 'CASH', datetime('now', 'localtime'))
-          `).run(payNum, activeSes.id, booking.customer_id, bookingId, rentalRemaining);
+            VALUES (?, ?, ?, 'BOOKING', ?, 'RENTAL_REMAINDER', ?, ?, datetime('now', 'localtime'))
+          `).run(payNum, activeSes.id, booking.customer_id, bookingId, rentalRemaining, cleanRetMethod);
 
+          const retCat = cleanRetMethod === 'CASH' ? 'RENTAL' : cleanRetMethod;
           tDb.prepare(`
             INSERT INTO cash_transactions (cash_session_id, transaction_type, category, amount, reference_type, reference_id, notes, created_at)
-            VALUES (?, 'IN', 'RENTAL', ?, 'BOOKING', ?, ?, datetime('now', 'localtime'))
-          `).run(activeSes.id, rentalRemaining, bookingId, `تحصيل باقي إيجار عند الإرجاع حجز #${booking.booking_number}`);
+            VALUES (?, 'IN', ?, ?, 'BOOKING', ?, ?, datetime('now', 'localtime'))
+          `).run(activeSes.id, retCat, rentalRemaining, bookingId, `تحصيل باقي إيجار عند الإرجاع حجز #${booking.booking_number} (${cleanRetMethod})`);
 
-          tDb.prepare(`
-            UPDATE cash_sessions
-            SET total_cash_in = total_cash_in + ?,
-                calculated_balance = calculated_balance + ?
-            WHERE id = ?
-          `).run(rentalRemaining, rentalRemaining, activeSes.id);
+          if (cleanRetMethod === 'CASH') {
+            tDb.prepare(`
+              UPDATE cash_sessions
+              SET total_cash_in = total_cash_in + ?,
+                  calculated_balance = calculated_balance + ?
+              WHERE id = ?
+            `).run(rentalRemaining, rentalRemaining, activeSes.id);
+          }
 
           newPaidAmount = currentPaid + rentalRemaining;
-          logger.info(`Recorded remaining rental payment at return: amount=${rentalRemaining}, session #${activeSes.id}`);
+          logger.info(`Recorded remaining rental payment at return: amount=${rentalRemaining}, method=${cleanRetMethod}, session #${activeSes.id}`);
         }
       }
 

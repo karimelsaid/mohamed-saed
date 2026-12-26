@@ -118,6 +118,7 @@ export class MushafPageComponent implements OnInit, OnChanges, OnDestroy, AfterV
     availableMushafs: any[] = [];
     selectedMushafId: string = 'hafs_v1';
     imageFitMode: 'contain' | 'fill' = 'contain';
+    mushafFontScale: number = 1.15;
     mushafDownloadStatus: { [id: string]: boolean } = {};
     isMushafDownloading: boolean = false;
     mushafDownloadMessage: string = '';
@@ -455,10 +456,6 @@ export class MushafPageComponent implements OnInit, OnChanges, OnDestroy, AfterV
         }
     }
 
-    goToTranscription() {
-        this.router.navigate(['/transcription']);
-    }
-
     async ngOnInit(): Promise<void> {
         this.isFontReady = true; // Ensure content is visible by default (optimization)
         this.isAndroid = Capacitor.getPlatform() === 'android';
@@ -619,6 +616,10 @@ export class MushafPageComponent implements OnInit, OnChanges, OnDestroy, AfterV
 
         // Restore image fit preference
         this.imageFitMode = (localStorage.getItem('mushafImageFitMode') as 'contain' | 'fill') || 'contain';
+
+        // Restore mushaf font scale (default 1.15 = 15% larger than base)
+        const savedFontScale = parseFloat(localStorage.getItem('mushafFontScale') || '1.15');
+        this.mushafFontScale = isNaN(savedFontScale) ? 1.15 : Math.min(1.5, Math.max(0.85, savedFontScale));
 
         this.loadReciters();
 
@@ -4612,6 +4613,12 @@ export class MushafPageComponent implements OnInit, OnChanges, OnDestroy, AfterV
         this.cdr.detectChanges();
     }
 
+    setFontScale(scale: number): void {
+        this.mushafFontScale = Math.min(1.5, Math.max(0.85, Math.round(scale * 20) / 20));
+        localStorage.setItem('mushafFontScale', this.mushafFontScale.toString());
+        this.cdr.detectChanges();
+    }
+
     private async loadPagesExtra(): Promise<void> {
         try {
             const fontName = this.dataService.getFontName(this.pageNumber);
@@ -5231,6 +5238,11 @@ export class MushafPageComponent implements OnInit, OnChanges, OnDestroy, AfterV
     lastTapTime: number = 0;
     /** Prevents verse long-press from firing when a double-tap was just detected */
     isDoubleTapPending: boolean = false;
+    /** Armed on touchstart when a recent confirmed tap exists; confirmed on touchend only if gesture stays a tap */
+    private doubleTapArmed: boolean = false;
+    private verticalTouchStartX: number = 0;
+    private verticalTouchStartY: number = 0;
+    private verticalTouchStartTime: number = 0;
     showNavbar: boolean = true; // Use this to toggle fixed header visibility
 
     onTouchStart(event: TouchEvent): void {
@@ -5249,15 +5261,9 @@ export class MushafPageComponent implements OnInit, OnChanges, OnDestroy, AfterV
         this.touchStartY = event.touches[0].clientY;
         this.touchStartTime = Date.now();
 
-        // Double Tap Detection (supports fast and slow double taps up to 600ms)
-        if (this.lastTapTime > 0 && (this.touchStartTime - this.lastTapTime) < 600) {
-            this.isDoubleTapPending = true;
-            this.handleDoubleTap();
-            this.lastTapTime = 0;
-            setTimeout(() => { this.isDoubleTapPending = false; }, 350);
-        } else {
-            this.lastTapTime = this.touchStartTime;
-        }
+        // Arm double-tap detection — it is only confirmed on touchend if this
+        // gesture stays a tap (prevents navbar toggling in the middle of swipes)
+        this.doubleTapArmed = this.lastTapTime > 0 && (this.touchStartTime - this.lastTapTime) < 450;
 
         this.slideOffset = 0;
         this.isVerticalScroll = false;
@@ -5274,40 +5280,36 @@ export class MushafPageComponent implements OnInit, OnChanges, OnDestroy, AfterV
     }
 
     handleDoubleTap(): void {
-        // Check if ANY persistent overlay or side-pane is open
-        const anyOverlayOpen = this.isSidebarOpen || this.showAudioPlayer ||
-            this.isSearchOpen || this.isTafsirOpen ||
-            this.isSettingsOpen || this.showOptionsSheet ||
-            this.showInfoModal || this.showReciterModal;
-
-        if (anyOverlayOpen) {
-            // Priority 1: Close all overlays if any are open
-            this.isSidebarOpen = false;
-            this.isSettingsOpen = false;
-            this.isSearchOpen = false;
-            this.showAudioPlayer = false;
-            // this.isTafsirOpen = false; // DON'T close Tafsir on double tap
-            this.showOptionsSheet = false;
-            this.showInfoModal = false;
-            this.showReciterModal = false;
-
-            // Explicitly ensure navbar is hidden when user wants to "clear" the screen
-            // Explicitly ensure navbar is hidden when user wants to "clear" the screen
-            // But if Tafsir is OPEN, we just toggle the navbar, we don't close everything else
+        // Double-tap only closes overlays — single tap owns navbar toggling
+        if (this.hasOpenOverlay()) {
+            this.closeMushafOverlays();
+            // If Tafsir is OPEN, toggle the navbar; otherwise keep it hidden
             if (this.isTafsirOpen) {
                 this.showNavbar = !this.showNavbar;
             } else {
                 this.showNavbar = false;
             }
-
             console.log('[Mushaf] Double-tap: Closed overlays (except Tafsir).');
-        } else {
-            // Priority 2: If everything is already closed, toggle the Navbar (bars)
-            this.showNavbar = !this.showNavbar;
-            console.log('[Mushaf] Double-tap: Toggled Navbar to', this.showNavbar);
         }
-
         this.cdr.detectChanges();
+    }
+
+    private hasOpenOverlay(): boolean {
+        return this.isSidebarOpen || this.showAudioPlayer ||
+            this.isSearchOpen || this.isTafsirOpen ||
+            this.isSettingsOpen || this.showOptionsSheet ||
+            this.showInfoModal || this.showReciterModal;
+    }
+
+    private closeMushafOverlays(): void {
+        this.isSidebarOpen = false;
+        this.isSettingsOpen = false;
+        this.isSearchOpen = false;
+        this.showAudioPlayer = false;
+        // this.isTafsirOpen = false; // DON'T close Tafsir on double tap
+        this.showOptionsSheet = false;
+        this.showInfoModal = false;
+        this.showReciterModal = false;
     }
 
     // Verse Selection Logic (Long Press for First Verse)
@@ -5345,7 +5347,7 @@ export class MushafPageComponent implements OnInit, OnChanges, OnDestroy, AfterV
                     // Haptic feedback if available (navigator.vibrate)
                     if (navigator.vibrate) navigator.vibrate(50);
                 });
-            }, 600); // 600ms long press requirement
+            }, 500); // 500ms long press requirement
         }
     }
 
@@ -5464,8 +5466,7 @@ export class MushafPageComponent implements OnInit, OnChanges, OnDestroy, AfterV
 
         // If touch hasn't moved significantly, treat as tap
         if (!this.hasMoved && deltaTime < 300) {
-            // Handle tap for memorization mode
-            this.handleMushafTap(event);
+            this.confirmTap(event);
             this.resetSwipe();
             return;
         }
@@ -5493,26 +5494,82 @@ export class MushafPageComponent implements OnInit, OnChanges, OnDestroy, AfterV
                 this.ngZone.run(() => this.resetSwipe());
             }
         } else {
-            // Small movement - treat as tap if in memorization mode
-            if (deltaTime < 300) {
-                this.ngZone.run(() => {
-                    this.handleMushafTap(event);
-                });
+            // Small movement - treat as tap if quick enough
+            if (deltaTime < 300 && Math.abs(deltaX) < threshold) {
+                this.ngZone.run(() => this.confirmTap(event));
             }
             this.ngZone.run(() => this.resetSwipe());
         }
     }
 
+    private confirmTap(event: TouchEvent): void {
+        const now = Date.now();
+        if (this.doubleTapArmed) {
+            this.isDoubleTapPending = true;
+            this.lastTapTime = 0;
+            this.handleDoubleTap();
+            setTimeout(() => { this.isDoubleTapPending = false; }, 350);
+            return;
+        }
+        this.lastTapTime = now;
+
+        // Ignore taps on interactive elements inside the mushaf container
+        const target = event.target as HTMLElement;
+        if (target && target.closest &&
+            target.closest('.memorization-footer, .test-card, .audio-manager-modal, button, input, textarea, select, a')) {
+            return;
+        }
+
+        // Memorization mode keeps its own tap action (ripple / repetition)
+        const isMuraaja = this.memorizationSettings.type === 'muraaja';
+        const isHifz = this.memorizationSettings.type === 'hifz';
+        const isTouch = this.memorizationSettings.inputMethod === 'touch';
+        if (this.isMemorizationMode && (isMuraaja || isHifz) && isTouch && !this.isTestPhase && this.memoMethod === 'manual') {
+            this.handleMushafTap(event);
+            return;
+        }
+
+        // Single tap: close open panels (incl. the audio player while a
+        // recitation is active), otherwise toggle the navbar instantly.
+        const audioActive = this.showAudioPlayer &&
+            (this.audioService.snapshot.isPlaying || !!this.audioService.snapshot.currentVerseKey);
+        const panelOpen = audioActive || this.isSidebarOpen || this.isSearchOpen || this.isSettingsOpen ||
+            this.showOptionsSheet || this.showInfoModal || this.showReciterModal ||
+            this.showAsrModal || this.showSurahModal || this.showSleepTimerModal ||
+            this.showSupportModal || this.showHifzWizard || this.showBookmarkDialog;
+        if (panelOpen) {
+            this.closeMushafOverlays();
+            this.showAsrModal = false;
+            this.showSurahModal = false;
+            this.showSleepTimerModal = false;
+            this.showSupportModal = false;
+            this.showHifzWizard = false;
+            this.showBookmarkDialog = false;
+            this.showNavbar = false;
+        } else {
+            this.showNavbar = !this.showNavbar;
+        }
+        this.cdr.detectChanges();
+    }
+
     onVerticalTouchStart(event: TouchEvent): void {
         const now = Date.now();
-        if (this.lastTapTime > 0 && (now - this.lastTapTime) < 600) {
-            this.isDoubleTapPending = true;
-            this.handleDoubleTap();
-            this.lastTapTime = 0;
-            setTimeout(() => { this.isDoubleTapPending = false; }, 350);
-        } else {
-            this.lastTapTime = now;
+        this.verticalTouchStartX = event.touches[0].clientX;
+        this.verticalTouchStartY = event.touches[0].clientY;
+        this.verticalTouchStartTime = now;
+        this.doubleTapArmed = this.lastTapTime > 0 && (now - this.lastTapTime) < 450;
+    }
+
+    onVerticalTouchEnd(event: TouchEvent): void {
+        if (this.isTafsirOpen) return;
+        const touch = event.changedTouches[0];
+        const dx = Math.abs(touch.clientX - this.verticalTouchStartX);
+        const dy = Math.abs(touch.clientY - this.verticalTouchStartY);
+        const dt = Date.now() - this.verticalTouchStartTime;
+        if (dx < 12 && dy < 12 && dt < 400) {
+            this.confirmTap(event);
         }
+        this.doubleTapArmed = false;
     }
 
     onTouchCancel(event?: TouchEvent): void {

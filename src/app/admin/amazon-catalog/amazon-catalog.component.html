@@ -1,5 +1,65 @@
 <div class="min-h-screen bg-gray-50 dark:bg-gray-950 p-4 md:p-6" dir="rtl">
 
+  <!-- BACKGROUND BULK JOB PROGRESS BANNER -->
+  <div *ngIf="activeBulkJob"
+       class="mb-4 rounded-2xl p-4 border shadow-sm transition-all"
+       [ngClass]="{
+         'bg-blue-50 dark:bg-blue-900/20 border-blue-200 dark:border-blue-800/60': activeBulkJob.status === 'submitting' || activeBulkJob.status === 'running',
+         'bg-emerald-50 dark:bg-emerald-900/20 border-emerald-200 dark:border-emerald-800/60': activeBulkJob.status === 'completed',
+         'bg-amber-50 dark:bg-amber-900/20 border-amber-200 dark:border-amber-800/60': activeBulkJob.status === 'disconnected' || activeBulkJob.status === 'paused',
+         'bg-red-50 dark:bg-red-900/20 border-red-200 dark:border-red-800/60': activeBulkJob.status === 'error'
+       }">
+    <div class="flex items-center justify-between gap-3 mb-2">
+      <div class="flex items-center gap-2.5 min-w-0">
+        <span class="text-base shrink-0" [class.animate-spin]="activeBulkJob.status === 'submitting' || activeBulkJob.status === 'running'">
+          {{ activeBulkJob.status === 'completed' ? '✅' : (activeBulkJob.status === 'error' ? '❌' : (activeBulkJob.status === 'disconnected' || activeBulkJob.status === 'paused' ? '⚠️' : '⏳')) }}
+        </span>
+        <div class="min-w-0">
+          <div class="text-xs font-bold text-gray-900 dark:text-white truncate">
+            <ng-container *ngIf="activeBulkJob.status === 'submitting'">
+              جاري تنفيذ {{ activeBulkJob.label }} في الخلفية...
+            </ng-container>
+            <ng-container *ngIf="activeBulkJob.status === 'running'">
+              جاري المزامنة مع أمازون في الخلفية ({{ activeBulkJob.processed }} / {{ activeBulkJob.total }} منتج)
+            </ng-container>
+            <ng-container *ngIf="activeBulkJob.status === 'disconnected' || activeBulkJob.status === 'paused'">
+              توقفت المزامنة مؤقتاً عند ({{ activeBulkJob.processed }} / {{ activeBulkJob.total }} منتج) — اضغط استئناف للمتابعة
+            </ng-container>
+            <ng-container *ngIf="activeBulkJob.status === 'completed'">
+              اكتمل تحديث {{ activeBulkJob.dbUpdatedCount }} منتج بنجاح (نجح في أمازون: {{ activeBulkJob.succeeded }}<span *ngIf="activeBulkJob.failed > 0">، فشل: {{ activeBulkJob.failed }}</span>)
+            </ng-container>
+            <ng-container *ngIf="activeBulkJob.status === 'error'">
+              {{ activeBulkJob.label }}
+            </ng-container>
+          </div>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2 shrink-0">
+        <button *ngIf="(activeBulkJob.status === 'disconnected' || activeBulkJob.status === 'paused') && activeBulkJob.jobId"
+                type="button" (click)="resumeBulkJob()"
+                class="px-3 py-1.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold transition shadow-xs flex items-center gap-1">
+          <span>🔄</span>
+          <span>استئناف</span>
+        </button>
+        <span *ngIf="activeBulkJob.status !== 'error'" class="text-xs font-mono font-bold text-gray-700 dark:text-gray-200">
+          {{ bulkJobProgressPercent }}%
+        </span>
+        <button type="button" (click)="dismissBulkJobBanner()" aria-label="إغلاق شريط التقدم"
+                class="w-7 h-7 rounded-lg flex items-center justify-center text-gray-400 hover:text-gray-700 dark:hover:text-gray-200 hover:bg-black/5 dark:hover:bg-white/10 transition text-xs">
+          ✖
+        </button>
+      </div>
+    </div>
+
+    <div *ngIf="activeBulkJob.status !== 'error'" class="w-full h-2 rounded-full bg-white/80 dark:bg-gray-800 overflow-hidden">
+      <div class="h-full rounded-full transition-all duration-300"
+           [ngClass]="activeBulkJob.status === 'completed' ? 'bg-emerald-500' : (activeBulkJob.status === 'disconnected' || activeBulkJob.status === 'paused' ? 'bg-amber-500' : 'bg-blue-600')"
+           [style.width.%]="bulkJobProgressPercent">
+      </div>
+    </div>
+  </div>
+
   <!-- HEADER -->
   <div class="bg-white dark:bg-gray-800 rounded-2xl p-5 mb-6 shadow-sm border border-gray-100 dark:border-gray-700">
     <div class="flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
@@ -122,19 +182,24 @@
           <span>إعادة ضبط</span>
         </button>
 
-        <!-- Bulk Actions Button (Visible when at least 1 item is selected) -->
-        <div *ngIf="selectedCount > 0" class="flex items-center gap-2 flex-wrap">
+        <!-- Bulk Actions Buttons (Price & Quantity always available; Delete when selected) -->
+        <div class="flex items-center gap-2 flex-wrap">
           <button (click)="openPriceModal()"
                   class="px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold transition flex items-center gap-1.5 shadow-sm">
             <span>💰</span>
-            <span>تعديل أسعار المحدد ({{ selectedCount }})</span>
+            <span>{{ selectedCount > 0 ? 'تعديل أسعار المحدد (' + selectedCount + ')' : 'تعديل الأسعار (الكل / فلتر)' }}</span>
           </button>
           <button (click)="openQuantityModal()"
                   class="px-3.5 py-2 rounded-xl bg-purple-600 hover:bg-purple-700 text-white text-xs font-bold transition flex items-center gap-1.5 shadow-sm">
             <span>📦</span>
-            <span>تعديل كميات المحدد ({{ selectedCount }})</span>
+            <span>{{ selectedCount > 0 ? 'تعديل كميات المحدد (' + selectedCount + ')' : 'تعديل الكميات (الكل / فلتر)' }}</span>
           </button>
-          <button (click)="clearSelection()"
+          <button *ngIf="selectedCount > 0" (click)="bulkRemoveSelected()" [disabled]="bulkDeleting"
+                  class="px-3.5 py-2 rounded-xl bg-red-600 hover:bg-red-700 disabled:opacity-50 text-white text-xs font-bold transition flex items-center gap-1.5 shadow-sm">
+            <span>{{ bulkDeleting ? '⏳' : '🗑️' }}</span>
+            <span>{{ bulkDeleting ? 'جاري الحذف...' : 'حذف المحدد (' + selectedCount + ')' }}</span>
+          </button>
+          <button *ngIf="selectedCount > 0" (click)="clearSelection()"
                   class="px-3 py-2 rounded-xl border border-gray-200 dark:border-gray-700 text-gray-500 hover:bg-gray-100 dark:hover:bg-gray-700 text-xs font-medium transition"
                   title="إلغاء التحديد">
             إلغاء
@@ -278,10 +343,14 @@
 
             <!-- Product Image -->
             <td class="p-3">
-              <img [src]="getProductImage(product)"
-                   [alt]="product.product_name"
-                   (error)="onImageError($event)"
-                   class="w-12 h-12 object-cover rounded-lg shadow-sm border border-gray-200 dark:border-gray-700 bg-gray-100 dark:bg-gray-800">
+              <div class="inline-block relative cursor-zoom-in"
+                   (mouseenter)="showImagePreview($event, product)"
+                   (mouseleave)="hideImagePreview()">
+                <img [src]="getProductImage(product)"
+                     [alt]="product.product_name"
+                     (error)="onImageError($event)"
+                     class="w-12 h-12 object-cover rounded-lg shadow-sm border border-gray-200 dark:border-gray-700 bg-gray-100 dark:bg-gray-800 hover:ring-2 hover:ring-amber-500 transition">
+              </div>
             </td>
 
             <!-- Product Name -->
@@ -524,7 +593,7 @@
           <span class="text-2xl">💰</span>
           <div>
             <h3 class="text-lg font-black text-gray-900 dark:text-white">تعديل الأسعار الجماعي</h3>
-            <p class="text-xs text-gray-500">تم تحديد {{ selectedCount }} منتج من الكتالوج</p>
+            <p class="text-xs text-gray-500">سيتم التطبيق على {{ bulkTargetCount }} منتج منشور</p>
           </div>
         </div>
         <button (click)="closePriceModal()" class="text-gray-400 hover:text-gray-600 text-lg">✖</button>
@@ -532,6 +601,48 @@
 
       <!-- Adjustment Options -->
       <div class="mt-5 space-y-4">
+        <!-- Scope Selection -->
+        <div class="bg-slate-50 dark:bg-gray-900/50 rounded-2xl p-3 border border-gray-200/70 dark:border-gray-700 space-y-2.5">
+          <label class="block text-xs font-bold text-gray-700 dark:text-gray-300">نطاق التطبيق:</label>
+          <div class="grid grid-cols-3 gap-2">
+            <button type="button" (click)="bulkTargetScope = 'all'"
+                    [class]="bulkTargetScope === 'all' ? 'ring-2 ring-blue-500 bg-blue-50 dark:bg-blue-900/30 text-blue-700 dark:text-blue-300' : 'bg-white dark:bg-gray-800 text-gray-600 dark:text-gray-400'"
+                    class="p-2 rounded-xl text-[11px] font-bold transition text-center border border-gray-200 dark:border-gray-600">
+              كل المخزون المنشور
+            </button>
+            <button type="button" (click)="bulkTargetScope = 'filtered'"
+                    [class]="bulkTargetScope === 'filtered' ? 'ring-2 ring-blue-500 bg-blue-50 dark:bg-blue-900/30 text-blue-700 dark:text-blue-300' : 'bg-white dark:bg-gray-800 text-gray-600 dark:text-gray-400'"
+                    class="p-2 rounded-xl text-[11px] font-bold transition text-center border border-gray-200 dark:border-gray-600">
+              حسب النسخة / التصنيف
+            </button>
+            <button type="button" (click)="bulkTargetScope = 'selected'" [disabled]="selectedCount === 0"
+                    [class]="bulkTargetScope === 'selected' ? 'ring-2 ring-blue-500 bg-blue-50 dark:bg-blue-900/30 text-blue-700 dark:text-blue-300' : 'bg-white dark:bg-gray-800 text-gray-600 dark:text-gray-400'"
+                    class="p-2 rounded-xl text-[11px] font-bold transition text-center border border-gray-200 dark:border-gray-600 disabled:opacity-40">
+              المحدد فقط ({{ selectedCount }})
+            </button>
+          </div>
+
+          <div *ngIf="bulkTargetScope === 'filtered'" class="grid grid-cols-2 gap-2 pt-1">
+            <div>
+              <label class="block text-[11px] font-bold text-gray-500 dark:text-gray-400 mb-1">نوع النسخة:</label>
+              <select [(ngModel)]="bulkFilterCopyType"
+                      class="w-full px-2.5 py-2 rounded-xl border border-gray-200 dark:border-gray-600 bg-white dark:bg-gray-800 text-xs font-bold text-gray-800 dark:text-gray-200 outline-none">
+                <option value="all">الكل (أصلي وكوبي)</option>
+                <option value="أصلي">أصلي</option>
+                <option value="هاي كوبي">هاي كوبي</option>
+                <option *ngFor="let t of availableCopyTypes" [hidden]="t === 'أصلي' || t === 'هاي كوبي'" [value]="t">{{ t }}</option>
+              </select>
+            </div>
+            <div>
+              <label class="block text-[11px] font-bold text-gray-500 dark:text-gray-400 mb-1">الفئة / التصنيف:</label>
+              <select [(ngModel)]="bulkFilterCategory"
+                      class="w-full px-2.5 py-2 rounded-xl border border-gray-200 dark:border-gray-600 bg-white dark:bg-gray-800 text-xs font-bold text-gray-800 dark:text-gray-200 outline-none">
+                <option value="all">جميع الفئات ({{ availableCategories.length }})</option>
+                <option *ngFor="let cat of availableCategories" [value]="cat">{{ cat }}</option>
+              </select>
+            </div>
+          </div>
+        </div>
         <!-- Type Selection -->
         <div>
           <label class="block text-xs font-bold text-gray-700 dark:text-gray-300 mb-2">نوع التعديل:</label>
@@ -573,9 +684,9 @@
         </div>
 
         <!-- Preview Sample Products -->
-        <div *ngIf="adjustmentValue > 0 && selectedProducts.length > 0" class="bg-gray-50 dark:bg-gray-900/50 rounded-xl p-3 space-y-2">
+        <div *ngIf="adjustmentValue > 0 && bulkTargetProducts.length > 0" class="bg-gray-50 dark:bg-gray-900/50 rounded-xl p-3 space-y-2">
           <div class="text-xs font-bold text-gray-500 dark:text-gray-400 mb-1">معاينة التغيير على عينة من المنتجات:</div>
-          <div *ngFor="let p of selectedProducts.slice(0, 4)" class="flex items-center justify-between text-xs py-1 border-b border-gray-200/50 dark:border-gray-700/50 last:border-0">
+          <div *ngFor="let p of bulkTargetProducts.slice(0, 4)" class="flex items-center justify-between text-xs py-1 border-b border-gray-200/50 dark:border-gray-700/50 last:border-0">
             <span class="text-gray-700 dark:text-gray-300 truncate max-w-[200px]">{{ p.product_name }}</span>
             <div class="flex items-center gap-2 shrink-0">
               <span class="text-gray-400 line-through">{{ (p.amazonPrice || p.product_price) | number:'1.2-2' }}</span>
@@ -587,8 +698,8 @@
               </span>
             </div>
           </div>
-          <div *ngIf="selectedProducts.length > 4" class="text-[11px] text-gray-400 text-center pt-1">
-            ... و {{ selectedProducts.length - 4 }} منتج إضافي محدد
+          <div *ngIf="bulkTargetProducts.length > 4" class="text-[11px] text-gray-400 text-center pt-1">
+            ... و {{ bulkTargetProducts.length - 4 }} منتج إضافي
           </div>
         </div>
 
@@ -606,10 +717,10 @@
         </button>
         <button *ngIf="!priceUpdateResult"
                 (click)="applyBulkPrice()"
-                [disabled]="priceUpdateLoading || adjustmentValue <= 0"
+                [disabled]="priceUpdateLoading || adjustmentValue <= 0 || bulkTargetCount === 0"
                 class="px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold transition disabled:opacity-40 flex items-center gap-2 shadow-md">
           <span *ngIf="priceUpdateLoading" class="animate-spin">⏳</span>
-          <span>تطبيق السعر الجديد على {{ selectedCount }} منتج</span>
+          <span>تطبيق السعر الجديد على {{ bulkTargetCount }} منتج</span>
         </button>
       </div>
     </div>
@@ -626,7 +737,7 @@
           <span class="text-2xl">📦</span>
           <div>
             <h3 class="text-lg font-black text-gray-900 dark:text-white">تعديل الكميات الجماعي</h3>
-            <p class="text-xs text-gray-500">تم تحديد {{ selectedCount }} منتج ومزامنتها فورياً على أمازون</p>
+            <p class="text-xs text-gray-500">سيتم التطبيق على {{ bulkTargetCount }} منتج منشور ومزامنتها مع أمازون</p>
           </div>
         </div>
         <button (click)="closeQuantityModal()" class="text-gray-400 hover:text-gray-600 text-lg">✖</button>
@@ -634,6 +745,48 @@
 
       <!-- Adjustment Options -->
       <div class="mt-5 space-y-4">
+        <!-- Scope Selection -->
+        <div class="bg-slate-50 dark:bg-gray-900/50 rounded-2xl p-3 border border-gray-200/70 dark:border-gray-700 space-y-2.5">
+          <label class="block text-xs font-bold text-gray-700 dark:text-gray-300">نطاق التطبيق:</label>
+          <div class="grid grid-cols-3 gap-2">
+            <button type="button" (click)="bulkTargetScope = 'all'"
+                    [class]="bulkTargetScope === 'all' ? 'ring-2 ring-purple-500 bg-purple-50 dark:bg-purple-900/30 text-purple-700 dark:text-purple-300' : 'bg-white dark:bg-gray-800 text-gray-600 dark:text-gray-400'"
+                    class="p-2 rounded-xl text-[11px] font-bold transition text-center border border-gray-200 dark:border-gray-600">
+              كل المخزون المنشور
+            </button>
+            <button type="button" (click)="bulkTargetScope = 'filtered'"
+                    [class]="bulkTargetScope === 'filtered' ? 'ring-2 ring-purple-500 bg-purple-50 dark:bg-purple-900/30 text-purple-700 dark:text-purple-300' : 'bg-white dark:bg-gray-800 text-gray-600 dark:text-gray-400'"
+                    class="p-2 rounded-xl text-[11px] font-bold transition text-center border border-gray-200 dark:border-gray-600">
+              حسب النسخة / التصنيف
+            </button>
+            <button type="button" (click)="bulkTargetScope = 'selected'" [disabled]="selectedCount === 0"
+                    [class]="bulkTargetScope === 'selected' ? 'ring-2 ring-purple-500 bg-purple-50 dark:bg-purple-900/30 text-purple-700 dark:text-purple-300' : 'bg-white dark:bg-gray-800 text-gray-600 dark:text-gray-400'"
+                    class="p-2 rounded-xl text-[11px] font-bold transition text-center border border-gray-200 dark:border-gray-600 disabled:opacity-40">
+              المحدد فقط ({{ selectedCount }})
+            </button>
+          </div>
+
+          <div *ngIf="bulkTargetScope === 'filtered'" class="grid grid-cols-2 gap-2 pt-1">
+            <div>
+              <label class="block text-[11px] font-bold text-gray-500 dark:text-gray-400 mb-1">نوع النسخة:</label>
+              <select [(ngModel)]="bulkFilterCopyType"
+                      class="w-full px-2.5 py-2 rounded-xl border border-gray-200 dark:border-gray-600 bg-white dark:bg-gray-800 text-xs font-bold text-gray-800 dark:text-gray-200 outline-none">
+                <option value="all">الكل (أصلي وكوبي)</option>
+                <option value="أصلي">أصلي</option>
+                <option value="هاي كوبي">هاي كوبي</option>
+                <option *ngFor="let t of availableCopyTypes" [hidden]="t === 'أصلي' || t === 'هاي كوبي'" [value]="t">{{ t }}</option>
+              </select>
+            </div>
+            <div>
+              <label class="block text-[11px] font-bold text-gray-500 dark:text-gray-400 mb-1">الفئة / التصنيف:</label>
+              <select [(ngModel)]="bulkFilterCategory"
+                      class="w-full px-2.5 py-2 rounded-xl border border-gray-200 dark:border-gray-600 bg-white dark:bg-gray-800 text-xs font-bold text-gray-800 dark:text-gray-200 outline-none">
+                <option value="all">جميع الفئات ({{ availableCategories.length }})</option>
+                <option *ngFor="let cat of availableCategories" [value]="cat">{{ cat }}</option>
+              </select>
+            </div>
+          </div>
+        </div>
         <!-- Type Selection -->
         <div>
           <label class="block text-xs font-bold text-gray-700 dark:text-gray-300 mb-2">نوع تعديل الكمية:</label>
@@ -676,10 +829,10 @@
         </div>
 
         <!-- Live Preview -->
-        <div *ngIf="selectedProducts.length > 0 && qtyAdjustmentValue >= 0"
+        <div *ngIf="bulkTargetProducts.length > 0 && qtyAdjustmentValue >= 0"
              class="bg-gray-50 dark:bg-gray-900/50 rounded-2xl p-3 border border-gray-200/60 dark:border-gray-700/60">
           <div class="text-xs font-bold text-gray-500 dark:text-gray-400 mb-1">معاينة الكميات على عينة من المنتجات:</div>
-          <div *ngFor="let p of selectedProducts.slice(0, 4)" class="flex items-center justify-between text-xs py-1 border-b border-gray-200/50 dark:border-gray-700/50 last:border-0">
+          <div *ngFor="let p of bulkTargetProducts.slice(0, 4)" class="flex items-center justify-between text-xs py-1 border-b border-gray-200/50 dark:border-gray-700/50 last:border-0">
             <span class="text-gray-700 dark:text-gray-300 truncate max-w-[200px]">{{ p.product_name }}</span>
             <div class="flex items-center gap-2 shrink-0 font-mono">
               <span class="text-gray-400 line-through">{{ p.product_quantity }}</span>
@@ -692,8 +845,8 @@
               </span>
             </div>
           </div>
-          <div *ngIf="selectedProducts.length > 4" class="text-[11px] text-gray-400 text-center pt-1">
-            ... و {{ selectedProducts.length - 4 }} منتج إضافي محدد
+          <div *ngIf="bulkTargetProducts.length > 4" class="text-[11px] text-gray-400 text-center pt-1">
+            ... و {{ bulkTargetProducts.length - 4 }} منتج إضافي
           </div>
         </div>
 
@@ -711,10 +864,10 @@
         </button>
         <button *ngIf="!qtyUpdateResult"
                 (click)="applyBulkQuantity()"
-                [disabled]="qtyUpdateLoading || qtyAdjustmentValue < 0 || (qtyAdjustmentType !== 'set_fixed' && qtyAdjustmentValue === 0)"
+                [disabled]="qtyUpdateLoading || bulkTargetCount === 0 || qtyAdjustmentValue < 0 || (qtyAdjustmentType !== 'set_fixed' && qtyAdjustmentValue === 0)"
                 class="px-5 py-2.5 rounded-xl bg-purple-600 hover:bg-purple-700 text-white text-xs font-bold transition disabled:opacity-40 flex items-center gap-2 shadow-md">
           <span *ngIf="qtyUpdateLoading" class="animate-spin">⏳</span>
-          <span>تطبيق الكمية الجديدة على {{ selectedCount }} منتج</span>
+          <span>تطبيق الكمية الجديدة على {{ bulkTargetCount }} منتج</span>
         </button>
       </div>
     </div>
@@ -926,6 +1079,71 @@
           <span *ngIf="fixImageLoading" class="animate-spin">⏳</span>
           <span>🖼️ إرسال الصورة الجديدة لأمازون</span>
         </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- BULK DELETE CONFIRMATION MODAL -->
+  <div *ngIf="showBulkDeleteModal"
+       class="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-xs p-4"
+       (click)="closeBulkDeleteModal()">
+    <div class="w-full max-w-md bg-white dark:bg-gray-800 rounded-2xl border border-gray-200 dark:border-gray-700 shadow-2xl p-6 text-right"
+         (click)="$event.stopPropagation()">
+      <div class="flex items-start gap-3">
+        <div class="w-10 h-10 rounded-xl bg-red-50 dark:bg-red-900/30 text-red-600 dark:text-red-400 flex items-center justify-center shrink-0 text-lg">
+          🗑️
+        </div>
+        <div class="min-w-0 flex-1">
+          <h3 class="text-base font-bold text-gray-900 dark:text-white">تأكيد الحذف من كتالوج أمازون</h3>
+          <p class="mt-2 text-sm text-gray-600 dark:text-gray-300 leading-relaxed">
+            {{ pendingDeleteLabel }}
+          </p>
+          <p class="mt-1.5 text-xs text-gray-400 dark:text-gray-400">
+            سيتم إزالة المنتجات من قائمة أمازون فقط مع بقائها في متجر كرماوي.
+          </p>
+        </div>
+      </div>
+
+      <div class="mt-6 flex items-center justify-end gap-2.5">
+        <button type="button" (click)="closeBulkDeleteModal()" [disabled]="bulkDeleting"
+                class="px-4 py-2 rounded-xl border border-gray-200 dark:border-gray-600 text-xs font-bold text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 transition disabled:opacity-50">
+          إلغاء
+        </button>
+        <button type="button" (click)="confirmBulkDelete()" [disabled]="bulkDeleting"
+                class="px-4 py-2 rounded-xl bg-red-600 hover:bg-red-700 text-white text-xs font-bold transition disabled:opacity-50 flex items-center gap-1.5 shadow-sm">
+          <span *ngIf="bulkDeleting" class="animate-spin">⏳</span>
+          <span>{{ bulkDeleting ? 'جاري الحذف...' : 'نعم، احذف' }}</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- HOVER ENLARGED PRODUCT IMAGE PREVIEW -->
+  <div *ngIf="hoveredImageProduct"
+       class="fixed z-[70] pointer-events-none w-[280px] bg-white dark:bg-gray-900 rounded-2xl shadow-2xl border border-gray-200 dark:border-gray-700 p-3"
+       [style.top.px]="hoveredImagePos.top"
+       [style.left.px]="hoveredImagePos.left">
+    <div class="w-full h-64 rounded-xl bg-white border border-gray-100 dark:border-gray-800 overflow-hidden flex items-center justify-center p-2">
+      <img [src]="getProductImage(hoveredImageProduct)"
+           [alt]="hoveredImageProduct.product_name"
+           (error)="onImageError($event)"
+           class="max-w-full max-h-full object-contain">
+    </div>
+    <div class="mt-2.5 space-y-1 text-right">
+      <div class="text-xs font-bold text-gray-900 dark:text-white line-clamp-2 leading-snug">
+        {{ hoveredImageProduct.product_name }}
+      </div>
+      <div class="flex items-center justify-between text-[11px] pt-1 border-t border-gray-100 dark:border-gray-800">
+        <span class="font-bold text-emerald-600 dark:text-emerald-400">
+          {{ (hoveredImageProduct.amazonPrice || hoveredImageProduct.product_price) | number:'1.0-2' }} ج.م
+        </span>
+        <span class="text-gray-500 dark:text-gray-400 font-mono">
+          الكمية: {{ hoveredImageProduct.product_quantity }}
+        </span>
+      </div>
+      <div *ngIf="hoveredImageProduct.amazonSku || hoveredImageProduct.amazonAsin"
+           class="text-[10px] font-mono text-gray-400 truncate">
+        {{ hoveredImageProduct.amazonSku || hoveredImageProduct.amazonAsin }}
       </div>
     </div>
   </div>

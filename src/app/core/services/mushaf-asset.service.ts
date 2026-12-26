@@ -758,6 +758,11 @@ export class MushafAssetService {
 
             console.warn(`[MushafAsset] File ${path} not in persistent storage or cache, trying bundle.`);
             try {
+                // Only the default mushaf has bundled data — other mushafs must not
+                // receive Hafs data from the bundle fallback.
+                if (folder !== '') {
+                    throw new Error('not bundled');
+                }
                 // Try to load from bundled assets (served by Capacitor local server)
                 const data = await firstValueFrom(this.http.get<T>(path));
                 try {

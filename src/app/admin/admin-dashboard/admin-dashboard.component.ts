@@ -1,4 +1,4 @@
-import { Component, OnInit, OnDestroy, ChangeDetectorRef, ViewChild, ElementRef } from '@angular/core';
+import { Component, OnInit, OnDestroy, ChangeDetectorRef, ViewChild, ElementRef, HostListener } from '@angular/core';
 import { HttpClient, HttpEventType } from '@angular/common/http';
 import { AuthService } from '../../auth/auth.service';
 import { Router, RouterModule } from '@angular/router';
@@ -17,7 +17,7 @@ import * as XLSX from 'xlsx';
 import { FreeShippingRulesComponent } from './free-shipping/free-shipping-rules.component';
 import { Subscription } from 'rxjs';
 import { FaIconLibrary, FontAwesomeModule, FaIconComponent } from '@fortawesome/angular-fontawesome';
-import { faShoppingCart, faStore, faBook, faPrint, faPlus, faEdit, faTrash, faTruck, faUsers, faCheckCircle, faMoneyBillWave, faSitemap, faPlusCircle, faImage, faTag, faHashtag, faList, faDollarSign, faAlignLeft, faExclamationTriangle, faCartPlus, faHeart, faMobileAlt, faCamera, faTimes, faHome, faChartLine, faCog, faBars, faUserClock, faCoins, faUserPlus, faChartBar, faBell, faSearch, faSlidersH, faGift, faSyncAlt, faSpinner, faCloudUploadAlt, faGavel, faPaperPlane, faFileExcel, faStethoscope, faRobot, faHandshake, faFolder, faUserMinus } from '@fortawesome/free-solid-svg-icons';
+import { faShoppingCart, faStore, faBook, faPrint, faPlus, faEdit, faTrash, faTruck, faUsers, faCheckCircle, faMoneyBillWave, faSitemap, faPlusCircle, faImage, faTag, faHashtag, faList, faDollarSign, faAlignLeft, faExclamationTriangle, faCartPlus, faHeart, faMobileAlt, faCamera, faTimes, faHome, faChartLine, faCog, faBars, faUserClock, faCoins, faUserPlus, faChartBar, faBell, faSearch, faSlidersH, faGift, faSyncAlt, faSpinner, faCloudUploadAlt, faGavel, faPaperPlane, faFileExcel, faStethoscope, faRobot, faHandshake, faFolder, faUserMinus, faChevronDown, faChevronUp, faSun, faMoon, faArrowRight } from '@fortawesome/free-solid-svg-icons';
 import { faWhatsapp, faAmazon } from '@fortawesome/free-brands-svg-icons';
 import { PaymentRequestsComponent } from '../payment-requests/payment-requests.component';
 import { UserHierarchyComponent } from '../user-hierarchy/user-hierarchy.component';
@@ -505,7 +505,17 @@ export class AdminDashboardComponent implements OnInit, OnDestroy {
   isAdmin: boolean = false;
   isStaff: boolean = false; 
 
-  showSidebar: boolean = true;
+  showSidebar: boolean = false;
+  isDarkMode: boolean = false;
+  sidebarGroupState: Record<string, boolean> = {
+    overview: true,
+    sales: true,
+    catalog: true,
+    users: true,
+    content: true,
+    platform: true,
+    tech: true
+  };
   currentView: AdminView = 'userIntelligence'; 
 
   // Amazon tracking
@@ -1159,6 +1169,51 @@ export class AdminDashboardComponent implements OnInit, OnDestroy {
     this.showNavResults = false;
   }
 
+  get currentAdminName(): string {
+    const user = this.authService.currentUserValue as any;
+    return user?.name || user?.fullName || user?.username || user?.email || (this.isAdmin ? 'المدير العام' : 'فريق الإدارة');
+  }
+
+  get currentAdminInitial(): string {
+    const name = this.currentAdminName.trim();
+    return name ? name.charAt(0).toUpperCase() : 'K';
+  }
+
+  toggleSidebarGroup(group: string): void {
+    this.sidebarGroupState[group] = !(this.sidebarGroupState[group] ?? true);
+  }
+
+  isSidebarGroupOpen(group: string): boolean {
+    return this.sidebarGroupState[group] ?? true;
+  }
+
+  syncDarkModeState(): void {
+    if (typeof document !== 'undefined') {
+      const saved = typeof localStorage !== 'undefined' ? localStorage.getItem('darkMode') : null;
+      if (saved === 'true') {
+        document.documentElement.classList.add('dark');
+      } else if (saved === 'false') {
+        document.documentElement.classList.remove('dark');
+      }
+      this.isDarkMode = document.documentElement.classList.contains('dark');
+    }
+  }
+
+  toggleDarkMode(): void {
+    if (typeof document === 'undefined') return;
+    this.isDarkMode = !this.isDarkMode;
+    document.documentElement.classList.toggle('dark', this.isDarkMode);
+    if (typeof localStorage !== 'undefined') {
+      localStorage.setItem('darkMode', String(this.isDarkMode));
+    }
+  }
+
+  @HostListener('document:keydown.escape')
+  onEscapeKey(): void {
+    if (this.showSidebar) this.showSidebar = false;
+    if (this.showNavResults) this.showNavResults = false;
+  }
+
   // User Intelligence Phase 2
   usersList: any[] = [];
   selectedUserInsight: UserInsight | null = null;
@@ -1780,11 +1835,12 @@ export class AdminDashboardComponent implements OnInit, OnDestroy {
     library: FaIconLibrary
   ) {
     library.addIcons(
-      faShoppingCart, faStore, faBook, faPrint, faPlus, faEdit, faTrash, faTruck, faUsers, faCheckCircle, faMoneyBillWave, faSitemap, faPlusCircle, faImage, faTag, faHashtag, faList, faDollarSign, faAlignLeft, faExclamationTriangle, faCartPlus, faHeart, faMobileAlt, faCamera, faTimes, faHome, faChartLine, faCog, faBars, faUserClock, faCoins, faUserPlus, faChartBar, faBell, faSearch, faSlidersH, faPaperPlane, faWhatsapp, faAmazon, faStethoscope, faRobot, faHandshake, faFolder, faUserMinus
+      faShoppingCart, faStore, faBook, faPrint, faPlus, faEdit, faTrash, faTruck, faUsers, faCheckCircle, faMoneyBillWave, faSitemap, faPlusCircle, faImage, faTag, faHashtag, faList, faDollarSign, faAlignLeft, faExclamationTriangle, faCartPlus, faHeart, faMobileAlt, faCamera, faTimes, faHome, faChartLine, faCog, faBars, faUserClock, faCoins, faUserPlus, faChartBar, faBell, faSearch, faSlidersH, faPaperPlane, faWhatsapp, faAmazon, faStethoscope, faRobot, faHandshake, faFolder, faUserMinus, faChevronDown, faChevronUp, faSun, faMoon, faArrowRight
     );
   }
 
   ngOnInit(): void {
+    this.syncDarkModeState();
     // Auto-sync permission groups with available views
     this.syncPermissionGroups();
 
@@ -1857,6 +1913,8 @@ export class AdminDashboardComponent implements OnInit, OnDestroy {
       return;
     }
     this.currentView = view;
+    this.showSidebar = false;
+    this.showNavResults = false;
 
     if (view === 'dashboard') {
       this.loadStats();

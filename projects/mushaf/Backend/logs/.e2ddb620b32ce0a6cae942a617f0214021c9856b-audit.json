@@ -1,0 +1,40 @@
+{
+    "keep": {
+        "days": true,
+        "amount": 30
+    },
+    "auditLog": "D:\\My projects\\Kenouz\\Backend\\logs\\.e2ddb620b32ce0a6cae942a617f0214021c9856b-audit.json",
+    "files": [
+        {
+            "date": 1797425434742,
+            "name": "D:\\My projects\\Kenouz\\Backend\\logs\\error-2026-12-16.log",
+            "hash": "e5248944de43bcc43258f56e47b710ac340240d9010cb2a638aec992b137b00e"
+        },
+        {
+            "date": 1797787985742,
+            "name": "D:\\My projects\\Kenouz\\Backend\\logs\\error-2026-12-20.log",
+            "hash": "747106b98c8de9bff34f87d56b5a2297f2f4292d9ca51bf936c41c9b5037e042"
+        },
+        {
+            "date": 1797845877496,
+            "name": "D:\\My projects\\Kenouz\\Backend\\logs\\error-2026-12-21.log",
+            "hash": "6a7eae3fe0e95c395383ccc6a15e1e7538d94ebad9ef37d99113844eb593b3d2"
+        },
+        {
+            "date": 1798129589487,
+            "name": "D:\\My projects\\Kenouz\\Backend\\logs\\error-2026-12-24.log",
+            "hash": "e5a90239ce8bb8f0235c0cf333f5d391e9e856d36a8c198024c93ddd81ef08e7"
+        },
+        {
+            "date": 1798215126808,
+            "name": "D:\\My projects\\Kenouz\\Backend\\logs\\error-2026-12-25.log",
+            "hash": "f765e952ba1d0523986bd8342542414e10c807fb1eb784f5a004a751fcdf70d0"
+        },
+        {
+            "date": 1798236437632,
+            "name": "D:\\My projects\\Kenouz\\Backend\\logs\\error-2026-12-26.log",
+            "hash": "9c305f14e6f5c69c30fdd617962cd2f77e54f87de8c78d5124f7a2889e710d0f"
+        }
+    ],
+    "hashType": "sha256"
+}

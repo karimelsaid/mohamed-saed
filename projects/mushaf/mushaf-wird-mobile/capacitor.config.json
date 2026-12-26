@@ -1,7 +1,7 @@
 {
   "appId": "com.kenouz.mushafwird",
   "appName": "مصحف وِرد",
-  "webDir": "../Backend/dist/mushaf-wird/browser",
+  "webDir": "../../../Backend/dist/mushaf-wird/browser",
   "bundledWebRuntime": false,
   "server": {
     "iosScheme": "capacitor",

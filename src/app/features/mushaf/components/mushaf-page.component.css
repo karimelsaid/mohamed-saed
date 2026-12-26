@@ -2917,7 +2917,7 @@
 
   /* Optimized for readability and definitive containment */
 
-  font-size: clamp(16px, 5.5vw, 40px) !important;
+  font-size: calc(clamp(16px, 5.5vw, 40px) * var(--mushaf-font-scale, 1)) !important;
 
   /* Reduced to 5.15vw to provide definitive room for unshrinkable words/gaps on narrow screens */
 
@@ -3021,7 +3021,7 @@
 
     /* Capped at 80px to prevent overlapping on large screens */
 
-    font-size: clamp(30px, 12vmin, 80px) !important;
+    font-size: calc(clamp(30px, 12vmin, 80px) * var(--mushaf-font-scale, 1)) !important;
 
     padding: 0 5%;
 
@@ -3081,7 +3081,7 @@
 
   font-family: "QCF_BSML", "Amiri", serif;
 
-  font-size: 5vmin !important;
+  font-size: calc(5vmin * var(--mushaf-font-scale, 1)) !important;
 
   /* Further reduced for delicate look */
 
@@ -10240,6 +10240,8 @@ input:checked+.slider:before {
   /* Increased from 40px and made flexible */
 
   left: 50%;
+
+  right: auto;
 
   transform: translateX(-50%);
 

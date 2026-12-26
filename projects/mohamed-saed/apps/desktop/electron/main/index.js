@@ -394,7 +394,7 @@ function registerCoreHandlers() {
   });
 
   ipcRouter.register('booking:return', async (payload) => {
-    return bookingEngineService.returnAndSettleBooking(payload.bookingId, payload.actualReturnDate, payload.damageFee, payload.inspectionNotes, payload.remainingPaid);
+    return bookingEngineService.returnAndSettleBooking(payload.bookingId, payload.actualReturnDate, payload.damageFee, payload.inspectionNotes, payload.remainingPaid, payload.paymentMethod);
   });
 
   ipcRouter.register('booking:cancel', async (payload) => {
@@ -512,6 +512,23 @@ function registerCoreHandlers() {
     return financeEngineService.settleEmployeeAdvances(payload || {});
   });
 
+  // HR: Payroll / Commission / Attendance
+  ipcRouter.register('finance:update-employee', async (payload) => {
+    return financeEngineService.updateEmployee((payload || {}).employeeId || (payload || {}).id, payload || {});
+  });
+  ipcRouter.register('finance:set-attendance', async (payload) => {
+    return financeEngineService.setAttendance(payload || {});
+  });
+  ipcRouter.register('finance:get-attendance', async (payload) => {
+    return financeEngineService.getAttendance(payload || {});
+  });
+  ipcRouter.register('finance:get-attendance-summary', async (payload) => {
+    return financeEngineService.getAttendanceSummary(payload || {});
+  });
+  ipcRouter.register('finance:get-employee-payroll', async (payload) => {
+    return financeEngineService.getEmployeePayroll((payload || {}).employeeId || (payload || {}).id, payload || {});
+  });
+
   // Payments Handlers
   ipcRouter.register('payments:get-list', async (payload) => {
     let sql = `
@@ -619,8 +636,8 @@ function registerCoreHandlers() {
     return whatsappDirectService.sendMessage(payload);
   });
 
-  ipcRouter.register('whatsapp:run-auto-alerts', async () => {
-    return tasksNotificationsService.runAutoAlerts(whatsappDirectService, settingsService);
+  ipcRouter.register('whatsapp:run-auto-alerts', async (payload) => {
+    return tasksNotificationsService.runAutoAlerts(whatsappDirectService, settingsService, { manual: !!(payload && payload.manual) });
   });
 
   ipcRouter.register('whatsapp:get-logs', async (payload) => {

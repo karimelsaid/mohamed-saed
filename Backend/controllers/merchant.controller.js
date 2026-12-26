@@ -355,6 +355,7 @@ async function addProduct(req, res) {
       copyType: isBookCategoryName(product_category) ? (copyType || '') : '',
       condition: condition || '',
       status: 'pending',
+      amazonStatus: 'not_applicable',
       merchantId: req.merchant._id,
       merchantName: merchantDisplayName,
       publisher: isBookCategoryName(product_category) ? merchantDisplayName : '',

@@ -932,152 +932,247 @@ let ebookMappingsCache = {
   expiresAt: 0
 };
 
+let adminBaseProductsCache = {
+  products: null,
+  availablePublishers: [],
+  availableMerchants: [],
+  expiresAt: 0
+};
+
+async function getMergedAdminBaseProducts(includeDigital) {
+  const now = Date.now();
+  if (!includeDigital && adminBaseProductsCache.products && adminBaseProductsCache.expiresAt > now) {
+    return {
+      products: adminBaseProductsCache.products.map(p => ({ ...p })),
+      availablePublishers: adminBaseProductsCache.availablePublishers,
+      availableMerchants: adminBaseProductsCache.availableMerchants
+    };
+  }
+
+  const fs = require('fs').promises;
+  const fsSync = require('fs');
+  const path = require('path');
+  const outputPath = path.join(__dirname, '..', 'output.json');
+  const ebookMappingsPath = path.join(__dirname, '..', 'ebook-mappings.json');
+  let products;
+
+  // Always use local output.json if available
+  try {
+    const fileContent = await fs.readFile(outputPath, 'utf-8');
+    products = JSON.parse(fileContent);
+  } catch (err) {
+    products = await downloadAndConvertExcel(process.env.GOOGLE_DRIVE_FILE_ID);
+  }
+
+  // Merge linkedEbookId from persistent ebook-mappings.json
+  let ebookMappings = null;
+  let validEbookIdSet = null;
+
+  if (ebookMappingsCache.expiresAt > Date.now() && ebookMappingsCache.mappings && ebookMappingsCache.validEbookIds) {
+    ebookMappings = ebookMappingsCache.mappings;
+    validEbookIdSet = ebookMappingsCache.validEbookIds;
+  } else {
+    try {
+      if (fsSync.existsSync(ebookMappingsPath)) {
+        const mappingsContent = await fs.readFile(ebookMappingsPath, 'utf-8');
+        ebookMappings = JSON.parse(mappingsContent);
+      } else {
+        ebookMappings = {};
+      }
+      const validEbookIds = await Ebook.find({}, '_id').lean();
+      validEbookIdSet = new Set(validEbookIds.map(e => e._id.toString()));
+
+      ebookMappingsCache = {
+        mappings: ebookMappings,
+        validEbookIds: validEbookIdSet,
+        expiresAt: Date.now() + 5 * 60 * 1000
+      };
+    } catch (e) {
+      console.error('Error loading ebook mappings cache:', e);
+      ebookMappings = {};
+      validEbookIdSet = new Set();
+    }
+  }
+
+  let mappingsChanged = false;
+  products.forEach(product => {
+    const barcode = String(product.products_id).trim();
+    if (ebookMappings[barcode]) {
+      const mappedId = ebookMappings[barcode];
+      if (validEbookIdSet.has(mappedId)) {
+        product.linkedEbookId = mappedId;
+      } else {
+        delete ebookMappings[barcode];
+        mappingsChanged = true;
+        delete product.linkedEbookId;
+      }
+    } else if (product.linkedEbookId) {
+      if (validEbookIdSet.has(product.linkedEbookId)) {
+        ebookMappings[barcode] = product.linkedEbookId;
+        mappingsChanged = true;
+      }
+    }
+  });
+
+  if (mappingsChanged) {
+    try {
+      await fs.writeFile(ebookMappingsPath, JSON.stringify(ebookMappings, null, 2));
+      ebookMappingsCache.mappings = ebookMappings;
+    } catch (writeErr) {
+      console.error('Error writing ebook-mappings.json:', writeErr);
+    }
+  }
+
+  if (!includeDigital) {
+    products = products.filter(p => p.is_digital !== true && p.is_digital !== 'true');
+  }
+
+  // Deduplicate products
+  const seen = new Set();
+  products = products.filter(p => {
+    const key = (p.product_name || '') + '||' + (p.image_path || '');
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+
+  // Merge approved products from MongoDB
+  try {
+    const dbProducts = await Product.find({ status: 'approved' })
+      .select('product_name product_price price_cost product_quantity product_category product_description products_id barcode images product_image merchantId merchantName publisher weight length width height copyType condition createdAt lastStockUpdate')
+      .lean();
+
+    if (dbProducts.length > 0) {
+      const productByKey = new Map();
+      products.forEach(p => {
+        const key = String(p.products_id || p.barcode || p._id || '');
+        if (key) productByKey.set(key, p);
+      });
+
+      const merchantIds = [...new Set(dbProducts.map(p => p.merchantId && p.merchantId.toString()).filter(Boolean))];
+      const merchants = merchantIds.length
+        ? await User.find({ _id: { $in: merchantIds } }).select('username name merchantName').lean()
+        : [];
+      const merchantNameMap = new Map(merchants.map(m => [m._id.toString(), m.merchantName || m.name || m.username]));
+
+      dbProducts.forEach(p => {
+        const pid = String(p.products_id || p.barcode || p._id);
+        if (!pid) return;
+        const existing = productByKey.get(pid);
+        if (existing) {
+          if (p.copyType && !existing.copyType) existing.copyType = p.copyType;
+          if (p.condition && !existing.condition) existing.condition = p.condition;
+          return;
+        }
+        const imgFile = (p.images && p.images[0]) || `${pid}.webp`;
+        const mid = p.merchantId ? p.merchantId.toString() : null;
+        const isAdminProduct = mid === '69d11b07df78621a8d7b1559';
+        const newItem = {
+          ...p,
+          products_id: pid,
+          barcode: p.barcode || pid,
+          product_image: imgFile,
+          merchantId: isAdminProduct ? '69d11b07df78621a8d7b1559' : p.merchantId,
+          merchantName: isAdminProduct ? p.merchantName : (p.merchantName || (mid ? merchantNameMap.get(mid) : undefined)),
+          isDbProduct: true
+        };
+        productByKey.set(pid, newItem);
+        products.push(newItem);
+      });
+    }
+  } catch (mergeErr) {
+    console.error('Error merging MongoDB products into admin list:', mergeErr);
+  }
+
+  const availablePublishers = [...new Set(products.map(p => p.publisher).filter(p => typeof p === 'string' && p.trim() !== ''))];
+  const availableMerchants = [...new Set(products.map(p => p.merchantName).filter(p => typeof p === 'string' && p.trim() !== ''))];
+
+  if (!includeDigital) {
+    adminBaseProductsCache = {
+      products,
+      availablePublishers,
+      availableMerchants,
+      expiresAt: Date.now() + 30 * 1000 // 30s cache for snappy search/filter/pagination
+    };
+    return {
+      products: products.map(p => ({ ...p })),
+      availablePublishers,
+      availableMerchants
+    };
+  }
+
+  return { products, availablePublishers, availableMerchants };
+}
+
+function filterAdminProducts(products, query) {
+  const {
+    searchTerm,
+    category,
+    ebookFilter,
+    merchantFilter,
+    publisherFilter,
+    copyTypeFilter
+  } = query;
+
+  let result = products;
+
+  if (category && category !== 'جميع الفئات') {
+    result = result.filter(p => p.product_category === category);
+  }
+
+  if (ebookFilter === 'withEbook') {
+    result = result.filter(p => p.linkedEbookId);
+  } else if (ebookFilter === 'withoutEbook') {
+    result = result.filter(p => !p.linkedEbookId);
+  }
+
+  if (merchantFilter && merchantFilter !== 'all') {
+    if (merchantFilter === 'admin') {
+      result = result.filter(p => !p.merchantId || p.merchantId === '69d11b07df78621a8d7b1559');
+    } else {
+      result = result.filter(p => p.merchantName === merchantFilter);
+    }
+  }
+
+  if (publisherFilter && publisherFilter !== 'all') {
+    result = result.filter(p => p.publisher === publisherFilter);
+  }
+
+  if (copyTypeFilter && copyTypeFilter !== 'all') {
+    if (copyTypeFilter === 'أصلي') {
+      result = result.filter(p => p.copyType === 'أصلي' || p.copyType === 'original');
+    } else if (copyTypeFilter === 'هاي كوبي') {
+      result = result.filter(p => p.copyType === 'هاي كوبي' || p.copyType === 'copy' || p.copyType === 'كوبي');
+    } else {
+      result = result.filter(p => p.copyType === copyTypeFilter);
+    }
+  }
+
+  if (searchTerm) {
+    const lowerSearch = searchTerm.toLowerCase().trim();
+    result = result.filter(p => {
+      const name = (p.product_name || '').toLowerCase();
+      const barcode = (p.barcode || '').toLowerCase();
+      const id = String(p.products_id || '').toLowerCase();
+      return name.includes(lowerSearch) || barcode.includes(lowerSearch) || id.includes(lowerSearch);
+    });
+  }
+
+  return result;
+}
+
 async function listProducts(req, res) {
   try {
-    const fs = require('fs').promises;
-    const fsSync = require('fs');
-    const path = require('path');
-    const outputPath = path.join(__dirname, '..', 'output.json');
-    const ebookMappingsPath = path.join(__dirname, '..', 'ebook-mappings.json');
-    let products;
-
-    // Always use local output.json if available
-    try {
-      const fileContent = await fs.readFile(outputPath, 'utf-8');
-      products = JSON.parse(fileContent);
-    } catch (err) {
-      // File doesn't exist or error, download from Google Drive
-      products = await downloadAndConvertExcel(process.env.GOOGLE_DRIVE_FILE_ID);
-    }
-
-    // Merge linkedEbookId from persistent ebook-mappings.json
-    let ebookMappings = null;
-    let validEbookIdSet = null;
-    
-    if (ebookMappingsCache.expiresAt > Date.now() && ebookMappingsCache.mappings && ebookMappingsCache.validEbookIds) {
-      ebookMappings = ebookMappingsCache.mappings;
-      validEbookIdSet = ebookMappingsCache.validEbookIds;
-    } else {
-      try {
-        if (fsSync.existsSync(ebookMappingsPath)) {
-          const mappingsContent = await fs.readFile(ebookMappingsPath, 'utf-8');
-          ebookMappings = JSON.parse(mappingsContent);
-        } else {
-          ebookMappings = {};
-        }
-        const validEbookIds = await Ebook.find({}, '_id').lean();
-        validEbookIdSet = new Set(validEbookIds.map(e => e._id.toString()));
-        
-        ebookMappingsCache = {
-          mappings: ebookMappings,
-          validEbookIds: validEbookIdSet,
-          expiresAt: Date.now() + 5 * 60 * 1000 // 5 mins cache
-        };
-      } catch (e) {
-        console.error('Error loading ebook mappings cache:', e);
-        ebookMappings = {};
-        validEbookIdSet = new Set();
-      }
-    }
-
-    let mappingsChanged = false;
-    products.forEach(product => {
-      const barcode = String(product.products_id).trim();
-      if (ebookMappings[barcode]) {
-        const mappedId = ebookMappings[barcode];
-        if (validEbookIdSet.has(mappedId)) {
-          product.linkedEbookId = mappedId;
-        } else {
-          // Found a stale mapping, remove it
-          delete ebookMappings[barcode];
-          mappingsChanged = true;
-          delete product.linkedEbookId;
-        }
-      } else if (product.linkedEbookId) {
-        if (validEbookIdSet.has(product.linkedEbookId)) {
-          ebookMappings[barcode] = product.linkedEbookId;
-          mappingsChanged = true;
-        }
-      }
-    });
-
-    if (mappingsChanged) {
-      try {
-        await fs.writeFile(ebookMappingsPath, JSON.stringify(ebookMappings, null, 2));
-        console.log('🧹 Cleaned up stale ebook mappings');
-        // Update cache
-        ebookMappingsCache.mappings = ebookMappings;
-      } catch (writeErr) {
-        console.error('Error writing ebook-mappings.json:', writeErr);
-      }
-    }
-
-    // Filter out digital products from the physical inventory view
-    const { includeDigital } = req.query;
-    if (includeDigital !== 'true') {
-      products = products.filter(p => p.is_digital !== true && p.is_digital !== 'true');
-    }
-
-    // Deduplicate products (same name + same image_path = true duplicate)
-    const seen = new Set();
-    products = products.filter(p => {
-      const key = (p.product_name || '') + '||' + (p.image_path || '');
-      if (seen.has(key)) return false;
-      seen.add(key);
-      return true;
-    });
-
-    // Merge approved products from MongoDB (merchant products may not be in output.json)
-    try {
-      const dbProducts = await Product.find({ status: 'approved' })
-        .select('product_name product_price price_cost product_quantity product_category product_description products_id barcode images product_image merchantId merchantName publisher weight length width height copyType condition createdAt lastStockUpdate')
-        .lean();
-
-      if (dbProducts.length > 0) {
-        const existingKeys = new Set(products.map(p => String(p.products_id || p.barcode || p._id)));
-
-        // Resolve merchant display names for products missing merchantName
-        const merchantIds = [...new Set(dbProducts.map(p => p.merchantId && p.merchantId.toString()).filter(Boolean))];
-        const merchants = merchantIds.length
-          ? await User.find({ _id: { $in: merchantIds } }).select('username name merchantName').lean()
-          : [];
-        const merchantNameMap = new Map(merchants.map(m => [m._id.toString(), m.merchantName || m.name || m.username]));
-
-        dbProducts.forEach(p => {
-          const pid = String(p.products_id || p.barcode || p._id);
-          if (!pid || existingKeys.has(pid)) return;
-          existingKeys.add(pid);
-          const imgFile = (p.images && p.images[0]) || `${pid}.webp`;
-          const mid = p.merchantId ? p.merchantId.toString() : null;
-          const isAdminProduct = mid === '69d11b07df78621a8d7b1559';
-          products.push({
-            ...p,
-            products_id: pid,
-            barcode: p.barcode || pid,
-            product_image: imgFile,
-            merchantId: isAdminProduct ? '69d11b07df78621a8d7b1559' : p.merchantId,
-            merchantName: isAdminProduct ? p.merchantName : (p.merchantName || (mid ? merchantNameMap.get(mid) : undefined)),
-            isDbProduct: true
-          });
-        });
-      }
-    } catch (mergeErr) {
-      console.error('Error merging MongoDB products into admin list:', mergeErr);
-    }
-
-    // Extract unique publishers and merchants before applying filters/pagination
-    const availablePublishers = [...new Set(products.map(p => p.publisher).filter(p => typeof p === 'string' && p.trim() !== ''))];
-    const availableMerchants = [...new Set(products.map(p => p.merchantName).filter(p => typeof p === 'string' && p.trim() !== ''))];
+    const includeDigital = req.query.includeDigital === 'true';
+    const baseData = await getMergedAdminBaseProducts(includeDigital);
+    let products = baseData.products;
+    const availablePublishers = baseData.availablePublishers;
+    const availableMerchants = baseData.availableMerchants;
 
     // Server-Side Filtering, Searching, and Sorting
     const {
       page = 1,
       limit = 50,
-      searchTerm,
-      category,
-      ebookFilter,
-      merchantFilter,
-      publisherFilter,
       sortField,
       sortDirection = 'asc',
       all = 'false'
@@ -1086,86 +1181,9 @@ async function listProducts(req, res) {
     const pageNum = parseInt(page, 10) || 1;
     const limitNum = parseInt(limit, 10) || 50;
 
-    // Apply category filter
-    if (category && category !== 'جميع الفئات') {
-      products = products.filter(p => p.product_category === category);
-    }
+    products = filterAdminProducts(products, req.query);
 
-    // Apply ebook filter
-    if (ebookFilter === 'withEbook') {
-      products = products.filter(p => p.linkedEbookId);
-    } else if (ebookFilter === 'withoutEbook') {
-      products = products.filter(p => !p.linkedEbookId);
-    }
-
-    // Apply Merchant filter
-    if (merchantFilter && merchantFilter !== 'all') {
-      if (merchantFilter === 'admin') {
-        products = products.filter(p => !p.merchantId || p.merchantId === '69d11b07df78621a8d7b1559');
-      } else {
-        products = products.filter(p => p.merchantName === merchantFilter);
-      }
-    }
-
-    // Apply Publisher filter
-    if (publisherFilter && publisherFilter !== 'all') {
-      products = products.filter(p => p.publisher === publisherFilter);
-    }
-
-    // Apply Search filter
-    if (searchTerm) {
-      const lowerSearch = searchTerm.toLowerCase().trim();
-      products = products.filter(p => {
-        const name = (p.product_name || '').toLowerCase();
-        const barcode = (p.barcode || '').toLowerCase();
-        const id = String(p.products_id || '').toLowerCase();
-        return name.includes(lowerSearch) || barcode.includes(lowerSearch) || id.includes(lowerSearch);
-      });
-    }
-
-    // Merge Amazon data from MongoDB
-    try {
-      const Product = require('../models/Product.model');
-      const productIds = products.map(p => String(p.products_id || p.barcode)).filter(id => id);
-      
-      if (productIds.length > 0) {
-        const amazonProducts = await Product.find({
-          $or: [
-            { products_id: { $in: productIds } },
-            { barcode: { $in: productIds } }
-          ]
-        }).select('products_id barcode amazonStatus amazonSku amazonAsin amazonSubmissionId amazonSyncedAt amazonLastError amazonRetryCount amazonSyncInProgress amazonJobId');
-        
-        // Create a map for quick lookup
-        const amazonMap = new Map();
-        amazonProducts.forEach(ap => {
-          const key = String(ap.products_id || ap.barcode);
-          amazonMap.set(key, ap);
-        });
-        
-        // Merge Amazon data into products
-        products.forEach(product => {
-          const key = String(product.products_id || product.barcode);
-          const amazonData = amazonMap.get(key);
-          if (amazonData) {
-            product.amazonStatus = amazonData.amazonStatus;
-            product.amazonSku = amazonData.amazonSku;
-            product.amazonAsin = amazonData.amazonAsin;
-            product.amazonSubmissionId = amazonData.amazonSubmissionId;
-            product.amazonSyncedAt = amazonData.amazonSyncedAt;
-            product.amazonLastError = amazonData.amazonLastError;
-            product.amazonRetryCount = amazonData.amazonRetryCount;
-            product.amazonSyncInProgress = amazonData.amazonSyncInProgress;
-            product.amazonJobId = amazonData.amazonJobId;
-          }
-        });
-      }
-    } catch (error) {
-      console.error('Error merging Amazon data:', error);
-      // Continue without Amazon data if there's an error
-    }
-
-    // Apply Sorting
+    // Apply Sorting BEFORE pagination
     if (sortField) {
       products.sort((a, b) => {
         let aValue = a[sortField];
@@ -1202,10 +1220,48 @@ async function listProducts(req, res) {
 
     const totalCount = products.length;
 
-    // Apply Pagination
+    // Apply Pagination BEFORE fetching Amazon MongoDB metadata so we only query the visible page
     if (all !== 'true') {
       const startIndex = (pageNum - 1) * limitNum;
       products = products.slice(startIndex, startIndex + limitNum);
+    }
+
+    // Merge Amazon data from MongoDB for the paginated products only
+    try {
+      const productIds = products.map(p => String(p.products_id || p.barcode)).filter(id => id);
+
+      if (productIds.length > 0) {
+        const amazonProducts = await Product.find({
+          $or: [
+            { products_id: { $in: productIds } },
+            { barcode: { $in: productIds } }
+          ]
+        }).select('products_id barcode amazonStatus amazonSku amazonAsin amazonSubmissionId amazonSyncedAt amazonLastError amazonRetryCount amazonSyncInProgress amazonJobId').lean();
+
+        const amazonMap = new Map();
+        amazonProducts.forEach(ap => {
+          const key = String(ap.products_id || ap.barcode);
+          amazonMap.set(key, ap);
+        });
+
+        products.forEach(product => {
+          const key = String(product.products_id || product.barcode);
+          const amazonData = amazonMap.get(key);
+          if (amazonData) {
+            product.amazonStatus = amazonData.amazonStatus;
+            product.amazonSku = amazonData.amazonSku;
+            product.amazonAsin = amazonData.amazonAsin;
+            product.amazonSubmissionId = amazonData.amazonSubmissionId;
+            product.amazonSyncedAt = amazonData.amazonSyncedAt;
+            product.amazonLastError = amazonData.amazonLastError;
+            product.amazonRetryCount = amazonData.amazonRetryCount;
+            product.amazonSyncInProgress = amazonData.amazonSyncInProgress;
+            product.amazonJobId = amazonData.amazonJobId;
+          }
+        });
+      }
+    } catch (error) {
+      console.error('Error merging Amazon data:', error);
     }
 
     res.json({ success: true, products, totalCount, availablePublishers, availableMerchants });
@@ -1213,6 +1269,229 @@ async function listProducts(req, res) {
     console.error('Error in listProducts:', error);
     res.status(500).json({ success: false, message: 'Server error' });
   }
+}
+
+// ============================================================================
+// Resumable Background Amazon Publish Job & Filtered Unpublished Selection
+// ============================================================================
+const adminAmazonPublishJobs = new Map();
+const ADMIN_AMAZON_PUBLISH_JOB_FILE = require('path').join(__dirname, '..', 'logs', 'admin-amazon-publish-job.json');
+
+function persistAdminPublishJob(job) {
+  try {
+    const fsSync = require('fs');
+    const pathMod = require('path');
+    const dir = pathMod.dirname(ADMIN_AMAZON_PUBLISH_JOB_FILE);
+    if (!fsSync.existsSync(dir)) {
+      fsSync.mkdirSync(dir, { recursive: true });
+    }
+    const { _isLoopActive, ...serializable } = job;
+    fsSync.writeFileSync(ADMIN_AMAZON_PUBLISH_JOB_FILE, JSON.stringify(serializable), 'utf8');
+  } catch (err) {
+    console.warn('⚠️ [Admin Amazon Publish] Failed to persist job:', err.message);
+  }
+}
+
+function loadAdminPublishJobFromDisk() {
+  try {
+    const fsSync = require('fs');
+    if (!fsSync.existsSync(ADMIN_AMAZON_PUBLISH_JOB_FILE)) return null;
+    const raw = fsSync.readFileSync(ADMIN_AMAZON_PUBLISH_JOB_FILE, 'utf8');
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (!parsed || !parsed.jobId) return null;
+    if (parsed.status === 'running' && Array.isArray(parsed.productIds) && parsed.processed < parsed.productIds.length) {
+      parsed.status = 'paused';
+    }
+    parsed._isLoopActive = false;
+    adminAmazonPublishJobs.set(parsed.jobId, parsed);
+    return parsed;
+  } catch (err) {
+    console.warn('⚠️ [Admin Amazon Publish] Failed to load persisted job:', err.message);
+    return null;
+  }
+}
+
+function findAdminPublishJob(jobId) {
+  if (!jobId) return null;
+  let job = adminAmazonPublishJobs.get(jobId);
+  if (!job) {
+    const diskJob = loadAdminPublishJobFromDisk();
+    if (diskJob && diskJob.jobId === jobId) {
+      job = diskJob;
+    }
+  }
+  return job || null;
+}
+
+function serializeAdminPublishJob(job) {
+  if (!job) return null;
+  const { productIds, _isLoopActive, ...publicJob } = job;
+  return publicJob;
+}
+
+function runAdminPublishTasks(job) {
+  if (job._isLoopActive) return;
+  job._isLoopActive = true;
+  job.status = 'running';
+  const AmazonWorkflowService = require('../services/amazon/amazon-workflow.service');
+
+  (async () => {
+    while (job.processed < job.productIds.length) {
+      const productId = job.productIds[job.processed];
+      try {
+        await Product.findOneAndUpdate(
+          { $or: [{ products_id: productId }, ...(require('mongoose').Types.ObjectId.isValid(productId) ? [{ _id: productId }] : [])] },
+          { amazonStatus: 'publishing', amazonSyncInProgress: true, amazonRetryCount: 0, amazonLastError: null }
+        );
+        const result = await AmazonWorkflowService.publishProduct(productId);
+        if (result && result.success === false) {
+          job.failed++;
+        } else {
+          job.succeeded++;
+        }
+      } catch (err) {
+        job.failed++;
+        console.error(`❌ [Admin Amazon Publish] Failed for ${productId}:`, err.message);
+      }
+      job.processed++;
+      if (job.processed % 2 === 0 || job.processed === job.productIds.length) {
+        persistAdminPublishJob(job);
+      }
+      if (job.processed < job.productIds.length) {
+        await new Promise(resolve => setTimeout(resolve, 1200));
+      }
+    }
+    job.status = 'completed';
+    job.completedAt = new Date().toISOString();
+    job._isLoopActive = false;
+    persistAdminPublishJob(job);
+  })();
+}
+
+loadAdminPublishJobFromDisk();
+
+async function getUnpublishedAmazonProductIds(req, res) {
+  try {
+    const baseData = await getMergedAdminBaseProducts(false);
+    const filtered = filterAdminProducts(baseData.products, req.query);
+    const candidateIds = filtered
+      .map(p => String(p.products_id || p.barcode || ''))
+      .filter(Boolean);
+
+    if (candidateIds.length === 0) {
+      return res.json({ success: true, count: 0, productIds: [] });
+    }
+
+    const dbRecords = await Product.find({
+      $or: [{ products_id: { $in: candidateIds } }, { barcode: { $in: candidateIds } }]
+    }).select('products_id barcode amazonStatus amazonAsin status').lean();
+
+    const dbMap = new Map();
+    dbRecords.forEach(r => {
+      const key = String(r.products_id || r.barcode || '');
+      if (key) dbMap.set(key, r);
+    });
+
+    const allowedPublishStatuses = new Set(['', 'pending', 'not_submitted', 'failed', 'incomplete']);
+    const unpublishedIds = [];
+    for (const p of filtered) {
+      const pid = String(p.products_id || p.barcode || '');
+      if (!pid) continue;
+      if (p.status === 'rejected') continue;
+      const dbRec = dbMap.get(pid);
+      if (dbRec) {
+        if (dbRec.status === 'rejected') continue;
+        if (dbRec.amazonAsin) continue;
+        const st = dbRec.amazonStatus ? String(dbRec.amazonStatus).trim() : '';
+        if (st && !allowedPublishStatuses.has(st)) continue;
+      }
+      unpublishedIds.push(pid);
+    }
+
+    res.json({ success: true, count: unpublishedIds.length, productIds: unpublishedIds });
+  } catch (error) {
+    console.error('Error in getUnpublishedAmazonProductIds:', error);
+    res.status(500).json({ success: false, message: 'فشل في جلب المنتجات غير المنشورة' });
+  }
+}
+
+async function startAdminAmazonPublishJob(req, res) {
+  try {
+    const { productIds } = req.body;
+    if (!Array.isArray(productIds) || productIds.length === 0) {
+      return res.status(400).json({ success: false, message: 'يجب تحديد منتج واحد على الأقل' });
+    }
+
+    const uniqueIds = Array.from(new Set(productIds.map(id => String(id).trim()).filter(Boolean)));
+    const jobId = `amz_pub_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+    const job = {
+      jobId,
+      total: uniqueIds.length,
+      processed: 0,
+      succeeded: 0,
+      failed: 0,
+      status: 'running',
+      startedAt: new Date().toISOString(),
+      completedAt: null,
+      dismissed: false,
+      productIds: uniqueIds,
+      _isLoopActive: false
+    };
+
+    adminAmazonPublishJobs.set(jobId, job);
+    persistAdminPublishJob(job);
+    runAdminPublishTasks(job);
+
+    res.json({
+      success: true,
+      message: `تم بدء نشر ${uniqueIds.length} منتج على أمازون في الخلفية`,
+      jobId,
+      job: serializeAdminPublishJob(job)
+    });
+  } catch (error) {
+    console.error('Error in startAdminAmazonPublishJob:', error);
+    res.status(500).json({ success: false, message: 'فشل بدء النشر الجماعي على أمازون' });
+  }
+}
+
+async function getLatestAdminAmazonPublishJob(req, res) {
+  if (adminAmazonPublishJobs.size === 0) {
+    loadAdminPublishJobFromDisk();
+  }
+  const jobs = Array.from(adminAmazonPublishJobs.values());
+  const active = jobs.reverse().find(j => !j.dismissed && ['running', 'paused'].includes(j.status));
+  res.json({ success: true, data: active ? serializeAdminPublishJob(active) : null });
+}
+
+async function getAdminAmazonPublishJobStatus(req, res) {
+  const job = findAdminPublishJob(req.params.jobId);
+  if (!job) {
+    return res.status(404).json({ success: false, message: 'المهمة غير موجودة أو انتهت' });
+  }
+  res.json({ success: true, data: serializeAdminPublishJob(job) });
+}
+
+async function resumeAdminAmazonPublishJob(req, res) {
+  const job = findAdminPublishJob(req.params.jobId);
+  if (!job) {
+    return res.status(404).json({ success: false, message: 'المهمة غير موجودة أو انتهت' });
+  }
+  job.dismissed = false;
+  if (Array.isArray(job.productIds) && job.processed < job.productIds.length && !job._isLoopActive) {
+    runAdminPublishTasks(job);
+  }
+  persistAdminPublishJob(job);
+  res.json({ success: true, data: serializeAdminPublishJob(job) });
+}
+
+async function dismissAdminAmazonPublishJob(req, res) {
+  const job = findAdminPublishJob(req.params.jobId);
+  if (job) {
+    job.dismissed = true;
+    persistAdminPublishJob(job);
+  }
+  res.json({ success: true });
 }
 
 // Dedicated API to get all available filter options from the full product list
@@ -4745,6 +5024,12 @@ module.exports = {
   getCategories,
   addProduct,
   listProducts,
+  getUnpublishedAmazonProductIds,
+  startAdminAmazonPublishJob,
+  getLatestAdminAmazonPublishJob,
+  getAdminAmazonPublishJobStatus,
+  resumeAdminAmazonPublishJob,
+  dismissAdminAmazonPublishJob,
   getFilterOptions,
   updateProduct,
   replaceProductImage,

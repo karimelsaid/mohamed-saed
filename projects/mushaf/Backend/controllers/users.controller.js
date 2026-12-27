@@ -232,6 +232,9 @@ async function login(req, res) {
 
     console.log(`✅ [Login] Success for: ${normalizedEmail} (${user.role})`);
 
+    // Track visit count & timestamp non-blockingly
+    User.updateOne({ _id: user._id }, { $inc: { visitCount: 1 }, $set: { lastVisitAt: new Date() } }).catch(() => {});
+
     // Generate JWT token for all users
     const jwt = require('jsonwebtoken');
     const token = jwt.sign(
@@ -889,6 +892,10 @@ async function googleSignIn(req, res) {
       // Update existing user to add googleId if not present
       user.googleId = googleId;
       await user.save();
+    } else {
+      user.visitCount = (user.visitCount || 0) + 1;
+      user.lastVisitAt = new Date();
+      await user.save().catch(() => {});
     }
 
     // Generate JWT token
@@ -1045,6 +1052,10 @@ async function generateReferralLink(req, res) {
     if (!user.referralCode) {
       user.referralCode = Math.random().toString(36).substring(2, 15) + Math.random().toString(36).substring(2, 15);
       await user.save();
+    } else {
+      user.visitCount = (user.visitCount || 0) + 1;
+      user.lastVisitAt = new Date();
+      await user.save().catch(() => {});
     }
 
     const baseUrl = process.env.NODE_ENV === 'production' ? 'https://karamawy.com' : 'http://localhost:4200';
@@ -1090,6 +1101,10 @@ async function getReferralBalance(req, res) {
     if (!user.referralCode) {
       user.referralCode = Math.random().toString(36).substring(2, 15) + Math.random().toString(36).substring(2, 15);
       await user.save();
+    } else {
+      user.visitCount = (user.visitCount || 0) + 1;
+      user.lastVisitAt = new Date();
+      await user.save().catch(() => {});
     }
     res.json({ balance: user.referralBalance, referralCode: user.referralCode });
   } catch (error) {

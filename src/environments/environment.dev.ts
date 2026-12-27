@@ -8,5 +8,6 @@ export const environment = {
   mushafBaseUrl: 'http://localhost:3000/uploads/mushaf_assets',
   paymentCallbackUrl: 'https://karamawy.com/order/callback',
   asrServiceUrl: 'http://localhost:8000',
-  transcriptionApiUrl: '/api/transcription'
+  transcriptionApiUrl: '/api/transcription',
+  bundledMushafAssets: false
 };

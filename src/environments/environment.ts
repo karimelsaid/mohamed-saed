@@ -10,5 +10,6 @@ export const environment = {
   paymentCallbackUrl: 'https://karamawy.com/order/callback',
   // ASR Service URL for voice review
   asrServiceUrl: 'http://localhost:8000',
-  transcriptionApiUrl: '/api/transcription'
+  transcriptionApiUrl: '/api/transcription',
+  bundledMushafAssets: false
 };

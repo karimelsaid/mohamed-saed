@@ -49,6 +49,7 @@ import { YoutubeManagerComponent } from '../youtube-manager/youtube-manager.comp
 import { AdminCategoriesComponent } from '../admin-categories/admin-categories.component';
 import { HomeContentManagerComponent } from '../home-content-manager/home-content-manager.component';
 import { BackupManagerComponent } from '../backup-manager/backup-manager.component';
+import { AdminMarketingComponent } from '../admin-marketing/admin-marketing.component';
 
 interface Order {
   _id: string;
@@ -280,7 +281,7 @@ interface SystemSettings {
   };
 }
 
-export type AdminView = 'dashboard' | 'partnership' | 'partnerDashboard' | 'userIntelligence' | 'orders' | 'requestedBooks' | 'printOrders' | 'printingSettings' | 'addProduct' | 'products' | 'newPage' | 'freeShippingRules' | 'merchants' | 'staff' | 'productApproval' | 'productManagement' | 'merchantManagement' | 'merchantOrders' | 'paymentRequests' | 'userHierarchy' | 'urgencyRequests' | 'amazonCalculator' | 'ebooks' | 'mobileVersion' | 'gamificationControl' | 'notifications' | 'subscriptionControl' | 'readerFeedback' | 'promotions' | 'salesRegistration' | 'shortagesReport' | 'promotionDates' | 'salesHistory' | 'community' | 'bourseSettings' | 'automation' | 'aiControlCenter' | 'newsletter' | 'marketers' | 'specialOffers' | 'amazonDiagnostics' | 'amazonCatalog' | 'amazonAccounts' | 'amazonOrders' | 'merchantAmazonLink' | 'shippingSettings' | 'youtubeManager' | 'categories' | 'homeContent' | 'backups';
+export type AdminView = 'dashboard' | 'partnership' | 'partnerDashboard' | 'userIntelligence' | 'orders' | 'requestedBooks' | 'printOrders' | 'printingSettings' | 'addProduct' | 'products' | 'newPage' | 'freeShippingRules' | 'merchants' | 'staff' | 'productApproval' | 'productManagement' | 'merchantManagement' | 'merchantOrders' | 'paymentRequests' | 'userHierarchy' | 'urgencyRequests' | 'amazonCalculator' | 'ebooks' | 'mobileVersion' | 'gamificationControl' | 'notifications' | 'subscriptionControl' | 'readerFeedback' | 'promotions' | 'salesRegistration' | 'shortagesReport' | 'promotionDates' | 'salesHistory' | 'community' | 'bourseSettings' | 'automation' | 'aiControlCenter' | 'newsletter' | 'marketers' | 'marketing' | 'specialOffers' | 'amazonDiagnostics' | 'amazonCatalog' | 'amazonAccounts' | 'amazonOrders' | 'merchantAmazonLink' | 'shippingSettings' | 'youtubeManager' | 'categories' | 'homeContent' | 'backups';
 
 @Component({
   selector: 'app-admin-dashboard',
@@ -321,7 +322,8 @@ export type AdminView = 'dashboard' | 'partnership' | 'partnerDashboard' | 'user
     PartnershipComponent,
     AdminCategoriesComponent,
     HomeContentManagerComponent,
-    BackupManagerComponent
+    BackupManagerComponent,
+    AdminMarketingComponent
   ],
   templateUrl: './admin-dashboard.component.html',
   styleUrls: ['./admin-dashboard.component.css']
@@ -872,9 +874,13 @@ export class AdminDashboardComponent implements OnInit, OnDestroy {
   // Ebook filter property
   ebookFilter: 'all' | 'withEbook' | 'withoutEbook' = 'all';
 
-  // New Merchant and Publisher filters for the main table
+  // New Merchant, Publisher and CopyType filters for the main table
   merchantFilter: string = 'all';
   publisherFilter: string = 'all';
+  copyTypeFilter: string = 'all';
+  isLoadingProducts: boolean = false;
+  private productsRequestSub: Subscription | null = null;
+  private searchDebounceTimer: any = null;
 
   // --- Newsletter Management ---
   newsletterSubscribers: any[] = [];
@@ -920,6 +926,18 @@ export class AdminDashboardComponent implements OnInit, OnDestroy {
 
   // Multi-select properties
   selectedProducts: Set<string> = new Set();
+  isSelectingUnpublishedAmazon: boolean = false;
+  activeAmazonPublishJob: {
+    jobId?: string;
+    status: 'submitting' | 'running' | 'paused' | 'disconnected' | 'completed' | 'error';
+    total: number;
+    processed: number;
+    succeeded: number;
+    failed: number;
+    label: string;
+  } | null = null;
+  private amazonPublishPollTimer: any = null;
+  private readonly ADMIN_AMZ_PUBLISH_JOB_KEY = 'admin_active_amazon_publish_job_id';
   selectedOrders: Set<string> = new Set();
   selectedPrintOrders: Set<string> = new Set();
 
@@ -1100,6 +1118,7 @@ export class AdminDashboardComponent implements OnInit, OnDestroy {
     'aiControlCenter': 'AI Control Center',
     'newsletter': 'القائمة البريدية',
     'marketers': 'إدارة المسوقين العملاء',
+    'marketing': 'مركز التسويق الذكي (واتساب + بريد)',
     'specialOffers': 'إدارة العروض الخاصة (Emails)',
     'amazonDiagnostics': 'Amazon Diagnostics',
     'amazonCatalog': 'كتالوج أمازون',
@@ -1841,6 +1860,7 @@ export class AdminDashboardComponent implements OnInit, OnDestroy {
 
   ngOnInit(): void {
     this.syncDarkModeState();
+    this.restoreAmazonPublishJob();
     // Auto-sync permission groups with available views
     this.syncPermissionGroups();
 
@@ -1889,6 +1909,13 @@ export class AdminDashboardComponent implements OnInit, OnDestroy {
   }
 
   ngOnDestroy(): void {
+    this.stopAmazonPublishPolling();
+    if (this.searchDebounceTimer) {
+      clearTimeout(this.searchDebounceTimer);
+    }
+    if (this.productsRequestSub) {
+      this.productsRequestSub.unsubscribe();
+    }
     if (this.modalServiceSubscription) {
       this.modalServiceSubscription.unsubscribe();
     }
@@ -2352,17 +2379,25 @@ export class AdminDashboardComponent implements OnInit, OnDestroy {
   }
 
   loadProducts(): void {
+    if (this.productsRequestSub) {
+      this.productsRequestSub.unsubscribe();
+      this.productsRequestSub = null;
+    }
+    this.isLoadingProducts = true;
+
     const params = `?page=${this.productsPage}&limit=${this.productsPageSize}` +
                    `&searchTerm=${encodeURIComponent(this.searchTerm || '')}` +
                    `&category=${encodeURIComponent(this.currentFilter || '')}` +
                    `&ebookFilter=${this.ebookFilter || ''}` +
                    `&merchantFilter=${this.merchantFilter || ''}` +
                    `&publisherFilter=${encodeURIComponent(this.publisherFilter || '')}` +
+                   `&copyTypeFilter=${encodeURIComponent(this.copyTypeFilter || '')}` +
                    `&sortField=${this.sortField || ''}` +
                    `&sortDirection=${this.sortDirection || 'asc'}`;
 
-    this.http.get<{ success: boolean; products: Product[]; totalCount: number; availablePublishers: string[]; availableMerchants: string[] }>(`${this.backendBaseUrl}/admin/products${params}`).subscribe({
+    this.productsRequestSub = this.http.get<{ success: boolean; products: Product[]; totalCount: number; availablePublishers: string[]; availableMerchants: string[] }>(`${this.backendBaseUrl}/admin/products${params}`).subscribe({
       next: (response) => {
+        this.isLoadingProducts = false;
         if (response.success) {
           response.products.forEach((p, index) => {
             if (p.product_category && typeof p.product_category === 'string') {
@@ -2392,6 +2427,7 @@ export class AdminDashboardComponent implements OnInit, OnDestroy {
         }
       },
       error: (err) => {
+        this.isLoadingProducts = false;
         let errorMessage = 'فشل في تحميل المنتجات';
 
         if (err.status === 404) {
@@ -2540,7 +2576,12 @@ export class AdminDashboardComponent implements OnInit, OnDestroy {
   }
 
   onSearchTermChange(): void {
-    this.rebuildFilteredProducts();
+    if (this.searchDebounceTimer) {
+      clearTimeout(this.searchDebounceTimer);
+    }
+    this.searchDebounceTimer = setTimeout(() => {
+      this.rebuildFilteredProducts();
+    }, 300);
   }
 
   onEbookFilterChange(): void {
@@ -4663,13 +4704,193 @@ export class AdminDashboardComponent implements OnInit, OnDestroy {
   }
 
   
+  get amazonPublishProgressPercent(): number {
+    if (!this.activeAmazonPublishJob) return 0;
+    if (this.activeAmazonPublishJob.status === 'completed') return 100;
+    if (this.activeAmazonPublishJob.status === 'submitting') return 12;
+    if (!this.activeAmazonPublishJob.total || this.activeAmazonPublishJob.total <= 0) return 100;
+    return Math.min(99, Math.max(15, Math.round((this.activeAmazonPublishJob.processed / this.activeAmazonPublishJob.total) * 100)));
+  }
+
+  private stopAmazonPublishPolling(): void {
+    if (this.amazonPublishPollTimer) {
+      clearInterval(this.amazonPublishPollTimer);
+      this.amazonPublishPollTimer = null;
+    }
+  }
+
+  private saveAmazonPublishJobId(jobId?: string): void {
+    if (jobId && typeof localStorage !== 'undefined') {
+      localStorage.setItem(this.ADMIN_AMZ_PUBLISH_JOB_KEY, jobId);
+    }
+  }
+
+  private clearSavedAmazonPublishJobId(): void {
+    if (typeof localStorage !== 'undefined') {
+      localStorage.removeItem(this.ADMIN_AMZ_PUBLISH_JOB_KEY);
+    }
+  }
+
+  private applyAmazonPublishJobSnapshot(job: any): void {
+    if (!job) return;
+    const mappedStatus: 'running' | 'paused' | 'completed' =
+      job.status === 'completed' ? 'completed' : (job.status === 'paused' ? 'paused' : 'running');
+    this.activeAmazonPublishJob = {
+      jobId: job.jobId,
+      status: mappedStatus,
+      total: job.total ?? 0,
+      processed: job.processed ?? 0,
+      succeeded: job.succeeded ?? 0,
+      failed: job.failed ?? 0,
+      label: `نشر ${job.total ?? 0} منتج على أمازون`
+    };
+    if (mappedStatus === 'running' && job.jobId) {
+      this.saveAmazonPublishJobId(job.jobId);
+      this.startAmazonPublishPolling(job.jobId);
+    } else if (mappedStatus === 'paused' && job.jobId) {
+      this.saveAmazonPublishJobId(job.jobId);
+      this.stopAmazonPublishPolling();
+    } else if (mappedStatus === 'completed') {
+      this.clearSavedAmazonPublishJobId();
+    }
+  }
+
+  restoreAmazonPublishJob(): void {
+    const savedId = typeof localStorage !== 'undefined' ? localStorage.getItem(this.ADMIN_AMZ_PUBLISH_JOB_KEY) : null;
+    if (savedId) {
+      this.http.get<any>(`${this.backendBaseUrl}/admin/products/amazon/bulk-publish/${savedId}`).subscribe({
+        next: (res) => {
+          if (res?.data && ['running', 'paused'].includes(res.data.status)) {
+            this.applyAmazonPublishJobSnapshot(res.data);
+          } else {
+            this.clearSavedAmazonPublishJobId();
+            this.checkLatestAmazonPublishJob();
+          }
+        },
+        error: () => {
+          this.checkLatestAmazonPublishJob();
+        }
+      });
+      return;
+    }
+    this.checkLatestAmazonPublishJob();
+  }
+
+  private checkLatestAmazonPublishJob(): void {
+    this.http.get<any>(`${this.backendBaseUrl}/admin/products/amazon/bulk-publish/latest`).subscribe({
+      next: (res) => {
+        if (res?.data && ['running', 'paused'].includes(res.data.status)) {
+          this.applyAmazonPublishJobSnapshot(res.data);
+        }
+      },
+      error: () => {}
+    });
+  }
+
+  private startAmazonPublishPolling(jobId: string): void {
+    this.stopAmazonPublishPolling();
+    this.amazonPublishPollTimer = setInterval(() => {
+      this.http.get<any>(`${this.backendBaseUrl}/admin/products/amazon/bulk-publish/${jobId}`).subscribe({
+        next: (res) => {
+          const job = res?.data;
+          if (!job || !this.activeAmazonPublishJob) return;
+          this.activeAmazonPublishJob.status = job.status === 'completed' ? 'completed' : 'running';
+          this.activeAmazonPublishJob.total = job.total ?? this.activeAmazonPublishJob.total;
+          this.activeAmazonPublishJob.processed = job.processed ?? this.activeAmazonPublishJob.processed;
+          this.activeAmazonPublishJob.succeeded = job.succeeded ?? 0;
+          this.activeAmazonPublishJob.failed = job.failed ?? 0;
+          if (job.status === 'completed') {
+            this.stopAmazonPublishPolling();
+            this.clearSavedAmazonPublishJobId();
+            this.loadProducts();
+          }
+        },
+        error: () => {
+          this.stopAmazonPublishPolling();
+          if (this.activeAmazonPublishJob && this.activeAmazonPublishJob.status === 'running') {
+            this.activeAmazonPublishJob.status = 'disconnected';
+          }
+        }
+      });
+    }, 1500);
+  }
+
+  resumeAmazonPublishJob(): void {
+    const jobId = this.activeAmazonPublishJob?.jobId;
+    if (!jobId) return;
+    if (this.activeAmazonPublishJob) {
+      this.activeAmazonPublishJob.status = 'running';
+    }
+    this.http.post<any>(`${this.backendBaseUrl}/admin/products/amazon/bulk-publish/${jobId}/resume`, {}).subscribe({
+      next: (res) => {
+        if (res?.data) {
+          this.applyAmazonPublishJobSnapshot(res.data);
+        } else {
+          this.startAmazonPublishPolling(jobId);
+        }
+      },
+      error: () => {
+        this.startAmazonPublishPolling(jobId);
+      }
+    });
+  }
+
+  dismissAmazonPublishJobBanner(): void {
+    const jobId = this.activeAmazonPublishJob?.jobId;
+    this.stopAmazonPublishPolling();
+    this.clearSavedAmazonPublishJobId();
+    this.activeAmazonPublishJob = null;
+    if (jobId) {
+      this.http.post(`${this.backendBaseUrl}/admin/products/amazon/bulk-publish/${jobId}/dismiss`, {}).subscribe({ error: () => {} });
+    }
+  }
+
+  selectUnpublishedAmazonProducts(): void {
+    if (this.isSelectingUnpublishedAmazon) return;
+    this.isSelectingUnpublishedAmazon = true;
+
+    const params = `?searchTerm=${encodeURIComponent(this.searchTerm || '')}` +
+                   `&category=${encodeURIComponent(this.currentFilter || '')}` +
+                   `&ebookFilter=${this.ebookFilter || ''}` +
+                   `&merchantFilter=${this.merchantFilter || ''}` +
+                   `&publisherFilter=${encodeURIComponent(this.publisherFilter || '')}` +
+                   `&copyTypeFilter=${encodeURIComponent(this.copyTypeFilter || '')}`;
+
+    this.http.get<{ success: boolean; count: number; productIds: string[] }>(
+      `${this.backendBaseUrl}/admin/products/amazon/unpublished-ids${params}`
+    ).subscribe({
+      next: (res) => {
+        this.isSelectingUnpublishedAmazon = false;
+        const ids = res?.productIds || [];
+        this.selectedProducts.clear();
+        ids.forEach(id => this.selectedProducts.add(id));
+        if (ids.length === 0) {
+          this.showErrorModal('لا توجد منتجات غير منشورة على أمازون ضمن الفلترة الحالية.');
+        }
+        this.cdr.detectChanges();
+      },
+      error: (err) => {
+        this.isSelectingUnpublishedAmazon = false;
+        console.error('Error selecting unpublished Amazon products:', err);
+        this.showErrorModal('فشل في تحديد المنتجات غير المنشورة.');
+      }
+    });
+  }
+
   bulkPublishAmazonSelectedProducts(): void {
     const selectedIds = Array.from(this.selectedProducts);
-    
-    // Filter out products that are already published or being published
+    if (selectedIds.length === 0) {
+      this.showErrorModal('يرجى تحديد منتجات أولاً.');
+      return;
+    }
+
+    // Only include products that are eligible for "نشر على أمازون" (exclude published, pending_asin, publishing, queued, deleted, suppressed, not_applicable, rejected)
+    const allowedStatuses = new Set(['', 'pending', 'not_submitted', 'failed', 'incomplete']);
     const eligibleIds = selectedIds.filter(id => {
       const product = this.products.find(p => p.products_id === id || p['_id'] === id);
-      return product && product['amazonStatus'] !== 'published' && product['amazonStatus'] !== 'queued' && product['amazonStatus'] !== 'publishing' && !product['amazonAsin'] && product['status'] !== 'rejected';
+      if (!product) return true; // Selected from another page via filtered selection
+      const st = product['amazonStatus'] ? String(product['amazonStatus']).trim() : '';
+      return (!st || allowedStatuses.has(st)) && !product['amazonAsin'] && product['status'] !== 'rejected';
     });
 
     if (eligibleIds.length === 0) {
@@ -4678,56 +4899,51 @@ export class AdminDashboardComponent implements OnInit, OnDestroy {
     }
 
     const action = () => {
-      this.showProgressModal(`جاري بدء النشر لـ ${eligibleIds.length} منتجات على أمازون...`);
-      
-      let completed = 0;
-      let failed = 0;
-      
-      // Process products sequentially with delay to avoid SKU conflicts
-      eligibleIds.forEach((productId, index) => {
-        // Add delay between each request (2 seconds)
-        setTimeout(() => {
-          this.publishingToAmazon.add(productId);
-          
-          this.http.post(`${this.backendBaseUrl.replace('/api/admin', '/api')}/amazon/products/${productId}/amazon/publish`, {}).subscribe({
-            next: (res) => {
-              this.publishingToAmazon.delete(productId);
-              this.pollAmazonStatus(productId);
-              completed++;
-              this.checkBulkAmazonComplete(completed, failed, eligibleIds.length);
-            },
-            error: (err) => {
-              this.publishingToAmazon.delete(productId);
-              failed++;
-              this.checkBulkAmazonComplete(completed, failed, eligibleIds.length);
+      this.stopAmazonPublishPolling();
+      this.activeAmazonPublishJob = {
+        status: 'submitting',
+        total: eligibleIds.length,
+        processed: 0,
+        succeeded: 0,
+        failed: 0,
+        label: `نشر ${eligibleIds.length} منتج على أمازون`
+      };
+      this.selectedProducts.clear();
+
+      this.http.post<any>(`${this.backendBaseUrl}/admin/products/amazon/bulk-publish`, { productIds: eligibleIds }).subscribe({
+        next: (res) => {
+          if (this.activeAmazonPublishJob) {
+            this.activeAmazonPublishJob.jobId = res.jobId;
+            this.activeAmazonPublishJob.total = res.job?.total ?? eligibleIds.length;
+            this.activeAmazonPublishJob.processed = res.job?.processed ?? 0;
+            this.activeAmazonPublishJob.succeeded = res.job?.succeeded ?? 0;
+            this.activeAmazonPublishJob.failed = res.job?.failed ?? 0;
+            this.activeAmazonPublishJob.status = res.job?.status === 'completed' ? 'completed' : 'running';
+            if (this.activeAmazonPublishJob.status === 'running' && res.jobId) {
+              this.saveAmazonPublishJobId(res.jobId);
+              this.startAmazonPublishPolling(res.jobId);
             }
-          });
-        }, index * 2000); // 2 second delay between each product
+          }
+        },
+        error: (err) => {
+          const msg = err?.error?.message || 'فشل في بدء النشر على أمازون';
+          if (this.activeAmazonPublishJob) {
+            this.activeAmazonPublishJob.status = 'error';
+            this.activeAmazonPublishJob.label = msg;
+          }
+        }
       });
     };
 
     this.openModal(
       'تأكيد النشر على أمازون',
-      `هل أنت متأكد من نشر ${eligibleIds.length} منتج على أمازون؟ سيتم إرسالها إلى طابور الانتظار للعمل عليها.`,
+      `هل أنت متأكد من نشر ${eligibleIds.length} منتج على أمازون في الخلفية؟`,
       'warning',
       'تأكيد النشر',
       'إلغاء',
       true,
       action
     );
-  }
-
-  private checkBulkAmazonComplete(completed: number, failed: number, total: number) {
-    if (completed + failed === total) {
-      setTimeout(() => {
-        this.closeProgressModal();
-        if (failed === 0) {
-          this.showSuccessModal(`تم إرسال ${completed} منتجات إلى أمازون بنجاح.`);
-        } else {
-          this.showErrorModal(`تم إرسال ${completed} منتجات، وفشل إرسال ${failed} منتجات.`);
-        }
-      }, 500);
-    }
   }
 
   bulkDeleteSelectedProductsWithModal(): void {

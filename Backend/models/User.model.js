@@ -220,6 +220,8 @@ const userSchema = new mongoose.Schema({
     lastWheelSpin: { type: Date }, // To limit lucky wheel usage
     dailySpinCount: { type: Number, default: 0 }
   },
+  visitCount: { type: Number, default: 1 },
+  lastVisitAt: { type: Date, default: Date.now },
   earnedCoupons: [{
     couponId: { type: mongoose.Schema.Types.ObjectId, ref: 'Coupon' },
     code: String,

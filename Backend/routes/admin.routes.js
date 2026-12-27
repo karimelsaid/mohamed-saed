@@ -31,6 +31,12 @@ router.post('/bulk-add-products', verifyStaffPermission('addProduct'), adminCont
 
 // Route to list all products
 router.get('/products', verifyStaffPermission('products'), adminController.listProducts);
+router.get('/products/amazon/unpublished-ids', verifyStaffPermission('products'), adminController.getUnpublishedAmazonProductIds);
+router.post('/products/amazon/bulk-publish', verifyStaffPermission('products'), adminController.startAdminAmazonPublishJob);
+router.get('/products/amazon/bulk-publish/latest', verifyStaffPermission('products'), adminController.getLatestAdminAmazonPublishJob);
+router.get('/products/amazon/bulk-publish/:jobId', verifyStaffPermission('products'), adminController.getAdminAmazonPublishJobStatus);
+router.post('/products/amazon/bulk-publish/:jobId/resume', verifyStaffPermission('products'), adminController.resumeAdminAmazonPublishJob);
+router.post('/products/amazon/bulk-publish/:jobId/dismiss', verifyStaffPermission('products'), adminController.dismissAdminAmazonPublishJob);
 
 // Route to get all filter options (publishers, categories, merchants) from the full product list
 router.get('/filter-options', adminController.getFilterOptions);
@@ -143,5 +149,32 @@ router.post('/marketers/prizes/remove', verifyStaffPermission('marketers'), admi
 router.get('/marketers/global-prizes', verifyStaffPermission('marketers'), adminController.getGlobalPrizes);
 router.post('/marketers/global-prizes/add', verifyStaffPermission('marketers'), adminController.addGlobalPrize);
 router.delete('/marketers/global-prizes/:prizeId', verifyStaffPermission('marketers'), adminController.removeGlobalPrize);
+
+// Marketing & WhatsApp Broadcast
+const whatsappMarketingController = require('../controllers/whatsapp-marketing.controller');
+router.get('/marketing/whatsapp/status', verifyStaffPermission('marketing'), whatsappMarketingController.getStatus);
+router.post('/marketing/whatsapp/connect', verifyStaffPermission('marketing'), whatsappMarketingController.connect);
+router.post('/marketing/whatsapp/logout', verifyStaffPermission('marketing'), whatsappMarketingController.logout);
+router.post('/marketing/whatsapp/test', verifyStaffPermission('marketing'), whatsappMarketingController.sendTestMessage);
+router.get('/marketing/whatsapp/customers', verifyStaffPermission('marketing'), whatsappMarketingController.getCustomers);
+router.get('/marketing/whatsapp/campaign/status', verifyStaffPermission('marketing'), whatsappMarketingController.getCampaignStatus);
+router.post('/marketing/whatsapp/campaign/start', verifyStaffPermission('marketing'), whatsappMarketingController.startCampaign);
+router.post('/marketing/whatsapp/campaign/pause', verifyStaffPermission('marketing'), whatsappMarketingController.pauseCampaign);
+router.post('/marketing/whatsapp/campaign/resume', verifyStaffPermission('marketing'), whatsappMarketingController.resumeCampaign);
+router.post('/marketing/whatsapp/campaign/stop', verifyStaffPermission('marketing'), whatsappMarketingController.stopCampaign);
+
+// Unified Audience Intelligence, AI Copy & Email Marketing
+const marketingController = require('../controllers/marketing.controller');
+router.get('/marketing/audience', verifyStaffPermission('marketing'), marketingController.getAudience);
+router.get('/marketing/templates', verifyStaffPermission('marketing'), marketingController.getTemplates);
+router.post('/marketing/ai/generate', verifyStaffPermission('marketing'), marketingController.generateAiCopy);
+router.get('/marketing/email/config', verifyStaffPermission('marketing'), marketingController.getEmailConfig);
+router.post('/marketing/email/config', verifyStaffPermission('marketing'), marketingController.saveEmailConfig);
+router.post('/marketing/email/test', verifyStaffPermission('marketing'), marketingController.sendTestEmail);
+router.get('/marketing/email/campaign/status', verifyStaffPermission('marketing'), marketingController.getEmailCampaignStatus);
+router.post('/marketing/email/campaign/start', verifyStaffPermission('marketing'), marketingController.startEmailCampaign);
+router.post('/marketing/email/campaign/pause', verifyStaffPermission('marketing'), marketingController.pauseEmailCampaign);
+router.post('/marketing/email/campaign/resume', verifyStaffPermission('marketing'), marketingController.resumeEmailCampaign);
+router.post('/marketing/email/campaign/stop', verifyStaffPermission('marketing'), marketingController.stopEmailCampaign);
 
 module.exports = router;

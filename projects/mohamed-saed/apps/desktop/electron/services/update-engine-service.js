@@ -226,11 +226,12 @@ class UpdateEngineService {
     let foundInstaller = possibleCandidates.find(p => verifyChecksum(p));
 
     // 2. If remote downloadUrl is available and no verified installer exists, download the binary
-    if (downloadUrl && downloadUrl.startsWith('http') && !foundInstaller) {
+    const remoteUrl = downloadUrl || this.latestReleaseInfo?.downloadUrl || null;
+    if (remoteUrl && remoteUrl.startsWith('http') && !foundInstaller) {
       const targetFilePath = path.join(destinationDir, `setup_${targetVersion}.exe`);
       try {
-        logger.info(`Downloading update binary from: ${downloadUrl}`);
-        const response = await fetch(downloadUrl);
+        logger.info(`Downloading update binary from: ${remoteUrl}`);
+        const response = await fetch(remoteUrl);
         if (response.ok) {
           const buffer = Buffer.from(await response.arrayBuffer());
           fs.writeFileSync(targetFilePath, buffer);
@@ -239,6 +240,7 @@ class UpdateEngineService {
             logger.info(`Downloaded and verified update binary: ${targetFilePath}`);
           } else {
             logger.error(`Downloaded update binary failed checksum validation! Expected: ${checksum}`);
+            try { fs.unlinkSync(targetFilePath); } catch (_) {}
           }
         } else {
           logger.error(`Remote update download failed with status: ${response.status}`);
@@ -274,6 +276,13 @@ class UpdateEngineService {
       }
       logger.info(`Staged real executable installer: ${this.stagedUpdatePath}`);
     } else {
+      // لا يوجد ملف تثبيت حقيقي — لو كان في رابط تحميل متاح وفشل، نُبلغ بالخطأ بدل التظاهر بالنجاح
+      if (remoteUrl) {
+        this.state = 'ERROR';
+        this.lastError = 'تعذر تنزيل ملف التثبيت — تحقق من الاتصال بالإنترنت وحاول مجدداً.';
+        logger.error(this.lastError);
+        return { success: false, error: this.lastError };
+      }
       targetFilePath = path.join(destinationDir, `suit_store_update_v${targetVersion}.pkg`);
       fs.writeFileSync(targetFilePath, payloadContent || `SUIT_STORE_PACKAGE_BINARY_V${targetVersion}_OFFICIAL_RELEASE`, 'utf8');
       this.stagedUpdatePath = targetFilePath;
@@ -297,7 +306,23 @@ class UpdateEngineService {
    * 3. تطبيق التحديث مع أخذ نسخة احتياطية حتمية مسبقة وتثبيت الإصدار الجديد تلقائياً
    */
   async applyUpdateAndRestart({ backupFirst = true, stagedFilePath = null, restart = true } = {}) {
-    const updatePath = stagedFilePath || this.stagedUpdatePath;
+    let updatePath = stagedFilePath || this.stagedUpdatePath;
+    // لو مسار المثبّت مفقود (إعادة تشغيل للتطبيق بين التنزيل والتثبيت) — ابحث عنه في مجلد التحديثات
+    if (!updatePath || !fs.existsSync(updatePath)) {
+      try {
+        const updatesDir = this.getDefaultUpdatesDir();
+        const candidates = fs.readdirSync(updatesDir)
+          .filter(f => f.endsWith('.exe'))
+          .map(f => path.join(updatesDir, f))
+          .filter(p => fs.existsSync(p))
+          .sort((a, b) => fs.statSync(b).mtimeMs - fs.statSync(a).mtimeMs);
+        if (candidates.length) {
+          updatePath = candidates[0];
+          this.stagedUpdatePath = updatePath;
+          logger.info(`Recovered staged installer path: ${updatePath}`);
+        }
+      } catch (_) {}
+    }
     logger.info('Starting pre-update safety sequence...');
 
     // الخطوة 1: أخذ نسخة احتياطية محلية تلقائية وفورية قبل أي تحديث أو تغيير هيكلي
@@ -353,13 +378,15 @@ class UpdateEngineService {
         logger.info(`Preparing robust updater script for: "${updatePath}"`);
 
         // تحديد مسار التشغيل الفعلي للتطبيق لإعادة تشغيله بعد التثبيت
-        const runningExe = process.execPath || path.join(process.env.LOCALAPPDATA || '', 'Programs', 'suit-store-system', 'نظام إدارة محلات بيع وتأجير بدل.exe');
+        const runningExe = process.execPath || path.join(process.env.LOCALAPPDATA || '', 'Programs', 'محمد السعيد', 'محمد السعيد.exe');
+        const ownPid = process.pid;
 
         // إنشاء سكربت باتش مؤقت ينتظر خروج البرنامج بالكامل لتفادي خطأ قفل الملفات (Windows Sharing Violation)
+        // نقتل العملية بالـ PID الفعلي — اسم ملف الـ exe قد يحوي أحرفاً عربية لا يقرأها cmd بشكل صحيح
         const updaterBatPath = path.join(path.dirname(updatePath), 'apply_update.bat');
         const batContent = `@echo off
 timeout /t 2 /nobreak >nul
-taskkill /F /IM "نظام إدارة محلات بيع وتأجير بدل.exe" >nul 2>&1
+taskkill /F /PID ${ownPid} >nul 2>&1
 timeout /t 1 /nobreak >nul
 start /wait "" "${updatePath}" /S
 timeout /t 2 /nobreak >nul

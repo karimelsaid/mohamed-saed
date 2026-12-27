@@ -9,5 +9,6 @@ export const environment = {
   paymentCallbackUrl: 'https://karamawy.com/order/callback',
   // ASR Service URL for voice review (update this to actual production URL)
   asrServiceUrl: 'https://karamawy.com',  // ← استخدم نفس domain في production
-  transcriptionApiUrl: 'https://karamawy.com/api/transcription'
+  transcriptionApiUrl: 'https://karamawy.com/api/transcription',
+  bundledMushafAssets: false
 };

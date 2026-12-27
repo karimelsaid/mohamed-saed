@@ -1,0 +1,511 @@
+<div class="max-w-7xl mx-auto space-y-6" dir="rtl">
+
+  <!-- Toast Banner -->
+  <div *ngIf="toastMessage"
+       class="rounded-2xl px-4 py-3 text-xs font-bold border shadow-sm transition-all"
+       [ngClass]="toastType === 'success'
+         ? 'bg-emerald-50 text-emerald-800 border-emerald-200 dark:bg-emerald-900/20 dark:text-emerald-300 dark:border-emerald-800'
+         : 'bg-red-50 text-red-800 border-red-200 dark:bg-red-900/20 dark:text-red-300 dark:border-red-800'">
+    {{ toastMessage }}
+  </div>
+
+  <!-- Header & Channel Switcher -->
+  <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 flex flex-col md:flex-row md:items-center justify-between gap-4">
+    <div>
+      <h1 class="text-xl font-bold text-slate-900 dark:text-white">مركز التسويق الذكي وذكاء الجمهور</h1>
+      <p class="text-xs text-slate-500 dark:text-slate-400 mt-1">
+        استهداف مرن للمستخدمين الجدد والزوار عبر الواتساب والبريد الإلكتروني مع إحصائيات الزيارات والذكاء الاصطناعي
+      </p>
+    </div>
+
+    <div class="flex items-center gap-2 bg-slate-100 dark:bg-slate-800 p-1.5 rounded-xl shrink-0">
+      <button type="button" (click)="switchTab('whatsapp')"
+              [ngClass]="activeTab === 'whatsapp'
+                ? 'bg-emerald-600 text-white shadow-sm'
+                : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'"
+              class="px-4 py-2 rounded-lg text-xs font-bold transition">
+        التسويق عبر الواتساب
+      </button>
+      <button type="button" (click)="switchTab('email')"
+              [ngClass]="activeTab === 'email'
+                ? 'bg-brand-700 text-white shadow-sm'
+                : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'"
+              class="px-4 py-2 rounded-lg text-xs font-bold transition">
+        التسويق عبر البريد الإلكتروني
+      </button>
+    </div>
+  </div>
+
+  <!-- Intelligence KPI Strip -->
+  <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+    <div (click)="selectSegmentAndLoad('all')" class="cursor-pointer bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 hover:border-brand-400 transition">
+      <div class="text-[11px] font-bold text-slate-400">إجمالي الجمهور</div>
+      <div class="text-xl font-black text-slate-900 dark:text-white mt-1">{{ summary.totalAudience | number }}</div>
+      <div class="text-[11px] text-slate-500 mt-0.5">{{ summary.totalTrackedVisits | number }} زيارة مسجلة</div>
+    </div>
+
+    <div (click)="selectSegmentAndLoad('new_user')" class="cursor-pointer bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 hover:border-sky-400 transition">
+      <div class="text-[11px] font-bold text-sky-600 dark:text-sky-400">مستخدمون جدد</div>
+      <div class="text-xl font-black text-slate-900 dark:text-white mt-1">{{ summary.newUsersCount | number }}</div>
+      <div class="text-[11px] text-slate-500 mt-0.5">آخر {{ newUserDays }} يوم</div>
+    </div>
+
+    <div (click)="selectSegmentAndLoad('high_intent')" class="cursor-pointer bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 hover:border-amber-400 transition">
+      <div class="text-[11px] font-bold text-amber-600 dark:text-amber-400">زيارات عالية</div>
+      <div class="text-xl font-black text-slate-900 dark:text-white mt-1">{{ summary.highIntentCount | number }}</div>
+      <div class="text-[11px] text-slate-500 mt-0.5">مهتمون بلا طلب بعد</div>
+    </div>
+
+    <div (click)="selectSegmentAndLoad('vip')" class="cursor-pointer bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 hover:border-purple-400 transition">
+      <div class="text-[11px] font-bold text-purple-600 dark:text-purple-400">عملاء VIP</div>
+      <div class="text-xl font-black text-slate-900 dark:text-white mt-1">{{ summary.vipCount | number }}</div>
+      <div class="text-[11px] text-slate-500 mt-0.5">متكررو الشراء</div>
+    </div>
+
+    <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4">
+      <div class="text-[11px] font-bold text-emerald-600 dark:text-emerald-400">أرقام واتساب</div>
+      <div class="text-xl font-black text-slate-900 dark:text-white mt-1">{{ summary.reachableWhatsApp | number }}</div>
+      <div class="text-[11px] text-slate-500 mt-0.5">جاهز للإرسال</div>
+    </div>
+
+    <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4">
+      <div class="text-[11px] font-bold text-brand-700 dark:text-accent-400">عناوين بريد</div>
+      <div class="text-xl font-black text-slate-900 dark:text-white mt-1">{{ summary.reachableEmail | number }}</div>
+      <div class="text-[11px] text-slate-500 mt-0.5">مسجلون ونشرة</div>
+    </div>
+  </div>
+
+  <!-- WHATSAPP CONNECTION CARD -->
+  <div *ngIf="activeTab === 'whatsapp'" class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5">
+    <div class="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-4 border-b border-slate-100 dark:border-slate-800">
+      <div class="flex items-center gap-3">
+        <div class="w-11 h-11 rounded-2xl bg-emerald-50 dark:bg-emerald-900/30 text-emerald-600 dark:text-emerald-400 flex items-center justify-center text-sm font-black">
+          WA
+        </div>
+        <div>
+          <h2 class="text-base font-bold text-slate-900 dark:text-white">حساب الواتساب المربوط</h2>
+          <div class="flex items-center gap-2 mt-0.5">
+            <span class="inline-flex items-center gap-1.5 text-xs font-bold px-2.5 py-0.5 rounded-full"
+                  [ngClass]="{
+                    'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300': waStatus.status === 'connected',
+                    'bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-300': waStatus.status === 'qr_ready' || waStatus.status === 'connecting',
+                    'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400': waStatus.status === 'disconnected'
+                  }">
+              {{
+                waStatus.status === 'connected' ? 'متصل وجاهز للإرسال' :
+                (waStatus.status === 'qr_ready' ? 'بانتظار مسح رمز QR' :
+                (waStatus.status === 'connecting' ? 'جاري تهيئة الاتصال...' : 'غير متصل'))
+              }}
+            </span>
+            <span *ngIf="waStatus.status === 'connected' && waStatus.connectedUser" class="text-xs font-mono text-slate-500 dark:text-slate-400">
+              {{ waStatus.connectedUser.name }} (+{{ waStatus.connectedUser.phone }})
+            </span>
+          </div>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2">
+        <button *ngIf="waStatus.status !== 'connected'"
+                type="button" (click)="connectWhatsApp()" [disabled]="connectingWa || waStatus.status === 'connecting'"
+                class="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white text-xs font-bold transition">
+          {{ connectingWa || waStatus.status === 'connecting' ? 'جاري إنشاء رمز الربط...' : 'ربط حساب واتساب (QR)' }}
+        </button>
+        <button *ngIf="waStatus.status === 'connected'"
+                type="button" (click)="logoutWhatsApp()"
+                class="px-4 py-2 rounded-xl border border-red-200 dark:border-red-800 text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-900/20 text-xs font-bold transition">
+          فصل الحساب
+        </button>
+      </div>
+    </div>
+
+    <!-- QR Code View -->
+    <div *ngIf="waStatus.status === 'qr_ready' && waStatus.qrDataUrl"
+         class="mt-5 flex flex-col sm:flex-row items-center gap-6 bg-slate-50 dark:bg-slate-950/60 p-5 rounded-2xl border border-slate-200 dark:border-slate-800">
+      <div class="bg-white p-3 rounded-2xl shadow-sm border border-slate-200 shrink-0">
+        <img [src]="waStatus.qrDataUrl" alt="WhatsApp QR Code" class="w-52 h-52 object-contain">
+      </div>
+      <div class="space-y-2 text-xs text-slate-600 dark:text-slate-300">
+        <div class="text-sm font-bold text-slate-900 dark:text-white">خطوات ربط حسابك:</div>
+        <ol class="list-decimal pr-4 space-y-1.5 leading-relaxed">
+          <li>افتح تطبيق <strong>واتساب</strong> على هاتفك.</li>
+          <li>ادخل إلى <strong>الإعدادات / القائمة</strong> ثم اختر <strong>الأجهزة المرتبطة (Linked Devices)</strong>.</li>
+          <li>اضغط على <strong>ربط جهاز (Link a Device)</strong> وامسح رمز QR الظاهر أمامك.</li>
+        </ol>
+      </div>
+    </div>
+
+    <!-- Test WhatsApp Message -->
+    <div *ngIf="waStatus.status === 'connected'" class="mt-4 pt-2 grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
+      <div class="md:col-span-4">
+        <label class="block text-[11px] font-bold text-slate-500 dark:text-slate-400 mb-1">رقم تجربة الإرسال:</label>
+        <input type="text" [(ngModel)]="testPhone" placeholder="مثال: 01012345678"
+               class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs text-slate-900 dark:text-white outline-none focus:border-emerald-500">
+      </div>
+      <div class="md:col-span-6">
+        <label class="block text-[11px] font-bold text-slate-500 dark:text-slate-400 mb-1">رسالة تجريبية:</label>
+        <input type="text" [(ngModel)]="testMessage"
+               class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs text-slate-900 dark:text-white outline-none focus:border-emerald-500">
+      </div>
+      <div class="md:col-span-2">
+        <button type="button" (click)="sendTestWhatsApp()" [disabled]="sendingTest"
+                class="w-full px-3 py-2 rounded-xl bg-brand-700 hover:bg-brand-800 text-white text-xs font-bold transition disabled:opacity-50">
+          {{ sendingTest ? 'جاري الإرسال...' : 'إرسال تجريبي' }}
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- EMAIL SMTP CONNECTION CARD -->
+  <div *ngIf="activeTab === 'email'" class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 space-y-4">
+    <div class="flex flex-col md:flex-row md:items-center justify-between gap-4">
+      <div class="flex items-center gap-3">
+        <div class="w-11 h-11 rounded-2xl bg-brand-50 dark:bg-brand-900/40 text-brand-700 dark:text-accent-400 flex items-center justify-center text-sm font-black">
+          &#64;
+        </div>
+        <div>
+          <h2 class="text-base font-bold text-slate-900 dark:text-white">خادم البريد الإلكتروني (SMTP)</h2>
+          <div class="flex items-center gap-2 mt-0.5">
+            <span class="text-xs font-bold px-2.5 py-0.5 rounded-full"
+                  [ngClass]="smtpConfig.configured ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300' : 'bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-300'">
+              {{ smtpConfig.configured ? 'مُعد وجاهز للإرسال' : 'يرجى إدخال بيانات SMTP' }}
+            </span>
+            <span *ngIf="smtpConfig.user" class="text-xs font-mono text-slate-400">{{ smtpConfig.user }}</span>
+          </div>
+        </div>
+      </div>
+
+      <button type="button" (click)="showSmtpSettings = !showSmtpSettings"
+              class="px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition">
+        {{ showSmtpSettings ? 'إخفاء الإعدادات' : 'إعدادات خادم البريد' }}
+      </button>
+    </div>
+
+    <div *ngIf="showSmtpSettings" class="pt-4 border-t border-slate-100 dark:border-slate-800 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 text-xs">
+      <div>
+        <label class="block text-[11px] font-bold text-slate-500 mb-1">خادم SMTP (Host):</label>
+        <input type="text" [(ngModel)]="smtpConfig.host" placeholder="smtp.gmail.com"
+               class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 outline-none">
+      </div>
+      <div>
+        <label class="block text-[11px] font-bold text-slate-500 mb-1">المنفذ (Port):</label>
+        <input type="number" [(ngModel)]="smtpConfig.port" placeholder="587"
+               class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 outline-none">
+      </div>
+      <div>
+        <label class="block text-[11px] font-bold text-slate-500 mb-1">اسم المرسل:</label>
+        <input type="text" [(ngModel)]="smtpConfig.fromName" placeholder="منصة كرماوي"
+               class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 outline-none">
+      </div>
+      <div>
+        <label class="block text-[11px] font-bold text-slate-500 mb-1">بريد الحساب (User):</label>
+        <input type="email" [(ngModel)]="smtpConfig.user" placeholder="info@karamawy.com"
+               class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 outline-none">
+      </div>
+      <div>
+        <label class="block text-[11px] font-bold text-slate-500 mb-1">كلمة المرور / App Password:</label>
+        <input type="password" [(ngModel)]="smtpConfig.pass" [placeholder]="smtpConfig.hasPassword ? '•••••••• (محفوظة)' : 'كلمة مرور التطبيق'"
+               class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 outline-none">
+      </div>
+      <div class="flex items-end">
+        <button type="button" (click)="saveEmailConfig()" [disabled]="savingSmtp"
+                class="w-full py-2 rounded-xl bg-brand-700 hover:bg-brand-800 text-white font-bold transition disabled:opacity-50">
+          {{ savingSmtp ? 'جاري الحفظ...' : 'حفظ إعدادات SMTP' }}
+        </button>
+      </div>
+    </div>
+
+    <!-- Test Email Row -->
+    <div *ngIf="smtpConfig.configured" class="pt-3 border-t border-slate-100 dark:border-slate-800 flex flex-col sm:flex-row gap-3 items-end">
+      <div class="flex-1 w-full">
+        <label class="block text-[11px] font-bold text-slate-500 mb-1">إرسال بريد تجريبي إلى:</label>
+        <input type="email" [(ngModel)]="testEmailTo" placeholder="example@gmail.com"
+               class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs outline-none">
+      </div>
+      <button type="button" (click)="sendTestEmail()" [disabled]="sendingTestEmail"
+              class="px-4 py-2 rounded-xl bg-brand-700 hover:bg-brand-800 text-white text-xs font-bold transition disabled:opacity-50 shrink-0">
+        {{ sendingTestEmail ? 'جاري الإرسال...' : 'إرسال بريد تجريبي' }}
+      </button>
+    </div>
+  </div>
+
+  <!-- LIVE CAMPAIGN PROGRESS (WHATSAPP OR EMAIL) -->
+  <div *ngIf="(activeTab === 'whatsapp' && waCampaign) || (activeTab === 'email' && emailCampaign)"
+       class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 space-y-4">
+    <ng-container *ngIf="activeTab === 'whatsapp' ? waCampaign : emailCampaign as camp">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div>
+          <div class="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
+            <span>حالة حملة {{ activeTab === 'whatsapp' ? 'الواتساب' : 'البريد الإلكتروني' }}</span>
+            <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold"
+                  [ngClass]="{
+                    'bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-300': camp.status === 'running',
+                    'bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-300': camp.status === 'paused',
+                    'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300': camp.status === 'completed',
+                    'bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-300': camp.status === 'stopped'
+                  }">
+              {{ camp.status === 'running' ? 'جاري الإرسال' : (camp.status === 'paused' ? 'متوقف مؤقتاً' : (camp.status === 'completed' ? 'مكتمل' : 'تم الإيقاف')) }}
+            </span>
+          </div>
+          <p class="text-xs text-slate-500 dark:text-slate-400 mt-1">
+            تمت معالجة {{ camp.processed }} من {{ camp.total }} —
+            <span class="text-emerald-600 font-bold">نجح: {{ camp.succeeded }}</span>
+            <span *ngIf="camp.failed > 0" class="text-red-600 font-bold mr-2">فشل: {{ camp.failed }}</span>
+            <span *ngIf="camp.status === 'running' && camp.waitingSeconds > 0"
+                  class="mr-2 px-2 py-0.5 rounded-lg bg-amber-50 dark:bg-amber-900/20 text-amber-700 dark:text-amber-300 font-bold">
+              انتظار {{ camp.waitingSeconds }} ثانية...
+            </span>
+          </p>
+        </div>
+
+        <div class="flex items-center gap-2">
+          <button *ngIf="camp.status === 'running'" type="button"
+                  (click)="activeTab === 'whatsapp' ? pauseWaCampaign() : pauseEmailCampaign()"
+                  class="px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-xs font-bold transition">
+            إيقاف مؤقت
+          </button>
+          <button *ngIf="camp.status === 'paused'" type="button"
+                  (click)="activeTab === 'whatsapp' ? resumeWaCampaign() : resumeEmailCampaign()"
+                  class="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition">
+            استئناف الإرسال
+          </button>
+          <button *ngIf="camp.status === 'running' || camp.status === 'paused'" type="button"
+                  (click)="activeTab === 'whatsapp' ? stopWaCampaign() : stopEmailCampaign()"
+                  class="px-3.5 py-2 rounded-xl bg-red-600 hover:bg-red-700 text-white text-xs font-bold transition">
+            إيقاف نهائي
+          </button>
+        </div>
+      </div>
+
+      <div class="w-full h-2.5 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
+        <div class="h-full rounded-full transition-all duration-300"
+             [ngClass]="camp.status === 'completed' ? 'bg-emerald-500' : (camp.status === 'paused' ? 'bg-amber-500' : 'bg-blue-600')"
+             [style.width.%]="activeTab === 'whatsapp' ? waProgressPercent : emailProgressPercent"></div>
+      </div>
+
+      <div *ngIf="camp.recentLogs?.length" class="max-h-36 overflow-y-auto border border-slate-100 dark:border-slate-800 rounded-xl divide-y divide-slate-100 dark:divide-slate-800 text-xs">
+        <div *ngFor="let log of camp.recentLogs" class="px-3 py-2 flex items-center justify-between gap-2">
+          <div class="flex items-center gap-2 min-w-0">
+            <span>{{ log.status === 'sent' ? '✅' : '❌' }}</span>
+            <span class="font-bold text-slate-800 dark:text-slate-200 truncate">{{ log.name }}</span>
+            <span class="font-mono text-slate-400 truncate">{{ log.phone || log.email }}</span>
+          </div>
+          <span *ngIf="log.error" class="text-[11px] text-red-500 truncate max-w-[220px]">{{ log.error }}</span>
+        </div>
+      </div>
+    </ng-container>
+  </div>
+
+  <!-- MAIN WORKSPACE: AUDIENCE INTELLIGENCE + AI COMPOSER -->
+  <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+
+    <!-- Audience Table with Email, Phone, Visit Count & Smart Segments -->
+    <div class="lg:col-span-7 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 flex flex-col space-y-4">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div>
+          <h3 class="text-base font-bold text-slate-900 dark:text-white">الجمهور والزوار ({{ audience.length }})</h3>
+          <p class="text-[11px] text-slate-500">المحدد للحملة: <strong class="text-emerald-600">{{ selectedCount }}</strong> عميل</p>
+        </div>
+        <button type="button" (click)="toggleSelectAll()"
+                class="px-3.5 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-xs font-bold text-slate-700 dark:text-slate-200 transition">
+          {{ allSelected ? 'إلغاء تحديد الكل' : 'تحديد الكل' }}
+        </button>
+      </div>
+
+      <!-- Flexible Filters -->
+      <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
+        <select [(ngModel)]="selectedSegment" (change)="loadAudience()"
+                class="px-2.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 font-bold outline-none">
+          <option value="all">كل الشرائح</option>
+          <option value="new_user">المستخدمون الجدد</option>
+          <option value="high_intent">زيارات عالية (مهتم)</option>
+          <option value="vip">عملاء VIP</option>
+          <option value="customer">عملاء حاليون</option>
+          <option value="churn_risk">بحاجة لاسترجاع</option>
+        </select>
+
+        <select [(ngModel)]="newUserDays" (change)="loadAudience()"
+                class="px-2.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 font-bold outline-none">
+          <option [value]="7">جدد: آخر 7 أيام</option>
+          <option [value]="14">جدد: آخر 14 يوم</option>
+          <option [value]="30">جدد: آخر 30 يوم</option>
+          <option [value]="90">جدد: آخر 90 يوم</option>
+        </select>
+
+        <select [(ngModel)]="minVisits" (change)="loadAudience()"
+                class="px-2.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 font-bold outline-none">
+          <option [value]="0">كل الزيارات</option>
+          <option [value]="2">2+ زيارات</option>
+          <option [value]="3">3+ زيارات</option>
+          <option [value]="5">5+ زيارات</option>
+          <option [value]="10">10+ زيارات</option>
+        </select>
+
+        <input type="text" [(ngModel)]="audienceSearch" (keyup.enter)="loadAudience()"
+               placeholder="بحث اسم/بريد/هاتف..."
+               class="px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 outline-none">
+      </div>
+
+      <div *ngIf="loadingAudience" class="py-12 text-center text-xs text-slate-400">
+        جاري تحليل بيانات المستخدمين والزيارات...
+      </div>
+
+      <!-- Audience Table -->
+      <div *ngIf="!loadingAudience" class="max-h-[460px] overflow-auto border border-slate-100 dark:border-slate-800 rounded-xl">
+        <table class="w-full text-right text-xs">
+          <thead class="bg-slate-50 dark:bg-slate-950 text-slate-500 dark:text-slate-400 sticky top-0 z-10 border-b border-slate-100 dark:border-slate-800">
+            <tr>
+              <th class="p-2.5 w-8">
+                <input type="checkbox" [checked]="allSelected" (change)="toggleSelectAll()" class="w-4 h-4 rounded cursor-pointer">
+              </th>
+              <th class="p-2.5">العميل / الزائر</th>
+              <th class="p-2.5">البريد الإلكتروني</th>
+              <th class="p-2.5 text-center">الزيارات</th>
+              <th class="p-2.5">الشريحة</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-slate-100 dark:divide-slate-800">
+            <tr *ngFor="let member of audience"
+                (click)="member.selected = !member.selected"
+                class="hover:bg-slate-50 dark:hover:bg-slate-800/50 cursor-pointer transition"
+                [ngClass]="member.selected ? 'bg-emerald-50/50 dark:bg-emerald-900/10' : ''">
+              <td class="p-2.5" (click)="$event.stopPropagation()">
+                <input type="checkbox" [(ngModel)]="member.selected" class="w-4 h-4 rounded text-emerald-600 cursor-pointer">
+              </td>
+              <td class="p-2.5">
+                <div class="font-bold text-slate-800 dark:text-slate-200">{{ member.name }}</div>
+                <div class="text-[11px] font-mono text-slate-400">{{ member.phone || 'بدون هاتف' }}</div>
+              </td>
+              <td class="p-2.5 font-mono text-[11px] text-slate-600 dark:text-slate-300">
+                {{ member.email || '—' }}
+              </td>
+              <td class="p-2.5 text-center">
+                <span class="inline-flex items-center justify-center min-w-[28px] px-2 py-0.5 rounded-full text-[11px] font-black bg-brand-50 text-brand-700 dark:bg-brand-900/40 dark:text-accent-400">
+                  {{ member.visitCount }}
+                </span>
+              </td>
+              <td class="p-2.5">
+                <span class="px-2 py-0.5 rounded-md text-[10px] font-bold whitespace-nowrap"
+                      [ngClass]="{
+                        'bg-sky-100 text-sky-700 dark:bg-sky-900/40 dark:text-sky-300': member.segment === 'new_user',
+                        'bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-300': member.segment === 'high_intent',
+                        'bg-purple-100 text-purple-700 dark:bg-purple-900/40 dark:text-purple-300': member.segment === 'vip',
+                        'bg-rose-100 text-rose-700 dark:bg-rose-900/40 dark:text-rose-300': member.segment === 'churn_risk',
+                        'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300': member.segment === 'customer',
+                        'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400': member.segment === 'subscriber'
+                      }">
+                  {{ member.segmentLabel }}
+                </span>
+              </td>
+            </tr>
+            <tr *ngIf="audience.length === 0">
+              <td colspan="5" class="py-10 text-center text-slate-400">لا يوجد عملاء مطابقون للتصفية الحالية.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- AI 2027 Composer + Ready Templates + Send Controls -->
+    <div class="lg:col-span-5 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 flex flex-col justify-between space-y-4">
+      <div class="space-y-4">
+
+        <!-- AI 2027 Generator Box -->
+        <div class="bg-slate-50 dark:bg-slate-950/60 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 space-y-2.5">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-bold text-brand-700 dark:text-accent-400">مساعد التسويق بالذكاء الاصطناعي 2027</span>
+            <select [(ngModel)]="aiTone" class="px-2 py-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-[11px] font-bold outline-none">
+              <option value="friendly">نبرة ودودة</option>
+              <option value="urgent">نبرة حماسية عاجلة</option>
+              <option value="formal">نبرة رسمية</option>
+            </select>
+          </div>
+          <div class="grid grid-cols-2 gap-2">
+            <input type="text" [(ngModel)]="aiGoal" placeholder="الهدف (مثلاً: ترحيب، زيادة مبيعات)"
+                   class="px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-[11px] outline-none">
+            <input type="text" [(ngModel)]="aiOfferDetails" placeholder="العرض (مثلاً: خصم 15%)"
+                   class="px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-[11px] outline-none">
+          </div>
+          <button type="button" (click)="generateAiCopy()" [disabled]="generatingAi"
+                  class="w-full py-2 rounded-xl bg-brand-700 hover:bg-brand-800 text-white text-xs font-bold transition disabled:opacity-50">
+            {{ generatingAi ? 'جاري الصياغة بالذكاء الاصطناعي...' : 'توليد رسالة ذكية للشريحة المحددة' }}
+          </button>
+        </div>
+
+        <!-- Ready-to-Send Templates -->
+        <div *ngIf="templates.length > 0">
+          <label class="block text-[11px] font-bold text-slate-500 mb-1.5">قوالب رسائل جاهزة (اضغط للتطبيق):</label>
+          <div class="flex flex-wrap gap-1.5">
+            <button *ngFor="let tpl of templates" type="button" (click)="applyTemplate(tpl)"
+                    class="px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-brand-50 dark:hover:bg-brand-900/40 text-[11px] font-semibold text-slate-700 dark:text-slate-300 transition">
+              {{ tpl.title }}
+            </button>
+          </div>
+        </div>
+
+        <!-- Personalization Tokens -->
+        <div class="flex items-center gap-1.5 flex-wrap text-[11px]">
+          <span class="text-slate-400 font-bold">إدراج متغير:</span>
+          <button type="button" (click)="insertPlaceholder('{first_name}')" class="px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800 font-mono text-brand-700 dark:text-accent-400">&#123;first_name&#125;</button>
+          <button type="button" (click)="insertPlaceholder('{name}')" class="px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800 font-mono text-brand-700 dark:text-accent-400">&#123;name&#125;</button>
+          <button type="button" (click)="insertPlaceholder('{visits}')" class="px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800 font-mono text-brand-700 dark:text-accent-400">&#123;visits&#125;</button>
+        </div>
+
+        <!-- WhatsApp Message Editor -->
+        <div *ngIf="activeTab === 'whatsapp'" class="space-y-3">
+          <textarea [(ngModel)]="messageTemplate" rows="5"
+                    class="w-full p-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs leading-relaxed outline-none focus:border-emerald-500"
+                    placeholder="اكتب رسالة الواتساب هنا..."></textarea>
+
+          <div class="bg-amber-50/70 dark:bg-amber-900/15 border border-amber-200/80 dark:border-amber-800/40 rounded-xl p-3 grid grid-cols-2 gap-2.5 text-xs">
+            <div>
+              <label class="block text-[11px] font-bold text-slate-600 dark:text-slate-400 mb-1">أقل انتظار (ثانية):</label>
+              <input type="number" [(ngModel)]="waMinDelay" min="2" class="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 font-bold text-center">
+            </div>
+            <div>
+              <label class="block text-[11px] font-bold text-slate-600 dark:text-slate-400 mb-1">أقصى انتظار (ثانية):</label>
+              <input type="number" [(ngModel)]="waMaxDelay" [min]="waMinDelay" class="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 font-bold text-center">
+            </div>
+          </div>
+        </div>
+
+        <!-- Email Editor -->
+        <div *ngIf="activeTab === 'email'" class="space-y-3">
+          <div>
+            <label class="block text-[11px] font-bold text-slate-500 mb-1">عنوان البريد الإلكتروني (Subject):</label>
+            <input type="text" [(ngModel)]="emailSubject"
+                   class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-bold outline-none focus:border-brand-600">
+          </div>
+          <div>
+            <label class="block text-[11px] font-bold text-slate-500 mb-1">محتوى البريد:</label>
+            <textarea [(ngModel)]="emailBody" rows="5"
+                      class="w-full p-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs leading-relaxed outline-none focus:border-brand-600"></textarea>
+          </div>
+          <div class="bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 rounded-xl p-3 grid grid-cols-2 gap-2.5 text-xs">
+            <div>
+              <label class="block text-[11px] font-bold text-slate-600 dark:text-slate-400 mb-1">أقل انتظار (ثانية):</label>
+              <input type="number" [(ngModel)]="emailMinDelay" min="1" class="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 font-bold text-center">
+            </div>
+            <div>
+              <label class="block text-[11px] font-bold text-slate-600 dark:text-slate-400 mb-1">أقصى انتظار (ثانية):</label>
+              <input type="number" [(ngModel)]="emailMaxDelay" [min]="emailMinDelay" class="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 font-bold text-center">
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Send Button -->
+      <button *ngIf="activeTab === 'whatsapp'" type="button" (click)="startWaCampaign()"
+              [disabled]="startingWaCampaign || waStatus.status !== 'connected' || selectedCount === 0 || waCampaign?.status === 'running'"
+              class="w-full py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white text-sm font-bold transition shadow-sm">
+        {{ startingWaCampaign ? 'جاري بدء حملة الواتساب...' : 'إرسال عبر الواتساب إلى (' + selectedCount + ') عميل' }}
+      </button>
+
+      <button *ngIf="activeTab === 'email'" type="button" (click)="startEmailCampaign()"
+              [disabled]="startingEmailCampaign || !smtpConfig.configured || selectedCount === 0 || emailCampaign?.status === 'running'"
+              class="w-full py-3 rounded-xl bg-brand-700 hover:bg-brand-800 disabled:opacity-50 text-white text-sm font-bold transition shadow-sm">
+        {{ startingEmailCampaign ? 'جاري بدء حملة البريد...' : 'إرسال عبر البريد إلى (' + selectedCount + ') عميل' }}
+      </button>
+    </div>
+  </div>
+
+</div>

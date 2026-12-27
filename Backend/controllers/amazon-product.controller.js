@@ -16,20 +16,6 @@ class AmazonProductController {
         userId: req.user?.id
       });
 
-      // Check if Redis/Queue is available
-      if (!PublishAmazonProductJob.isAvailable()) {
-        console.log('❌ [AMAZON CONTROLLER] QUEUE_UNAVAILABLE', {
-          timestamp: new Date().toISOString(),
-          productId: id,
-          error: PublishAmazonProductJob.getRedisError() || 'Redis connection failed'
-        });
-        return res.status(503).json({
-          success: false,
-          message: 'Amazon queue service is currently unavailable',
-          error: PublishAmazonProductJob.getRedisError() || 'Redis connection failed'
-        });
-      }
-
       const product = await Product.findOne({ $or: [ { products_id: id }, ...(require('mongoose').Types.ObjectId.isValid(id) ? [{ _id: id }] : []) ] });
       if (!product) {
         console.log('❌ [AMAZON CONTROLLER] PRODUCT_NOT_FOUND', {
@@ -102,6 +88,31 @@ class AmazonProductController {
       }
 
       // Add to queue
+      if (!PublishAmazonProductJob.isAvailable()) {
+        console.warn('⚠️ [AMAZON CONTROLLER] Redis unavailable — running direct publish fallback for:', id);
+        await Product.findOneAndUpdate(
+          { $or: [ { products_id: id }, ...(require('mongoose').Types.ObjectId.isValid(id) ? [{ _id: id }] : []) ] },
+          {
+            amazonStatus: 'publishing',
+            amazonSyncInProgress: true,
+            amazonRetryCount: 0,
+            amazonLastError: null
+          }
+        );
+
+        const AmazonWorkflowService = require('../services/amazon/amazon-workflow.service');
+        AmazonWorkflowService.publishProduct(id).catch(err => {
+          console.error(`❌ [AMAZON CONTROLLER] Direct publish failed for ${id}:`, err.message);
+        });
+
+        return res.json({
+          success: true,
+          mode: 'direct',
+          message: 'تم بدء النشر المباشر على أمازون',
+          productId: id
+        });
+      }
+
       console.log('📤 [AMAZON CONTROLLER] ADDING_TO_QUEUE', {
         timestamp: new Date().toISOString(),
         productId: id
@@ -277,15 +288,6 @@ class AmazonProductController {
     try {
       const { id } = req.params;
 
-      // Check if Redis/Queue is available
-      if (!PublishAmazonProductJob.isAvailable()) {
-        return res.status(503).json({
-          success: false,
-          message: 'Amazon queue service is currently unavailable',
-          error: PublishAmazonProductJob.getRedisError() || 'Redis connection failed'
-        });
-      }
-
       const product = await Product.findOne({ $or: [ { products_id: id }, ...(require('mongoose').Types.ObjectId.isValid(id) ? [{ _id: id }] : []) ] });
       if (!product) {
         return res.status(404).json({
@@ -307,6 +309,30 @@ class AmazonProductController {
         return res.status(400).json({
           success: false,
           message: 'Product is currently being synced'
+        });
+      }
+
+      if (!PublishAmazonProductJob.isAvailable()) {
+        console.warn('⚠️ [AMAZON CONTROLLER] Redis unavailable — running direct sync fallback for:', id);
+        await Product.findOneAndUpdate(
+          { $or: [ { products_id: id }, ...(require('mongoose').Types.ObjectId.isValid(id) ? [{ _id: id }] : []) ] },
+          {
+            amazonStatus: 'publishing',
+            amazonSyncInProgress: true,
+            amazonLastError: null
+          }
+        );
+
+        const AmazonWorkflowService = require('../services/amazon/amazon-workflow.service');
+        AmazonWorkflowService.syncProduct(id).catch(err => {
+          console.error(`❌ [AMAZON CONTROLLER] Direct sync failed for ${id}:`, err.message);
+        });
+
+        return res.json({
+          success: true,
+          mode: 'direct',
+          message: 'تم بدء المزامنة المباشرة مع أمازون',
+          productId: id
         });
       }
 

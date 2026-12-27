@@ -41,6 +41,13 @@
         <span class="truncate">نظام الشراكة</span>
       </button>
 
+      <button *ngIf="hasPermission('marketing')" (click)="switchView('marketing')"
+        [ngClass]="currentView === 'marketing' ? 'bg-brand-700 text-white shadow-sm' : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-900 hover:text-slate-900 dark:hover:text-slate-100'"
+        class="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl transition-colors text-sm font-semibold">
+        <span class="w-5 text-center shrink-0 text-emerald-500"><fa-icon [icon]="['fab', 'whatsapp']"></fa-icon></span>
+        <span class="truncate">التسويق (واتساب وبريد)</span>
+      </button>
+
       <!-- Group: Store & Catalog -->
       <div *ngIf="hasAnyPermissionInGroup(['orders', 'products', 'addProduct', 'ebooks', 'promotions', 'promotionDates', 'bourseSettings'])" class="pt-3">
         <button type="button" (click)="toggleSidebarGroup('catalog')"
@@ -2182,6 +2189,10 @@
         <app-marketer-management></app-marketer-management>
       </div>
 
+      <div *ngIf="currentView === 'marketing'" class="mb-28 md:mb-0">
+        <app-admin-marketing></app-admin-marketing>
+      </div>
+
       <div *ngIf="currentView === 'productApproval'" class="mb-28 md:mb-0">
         <app-product-approval></app-product-approval>
       </div>
@@ -2231,6 +2242,68 @@
       </div>
 
       <div *ngIf="currentView === 'products'" class="px-4 sm:px-10 max-w-6xl mx-auto mb-32 md:mb-0 view-enter">
+        <!-- BACKGROUND AMAZON PUBLISH PROGRESS BANNER -->
+        <div *ngIf="activeAmazonPublishJob"
+             class="mb-4 rounded-2xl p-4 border shadow-sm transition-all"
+             [ngClass]="{
+               'bg-blue-50 dark:bg-blue-900/20 border-blue-200 dark:border-blue-800/60': activeAmazonPublishJob.status === 'submitting' || activeAmazonPublishJob.status === 'running',
+               'bg-emerald-50 dark:bg-emerald-900/20 border-emerald-200 dark:border-emerald-800/60': activeAmazonPublishJob.status === 'completed',
+               'bg-amber-50 dark:bg-amber-900/20 border-amber-200 dark:border-amber-800/60': activeAmazonPublishJob.status === 'disconnected' || activeAmazonPublishJob.status === 'paused',
+               'bg-red-50 dark:bg-red-900/20 border-red-200 dark:border-red-800/60': activeAmazonPublishJob.status === 'error'
+             }">
+          <div class="flex items-center justify-between gap-3 mb-2">
+            <div class="flex items-center gap-2.5 min-w-0">
+              <fa-icon *ngIf="activeAmazonPublishJob.status === 'submitting' || activeAmazonPublishJob.status === 'running'"
+                       [icon]="['fas', 'spinner']" class="animate-spin text-blue-600 dark:text-blue-400 shrink-0"></fa-icon>
+              <fa-icon *ngIf="activeAmazonPublishJob.status === 'completed'"
+                       [icon]="['fas', 'check-circle']" class="text-emerald-600 dark:text-emerald-400 shrink-0"></fa-icon>
+              <fa-icon *ngIf="activeAmazonPublishJob.status === 'disconnected' || activeAmazonPublishJob.status === 'paused'"
+                       [icon]="['fas', 'exclamation-triangle']" class="text-amber-600 dark:text-amber-400 shrink-0"></fa-icon>
+              <fa-icon *ngIf="activeAmazonPublishJob.status === 'error'"
+                       [icon]="['fas', 'exclamation-triangle']" class="text-red-600 dark:text-red-400 shrink-0"></fa-icon>
+              <div class="min-w-0 text-xs font-bold text-gray-900 dark:text-white truncate">
+                <ng-container *ngIf="activeAmazonPublishJob.status === 'submitting'">
+                  جاري بدء {{ activeAmazonPublishJob.label }} في الخلفية...
+                </ng-container>
+                <ng-container *ngIf="activeAmazonPublishJob.status === 'running'">
+                  جاري النشر على أمازون في الخلفية ({{ activeAmazonPublishJob.processed }} / {{ activeAmazonPublishJob.total }} منتج)
+                </ng-container>
+                <ng-container *ngIf="activeAmazonPublishJob.status === 'disconnected' || activeAmazonPublishJob.status === 'paused'">
+                  توقف النشر مؤقتاً عند ({{ activeAmazonPublishJob.processed }} / {{ activeAmazonPublishJob.total }} منتج) — اضغط استئناف للمتابعة
+                </ng-container>
+                <ng-container *ngIf="activeAmazonPublishJob.status === 'completed'">
+                  اكتمل نشر {{ activeAmazonPublishJob.total }} منتج على أمازون (نجح: {{ activeAmazonPublishJob.succeeded }}<span *ngIf="activeAmazonPublishJob.failed > 0">، فشل: {{ activeAmazonPublishJob.failed }}</span>)
+                </ng-container>
+                <ng-container *ngIf="activeAmazonPublishJob.status === 'error'">
+                  {{ activeAmazonPublishJob.label }}
+                </ng-container>
+              </div>
+            </div>
+
+            <div class="flex items-center gap-2 shrink-0">
+              <button *ngIf="(activeAmazonPublishJob.status === 'disconnected' || activeAmazonPublishJob.status === 'paused') && activeAmazonPublishJob.jobId"
+                      type="button" (click)="resumeAmazonPublishJob()"
+                      class="px-3 py-1.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold transition shadow-xs flex items-center gap-1">
+                <fa-icon [icon]="['fas', 'sync-alt']"></fa-icon>
+                <span>استئناف</span>
+              </button>
+              <span *ngIf="activeAmazonPublishJob.status !== 'error'" class="text-xs font-mono font-bold text-gray-700 dark:text-gray-200">
+                {{ amazonPublishProgressPercent }}%
+              </span>
+              <button type="button" (click)="dismissAmazonPublishJobBanner()" aria-label="إغلاق شريط التقدم"
+                      class="w-7 h-7 rounded-lg flex items-center justify-center text-gray-400 hover:text-gray-700 dark:hover:text-gray-200 hover:bg-black/5 dark:hover:bg-white/10 transition text-xs">
+                <fa-icon [icon]="['fas', 'times']"></fa-icon>
+              </button>
+            </div>
+          </div>
+
+          <div *ngIf="activeAmazonPublishJob.status !== 'error'" class="w-full h-2 rounded-full bg-white/80 dark:bg-gray-800 overflow-hidden">
+            <div class="h-full rounded-full transition-all duration-300"
+                 [ngClass]="activeAmazonPublishJob.status === 'completed' ? 'bg-emerald-500' : (activeAmazonPublishJob.status === 'disconnected' || activeAmazonPublishJob.status === 'paused' ? 'bg-amber-500' : 'bg-blue-600')"
+                 [style.width.%]="amazonPublishProgressPercent">
+            </div>
+          </div>
+        </div>
         <h3 class="text-xl font-bold mb-4 text-gray-900 dark:text-gray-100">عرض وتعديل المنتجات</h3>
         <!-- Search bar for filtering products -->
         <div class="mb-4 flex flex-col gap-4">
@@ -2277,6 +2350,13 @@
                 <span class="text-sm font-semibold text-gray-700 dark:text-gray-300">تحديد الكل</span>
                 <span class="text-xs text-gray-500">({{ selectedProducts.size }}/{{ products.length }})</span>
               </div>
+              <button type="button" (click)="selectUnpublishedAmazonProducts()" [disabled]="isSelectingUnpublishedAmazon"
+                class="bg-amber-50 text-amber-700 border border-amber-200 dark:bg-amber-900/30 dark:text-amber-300 dark:border-amber-800 px-3 py-2 rounded-lg hover:bg-amber-100 dark:hover:bg-amber-900/50 transition-colors flex items-center gap-1.5 text-xs font-bold disabled:opacity-50"
+                title="تحديد كل المنتجات غير المنشورة على أمازون ضمن الفلترة الحالية">
+                <fa-icon *ngIf="isSelectingUnpublishedAmazon" [icon]="['fas', 'spinner']" class="animate-spin"></fa-icon>
+                <fa-icon *ngIf="!isSelectingUnpublishedAmazon" [icon]="['fab', 'amazon']"></fa-icon>
+                <span>{{ isSelectingUnpublishedAmazon ? 'جاري التحديد...' : 'تحديد غير المنشور (أمازون)' }}</span>
+              </button>
               <button (click)="showBulkEditModal()" [disabled]="selectedProducts.size === 0"
                 class="bg-indigo-600 hover:bg-indigo-700 text-white font-semibold py-2 px-4 rounded text-sm disabled:opacity-50">
                 تعديل جماعي
@@ -2296,13 +2376,25 @@
           <!-- Filters Row - Improved Layout -->
           <div class="flex flex-col lg:flex-row lg:items-center gap-3 p-4 bg-gray-50 dark:bg-gray-800/50 rounded-lg border border-gray-200 dark:border-gray-700">
             <!-- Search -->
-            <div class="flex-grow lg:flex-grow-0 lg:w-1/3">
+            <div class="relative flex-grow lg:flex-grow-0 lg:w-1/3">
               <input type="text" placeholder="ابحث عن منتج..." [(ngModel)]="searchTerm" (input)="onSearchTermChange()"
-                class="w-full border rounded px-3 py-2 dark:bg-gray-700 dark:text-gray-200 text-sm" />
+                class="w-full border rounded px-3 py-2 pl-9 dark:bg-gray-700 dark:text-gray-200 text-sm" />
+              <fa-icon *ngIf="isLoadingProducts" [icon]="['fas', 'spinner']" class="animate-spin absolute left-3 top-2.5 text-brand-700 dark:text-accent-400 text-sm"></fa-icon>
             </div>
 
             <!-- Filters Grid -->
             <div class="flex flex-wrap items-center gap-3 flex-grow">
+              <!-- Copy Type Filter (أصلي / هاي كوبي) -->
+              <div class="flex items-center gap-2">
+                <label class="text-xs font-semibold text-gray-700 dark:text-gray-300 whitespace-nowrap">النسخة:</label>
+                <select [(ngModel)]="copyTypeFilter" (ngModelChange)="rebuildFilteredProducts()"
+                  class="border rounded px-2 py-1.5 dark:bg-gray-700 dark:text-gray-200 text-xs min-w-[110px]">
+                  <option value="all">الكل</option>
+                  <option value="أصلي">أصلي</option>
+                  <option value="هاي كوبي">هاي كوبي</option>
+                </select>
+              </div>
+
               <!-- Category Filter -->
               <div class="flex items-center gap-2">
                 <label class="text-xs font-semibold text-gray-700 dark:text-gray-300 whitespace-nowrap">الفئة:</label>

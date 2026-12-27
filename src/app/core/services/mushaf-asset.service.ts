@@ -150,6 +150,11 @@ export class MushafAssetService {
         const folder = this.getMushafFolder(id);
         const pathPrefix = `mushaf_assets/${folder}`;
 
+        // hafs_v1 data + fonts are bundled inside the app package (mushaf-wird build only)
+        if (id === 'hafs_v1' && environment.bundledMushafAssets) {
+            return true;
+        }
+
         try {
             // Check for a marker file first
             await Filesystem.stat({
@@ -226,6 +231,13 @@ export class MushafAssetService {
         const id = mushafId || this.getSelectedMushafId();
         const folder = this.getMushafFolder(id);
         const pathPrefix = `mushaf_assets/${folder}`;
+
+        // hafs_v1 data + fonts are bundled inside the app package (mushaf-wird build only)
+        if (id === 'hafs_v1' && environment.bundledMushafAssets) {
+            this.messageSubject.next('المصحف مضمّن داخل التطبيق');
+            this.progressSubject.next(100);
+            return;
+        }
 
         if (this.loadingSubject.value) {
             // If already loading, wait for it to finish
@@ -664,6 +676,11 @@ export class MushafAssetService {
         const id = this.getSelectedMushafId();
         const folder = this.getMushafFolder(id);
         const pathPrefix = `mushaf_assets/${folder}`;
+
+        // hafs_v1 fonts are bundled inside the app package (mushaf-wird build only)
+        if (id === 'hafs_v1' && environment.bundledMushafAssets) {
+            return `fonts/${fontName}.woff2`;
+        }
 
         if (!Capacitor.isNativePlatform()) {
             return `${environment.mushafBaseUrl}/${folder}fonts/${fontName}.woff2`;

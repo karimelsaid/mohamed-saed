@@ -2571,7 +2571,7 @@
   const pageContent = document.getElementById('page-content');
   const unlockedPagesSession = new Set();
   let cachedAppSettings = null;
-  let currentAppVersion = '1.0.27';
+  let currentAppVersion = '1.0.28';
 
   const PAGE_TITLES = {
     dashboard: 'لوحة التحكم',
